@@ -57,13 +57,19 @@ const ResetPasswordSchema = z.object({
   newPassword: z.string().min(1).max(1024),
 });
 
+// A device token (a desktop or phone client) must prove the password again for anything that changes the second factor.
+const StepUp = { currentPassword: z.string().min(1).max(1024).optional() };
+
 const TotpEnrollStartSchema = z.object({
   name: z.string().min(1).max(100).nullable().default(null),
+  ...StepUp,
 });
+const StepUpSchema = z.object(StepUp);
 
 const TotpEnrollVerifySchema = z.object({
   authenticatorId: z.number().int().positive(),
   code: z.string().min(6).max(6),
+  ...StepUp,
 });
 
 const TotpEnrollQrSchema = z.object({
@@ -72,6 +78,7 @@ const TotpEnrollQrSchema = z.object({
 
 const RecoveryGenerateSchema = z.object({
   count: z.number().int().min(1).max(20).default(8),
+  ...StepUp,
 });
 
 /** Minutes a password-verified-but-not-yet-MFA'd session survives unused before the user has to start the login over.
@@ -121,12 +128,13 @@ async function activeTotpAuthenticators(db, userId) {
  * @param {string} [o.homePath='/ui'] - where `/` sends a signed-in user
  * @param {string} [o.passwordChangePath='/ui/password'] - where a browser is sent while a password change is forced
  * @param {string[]} [o.allowDuringPasswordChange] - extra paths open while a password change is forced
+ * @param {object} [o.deviceTokens] - `deviceTokens.createDeviceTokens()`: a password change or reset signs the person's devices out (the device that changed it stays)
  * @returns {{ forgetLoginFailures: (username: string) => void, userPublicShape: (user: object) => object, totpKey: string[] }}
  */
 export function mountAccountRoutes(app, {
   db, authProvider, directory = null, appConfig = {}, bans = null, ipBan = null, onLock = null, emailService = null, logger = null,
   permissionsForRole, mfaRequiredForRole = () => false, pages = {}, texts = {}, appName = '', vendorIdentity = null, theme = {}, brand = null, accountShell = null, accountPath = '/ui/account',
-  homePath = '/ui', passwordChangePath = '/ui/password', allowDuringPasswordChange = [],
+  homePath = '/ui', passwordChangePath = '/ui/password', allowDuringPasswordChange = [], deviceTokens = null,
 }) {
   if (!db) throw new TypeError('mountAccountRoutes: db is required');
   if (!authProvider) throw new TypeError('mountAccountRoutes: authProvider is required');
@@ -649,7 +657,7 @@ export function mountAccountRoutes(app, {
   app.post('/password/change', http.requireAuth(), http.validateBody(ChangePasswordSchema), async (req, res) => {
     const user = await auth.findUserByIdAsync(db, req.user.id);
     // With a pending temporary password the sign-in that just happened IS the proof; otherwise the current password is required.
-    const mustChange = Boolean(user.mustChangePassword);
+    const mustChange = Boolean(user.mustChangePassword) && req.authMethod !== 'bearer'; // a device token never gets the shortcut
     if (!mustChange && !req.body.currentPassword) return res.status(400).json({ error: 'VALIDATION_ERROR', fields: ['currentPassword'] });
     const result = mustChange ? { valid: true } : await authProvider.verifyPassword(user.passwordHash, req.body.currentPassword);
     if (!result.valid) {
@@ -681,8 +689,9 @@ export function mountAccountRoutes(app, {
     // Every session issued under the OLD password dies - including this
     // one (audit A05/A13) - and the caller gets a brand-new session with
     // the refreshed snapshot (mustChangePassword now false).
-    await auth.destroyUserSessionsAsync(db, req.user.id);
-    await issueFullSession(req, { user: await auth.findUserByIdAsync(db, req.user.id), ttlMs: sessionTtlMs });
+    await auth.destroyUserSessionsAsync(db, req.user.id, { devices: false }); // the devices are handled below: this one stays
+    if (deviceTokens) await deviceTokens.revoke({ userId: req.user.id, exceptId: req.deviceToken?.id ?? null, actor: req.user.username, ip: req.ip ?? null });
+    if (req.authMethod !== 'bearer') await issueFullSession(req, { user: await auth.findUserByIdAsync(db, req.user.id), ttlMs: sessionTtlMs }); // a device client keeps its token, no cookie
     await logAudit(req, { actor: req.user.username, action: 'auth.password_change', entity: 'user', entityId: req.user.id });
     res.json({ ok: true });
   });
@@ -738,6 +747,7 @@ export function mountAccountRoutes(app, {
     const newHash = await authProvider.hashPassword(req.body.newPassword);
     await auth.updatePasswordHashAsync(db, user.id, newHash, { clearMustChange: true });
     await auth.destroyUserSessionsAsync(db, user.id); // whoever held the old password is signed out everywhere
+    if (deviceTokens) await deviceTokens.revoke({ userId: user.id, actor: user.username, ip: req.ip ?? null });
     loginPairFailures.resetPrefix(`${user.username.toLowerCase()}|`);
     loginUserFailures.reset(user.username.toLowerCase()); // a lockout from forgetting the password ends here
     await logAudit(req, { actor: user.username, action: 'auth.password_reset', entity: 'user', entityId: user.id });
@@ -755,9 +765,24 @@ export function mountAccountRoutes(app, {
     res.json(list);
   });
 
+  // A stolen device token must not be able to swap the second factor: from a device the password is asked again (403 PASSWORD_REQUIRED, 401 WRONG_CURRENT_PASSWORD).
+  async function deviceStepUp(req, res) {
+    if (req.authMethod !== 'bearer') return true;
+    const pw = req.body?.currentPassword;
+    if (!pw) { res.status(403).json({ error: 'PASSWORD_REQUIRED', fields: ['currentPassword'] }); return false; }
+    const user = await auth.findUserByIdAsync(db, req.user.id);
+    if (!(await authProvider.verifyPassword(user.passwordHash, pw)).valid) {
+      await logAudit(req, { actor: req.user.username, action: 'auth.password_check', entity: 'user', entityId: req.user.id, result: 'failure' });
+      res.status(401).json({ error: 'WRONG_CURRENT_PASSWORD', fields: ['currentPassword'] });
+      return false;
+    }
+    return true;
+  }
+
   // Returns the secret/otpauth URI PLAINTEXT, once - same "shown once,
   // never retrievable again" pattern as recovery codes.
   app.post('/totp/enroll/start', http.requireAuth(), http.validateBody(TotpEnrollStartSchema), async (req, res) => {
+    if (!(await deviceStepUp(req, res))) return;
     const result = await auth.startTotpEnrollmentAsync(db, req.user.id, {
       name: req.body.name,
       accountName: req.user.username,
@@ -778,6 +803,7 @@ export function mountAccountRoutes(app, {
   });
 
   app.post('/totp/enroll/verify', http.requireAuth(), http.validateBody(TotpEnrollVerifySchema), async (req, res) => {
+    if (!(await deviceStepUp(req, res))) return;
     const ok = await auth.verifyTotpEnrollmentAsync(db, req.body.authenticatorId, req.body.code, { userId: req.user.id, encryptionKey: totpKey });
     if (!ok) {
       await logAudit(req, {
@@ -800,7 +826,8 @@ export function mountAccountRoutes(app, {
     res.json({ ok: true });
   });
 
-  app.post('/totp/authenticators/:id/remove', http.requireAuth(), async (req, res) => {
+  app.post('/totp/authenticators/:id/remove', http.requireAuth(), http.validateBody(StepUpSchema), async (req, res) => {
+    if (!(await deviceStepUp(req, res))) return;
     const authenticatorId = parseId(req.params.id);
     if (authenticatorId === null) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     const result = await auth.removeAuthenticatorAsync(db, req.user.id, authenticatorId, {
@@ -816,6 +843,7 @@ export function mountAccountRoutes(app, {
 
   // --- Recovery codes (§22) -------------------------------------------
   app.post('/recovery-codes/generate', http.requireAuth(), http.validateBody(RecoveryGenerateSchema), async (req, res) => {
+    if (!(await deviceStepUp(req, res))) return;
     const codes = await auth.generateRecoveryCodesAsync(db, req.user.id, { count: req.body.count });
     await logAudit(req, {
       actor: req.user.username,

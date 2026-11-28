@@ -63,6 +63,17 @@ describe.skipIf(!pgConfigured)('driver against a PostgreSQL server', () => {
   it('answers ping and refuses a snapshot without a connection string', async () => {
     const d = await ready();
     expect(await d.ping()).toBe(true);
-    await expect(d.snapshotToAsync('/tmp/x.dump')).rejects.toThrow(/connectionString/);
+    // only the socket mode has no connection string; with a URL, pg_dump would be started (and may be absent)
+    if (!process.env.DAS_TEST_POSTGRES_URL) await expect(d.snapshotToAsync('/tmp/x.dump')).rejects.toThrow(/connectionString/);
+  });
+});
+
+describe('mapError wording', () => {
+  it('finds the column in an English and in a Russian server message', async () => {
+    const { mapError } = await import('../src/index.js');
+    const en = mapError({ code: '23505', table: 't', detail: 'Key (name)=(a2) already exists.' });
+    expect(en.message).toBe('UNIQUE constraint failed: t.name');
+    const ru = mapError({ code: '23505', table: 't', detail: 'Ключ "(name)"=(a2) уже существует.' });
+    expect(ru.message).toBe('UNIQUE constraint failed: t.name');
   });
 });

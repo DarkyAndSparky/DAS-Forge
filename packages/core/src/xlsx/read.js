@@ -251,11 +251,27 @@ const colLetters = (i) => { let n = i + 1; let s = ''; while (n > 0) { const m =
  * is true for array formulas. `format` is the number format code (or the built-in format's number when the file only
  * names one). `error` is the error text ("#DIV/0!") of an error cell.
  */
+/**
+ * A cell record for the readers of other formats (the same fields as in .xlsx). `row0` and `col0` count from zero.
+ * `hasFormula` says a formula stands in the cell; `formula` (text) only where the format keeps it readable - .ods
+ * does (`formulaSyntax: 'openformula'`), the binary formats store it as tokens, so there only `hasFormula` is set.
+ */
+export function plainCell(row0, col0, value, { error, hasFormula, formula, formulaSyntax, format } = {}) {
+  const type = error !== undefined ? 'error' : value === null ? 'blank' : typeof value === 'string' ? 'string' : typeof value === 'boolean' ? 'boolean' : value instanceof Date ? 'date' : 'number';
+  const rec = { ref: `${colLetters(col0)}${row0 + 1}`, row: row0 + 1, col: col0 + 1, type, value: type === 'error' ? null : value };
+  if (type === 'error') rec.error = error || null;
+  if (hasFormula) rec.hasFormula = true;
+  if (formula) { rec.formula = cut(formula, MAX_FORMULA_CHARS); if (formulaSyntax) rec.formulaSyntax = formulaSyntax; }
+  if (format !== undefined && format !== 0 && format !== 'General') rec.format = format;
+  return rec;
+}
+
 function cellRecord(cell, col, rowNo, value, code, style) {
   const type = cell.t === 'e' ? 'error' : value === null ? 'blank' : typeof value === 'string' ? 'string' : typeof value === 'boolean' ? 'boolean' : value instanceof Date ? 'date' : 'number';
   const rec = { ref: `${colLetters(col)}${rowNo}`, row: rowNo, col: col + 1, type, value };
   if (type === 'error') rec.error = cell.v ?? null;
   if (cell.f) {
+    rec.hasFormula = true;
     const a = cell.fAttrs ?? {};
     rec.formula = cell.fText !== '' ? cell.fText : null;
     if (a.t === 'shared' && a.si !== undefined) rec.sharedFormula = Number(a.si);

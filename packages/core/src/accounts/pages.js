@@ -81,7 +81,7 @@ export function pageShell(title, bodyHtml, { nonce, locale = 'ru', brand = null,
 export function renderLoginPage({ nonce, locale, brand, l, appName = '', homePath = '/ui', passwordChangePath = '/ui/password', accountPath = '/account', registration = false } = {}) {
   const x = text(l);
   const suffix = appName ? ` — ${appName}` : '';
-  const T = scriptTexts({ errDisabled: l.loginErrDisabled, errWrong: l.loginErrWrong, errCode: l.loginErrCode });
+  const T = scriptTexts({ errDisabled: l.loginErrDisabled, errWrong: l.loginErrWrong, errCode: l.loginErrCode, errWait: l.loginErrWait });
   return pageShell(`${l.loginTitle}${suffix}`, `
     <h1>${x('loginTitle')}</h1>
     <form id="step1">
@@ -115,7 +115,7 @@ export function renderLoginPage({ nonce, locale, brand, l, appName = '', homePat
         const res = await fetch('/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         const data = await res.json();
         if (!res.ok) {
-          document.getElementById('error1').textContent = data.error === 'ACCOUNT_DISABLED' ? T.errDisabled : T.errWrong;
+          document.getElementById('error1').textContent = data.error === 'ACCOUNT_DISABLED' ? T.errDisabled : res.status === 429 ? T.errWait : T.errWrong;
           return;
         }
         if (data.mfaRequired) {
@@ -139,7 +139,7 @@ export function renderLoginPage({ nonce, locale, brand, l, appName = '', homePat
         });
         const data = await res.json();
         if (!res.ok) {
-          document.getElementById('error2').textContent = T.errCode;
+          document.getElementById('error2').textContent = res.status === 429 ? T.errWait : T.errCode;
           return;
         }
         window.location.href = data.mustChangePassword ? ${JSON.stringify(passwordChangePath)} : data.mustEnrollMfa ? ${JSON.stringify(accountPath)} : ${JSON.stringify(homePath)};

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>История изменений — DAS-Forge 0.1.413</title>
+<title>История изменений — DAS-Forge 0.1.444</title>
 <style>
 :root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#8a8f99;--accent:#f0975c;--line:rgba(217,123,63,.22);--mono:ui-monospace,Consolas,monospace;--ui:system-ui,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ec;--bg1:#eae5da;--bg2:#ddd5c4;--fg:#201d18;--dim:#6b6456;--accent:#a35420;--line:rgba(163,84,32,.28)}}
@@ -44,12 +44,204 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
   <text x="32" y="40" font-family="monospace" font-size="24" font-weight="700"
         fill="#0d0f12" text-anchor="middle">WS</text>
 </svg></div>
-<div><h1>История изменений</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.413 · <code>packages/core/CHANGELOG.md</code></p></div>
+<div><h1>История изменений</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.444 · <code>packages/core/CHANGELOG.md</code></p></div>
 </header>
 <main class="page">
 <h1 id="changelog-das-forge-core">Changelog — @das-forge/core</h1>
 <p>Формат по <a href="https://keepachangelog.com/">Keep a Changelog</a>, версии — <a href="https://semver.org/">SemVer</a>. Правило бампа и полная шкала версий — <a href="roadmap.html"><code>docs/archive/roadmap.md</code></a> §0.4 (архив; живой список незавершённого — <a href="open-work.html"><code>docs/internal/open-work.md</code></a>).</p>
 <h2 id="unreleased">[Unreleased]</h2>
+<h2 id="0-1-444-2026-11-28">[0.1.444] — 2026-11-28</h2>
+<p>Первая настоящая сборка клиента Tauri у пользователя (Windows 10, Rust 1.99, WebView2): собралась, окно открылось, WebView2 поднялся.</p>
+<h3 id="added">Added</h3>
+<ul><li><code>scripts/demo-server.ps1</code>: пробный сервер (workshop) на этом компьютере с отдельными данными <code>~\forge-check\demo</code>, временный пароль администратора печатается в окно, <code>-Reset</code> начинает с чистой базы.</li><li><code>scripts/tauri-check.ps1 -InsecureDev</code>: только в рабочей копии включает <code>dangerous-settings</code> плагина HTTP и <code>ui/dev.js</code>, чтобы клиент принял самоподписанный сертификат локального сервера. В шаблоне выключено; тест следит, что <code>Cargo.toml</code> шаблона без <code>dangerous-settings</code>.</li><li><code>scripts/tauri-check.ps1 -CleanAfter</code>: после сборки удаляет кэш <code>target</code> (около 2 ГБ; нужен только готовый exe ~14 МБ, он копируется в <code>client-out</code>).</li><li><code>templates/client/ui/dev.js</code> (выключатель разработки, подключён в <code>index.html</code> до <code>app.js</code>).</li></ul>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>scripts/pg-tests.ps1 -Docker</code>: пустой вывод проверки образа (<code>docker image inspect</code> на отсутствующем образе) давал «Невозможно вызвать метод для выражения со значением NULL».</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Вход клиента в сервер (сертификат, CORS/preflight, <code>__TAURI__.http.fetch</code>), <code>-InsecureDev</code>, <code>demo-server.ps1</code> и <code>pg-tests.ps1 -Docker</code> на Windows.</li></ul>
+<h2 id="0-1-443-2026-11-28">[0.1.443] — 2026-11-28</h2>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>scripts/tauri-check.ps1</code> и <code>scripts/pg-tests.ps1</code> не запускались: PowerShell читает <code>"$rel: текст"</code> как переменную «диска» и отказывается разбирать скрипт (<code>InvalidVariableReferenceWithDrive</code>). Имена переменных перед двоеточием обёрнуты в <code>${}</code>. Тест <code>tauri-check-script</code> теперь ищет такие места во всех <code>.ps1</code>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Дальнейшая работа скриптов на Windows: в песочнице нет PowerShell, разбор строк проверен только поиском по образцу.</li></ul>
+<h2 id="0-1-442-2026-11-28">[0.1.442] — 2026-11-28</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>scripts/pg-tests.ps1 -Docker</code>: тесты PostgreSQL на временном контейнере <code>postgres</code> (порт 55432 на 127.0.0.1, <code>-DockerPort</code> меняет); тесты идут на самой машине, образ <code>node</code> не нужен. Образ скачивается до 4 раз с паузами, контейнер удаляется в конце.</li></ul>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>scripts/docker-test.mjs</code>: образы (<code>node</code>, <code>postgres</code>) скачиваются заранее с четырьмя попытками; раньше одиночный <code>docker run</code> падал на первой сетевой ошибке («TLS handshake timeout» при получении токена Docker Hub в логе 0.1.436).</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Оба сценария на Windows с Docker Desktop (в песочнице нет Docker и PowerShell).</li></ul>
+<h2 id="0-1-441-2026-11-28">[0.1.441] — 2026-11-28</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>scripts/tauri-check.ps1</code>: сборка и проверка клиента на Tauri на Windows одной командой. Проверка среды (Node, Rust, Visual Studio Build Tools, WebView2, место на диске) и <code>-Install</code> для установки недостающего через winget; рабочая копия <code>templates\client</code> с сохранением <code>target</code>; проверки синтаксиса JS и JSON, ссылок <code>index.html</code>; значок-заглушка; <code>cargo check</code>, <code>cargo fmt</code>/<code>clippy</code> (замечания не останавливают); <code>tauri build</code> (<code>-Bundle</code> — установщики, <code>-DebugBuild</code>); запуск приложения, проверка процессов WebView2, скриншот окна; <code>-Server</code> разрешает адрес сервера в рабочей копии; <code>-Android</code> собирает APK; логи по шагам и архив <code>tauri-logs-&lt;версия&gt;-&lt;дата&gt;.zip</code>.</li><li>Тест <code>tauri-check-script</code>: все <code>.ps1</code> проекта в UTF-8 с BOM, CRLF, скобки сбалансированы.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Сам скрипт: в песочнице нет PowerShell, Rust и Windows. Первая настоящая проверка — запуск у пользователя; PrintWindow для скриншота WebView2 может дать пустой кадр.</li></ul>
+<h2 id="0-1-440-2026-11-27">[0.1.440] — 2026-11-27</h2>
+<h3 id="added">Added</h3>
+<ul><li>Шаблон клиента (<code>templates/client/ui</code>): вкладка «Безопасность» — список аутентификаторов, добавление приложения (ключ + подтверждение кодом), удаление, новые коды восстановления; везде запрашивается текущий пароль (step-up из 0.1.436). Вкладка «Устройства» («Мои устройства») уже была.</li><li>Тест PostgreSQL клиентского API: принятие документов один раз на версию по HTTP с токеном устройства (<code>db-postgres/test/clients.test.js</code>).</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Вкладка «Безопасность» в живом окне (Tauri/браузер): синтаксис проверен, серверные вызовы покрыты тестом <code>client-template</code>, но разметка не открывалась.</li></ul>
+<h2 id="0-1-439-2026-11-27">[0.1.439] — 2026-11-27</h2>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>createIncidentRegister</code> на PostgreSQL падал при создании (<code>db.all(...).some is not a function</code>): конструктор выполнял синхронный <code>PRAGMA</code>. Для базы, доступной только асинхронно (<code>isAsyncOnly</code>), шаг пропускается, таблицу создаёт <code>ensureIncidentTableAsync</code> при старте, как у остальных модулей. Три теста PostgreSQL (core, admin, admin-forms) падали из-за этого.</li></ul>
+<h3 id="added">Added</h3>
+<ul><li>Тесты PostgreSQL <code>db-postgres/test/clients.test.js</code>: токены устройств (выдача, проверка, отзыв, код сопряжения один раз) и лента синхронизации.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Все 54 PG-теста прошли на PostgreSQL 16 (сокет, мини-клиент); на PostgreSQL 19 у пользователя и с настоящим <code>pg</code> — ещё нет. <code>client-api</code> (<code>legal_acceptances</code>) на PostgreSQL не покрыт тестом.</li></ul>
+<h2 id="0-1-438-2026-11-27">[0.1.438] — 2026-11-27</h2>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>scripts/pg-tests.ps1</code>: шаг с тестами падал в PowerShell 5.1 с <code>NativeCommandError</code> на строке «npm notice» (stderr npm принимался за ошибку). Вывод теперь собирается как в <code>release-check.ps1</code>: <code>cmd /c "… 2&gt;&amp;1"</code> и построчная запись в <code>logs\pg-tests-result.txt</code>. В репозитории была старая версия без UTF-8-консоли; правка пользователя из 0.1.436 внесена.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Сам скрипт на Windows (в песочнице нет PowerShell).</li></ul>
+<h2 id="0-1-437-2026-11-27">[0.1.437] — 2026-11-27</h2>
+<p>Исправления по логам Windows и PostgreSQL 19 (0.1.436).</p>
+<h3 id="fixed">Fixed</h3>
+<ul><li>Админка: кнопки «Сбросить» (IP-баны), «Требовать смену пароля» и включение/выключение второго фактора по ролям использовали <code>onsubmit="confirm(...)"</code>; CSP (<code>script-src</code> с nonce) такие обработчики блокирует, e2e-тест «каждая страница админки открывается без ошибок» падал. Теперь <code>data-confirm</code> на кнопке (как везде). Новый тест <code>no-inline-handlers</code> ищет такие атрибуты во всех исходниках.</li><li><code>db-postgres</code>: сообщение об ошибке уникальности не находило столбец при русской локали сервера («Ключ "(name)"=(…)»). Разбор устойчив к обоим языкам; ядро по-прежнему получает «UNIQUE constraint failed: таблица.столбец».</li><li><code>db-postgres</code>: файлы тестов шли параллельно в одной базе и стирали схему друг другу («relation does not exist», взаимоблокировка); <code>fileParallelism: false</code>. Тест про <code>pg_dump</code> не ждёт ошибки про connectionString в режиме URL.</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li><code>scripts/typecheck-baseline.json</code> поднят до чисел с Windows (accounts 131, admin 103, client-api 9, device-tokens 19, http 39, sync 1): это замечания по типам нового кода 0.1.430–0.1.436, в песочнице tsc их не показывает. Долг: типизировать JSDoc.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Повторный прогон PostgreSQL и e2e на Windows; запуск <code>docker-test.ps1 -Postgres</code> упал на загрузке образа <code>node:26-bookworm-slim</code> (TLS handshake timeout сети, не код).</li></ul>
+<h2 id="0-1-436-2026-11-27">[0.1.436] — 2026-11-27</h2>
+<p>Второй фактор для клиентов (С7) и закрытые дыры вокруг токенов устройств.</p>
+<h3 id="added">Added</h3>
+<ul><li>Клиент может вести второй фактор в JSON теми же маршрутами (<code>/totp/authenticators</code>, <code>/totp/enroll/start|verify</code>, <code>/totp/authenticators/:id/remove</code>, <code>/recovery-codes/generate</code>); в <code>templates/client/ui/api.js</code>: <code>totpList</code>, <code>totpEnrollStart</code>, <code>totpEnrollVerify</code>, <code>totpRemove</code>, <code>recoveryCodes</code>.</li><li>Событие журнала <code>auth.password_check</code>.</li></ul>
+<h3 id="security">Security</h3>
+<ul><li>Токен устройства больше не может подменить второй фактор: любые изменения (начать подключение, подтвердить, удалить, выдать коды восстановления) требуют повторно пароль (<code>currentPassword</code>; 403 <code>PASSWORD_REQUIRED</code>, 401 <code>WRONG_CURRENT_PASSWORD</code>). Раньше украденный токен мог отключить TOTP и выпустить свои коды восстановления. Из браузера (cookie-сессия) ничего не меняется.</li><li><code>POST /password/change</code> с токеном устройства не принимает «временный пароль» без текущего (раньше у владельца токена при <code>mustChangePassword</code> текущий пароль не спрашивался).</li><li>«Выйти везде» (<code>destroyUserSessionsAsync</code>: сброс пароля, принудительный выход, блокировка, смена роли, CLI) теперь отзывает и токены устройств, если у приложения есть таблица <code>device_tokens</code>; <code>{ devices: false }</code> — не трогать. Синхронный <code>destroyUserSessions</code> токены не трогает (счётчик синхронных вызовов БД не позволяет добавить их).</li></ul>
+<h3 id="fixed">Fixed</h3>
+<ul><li>Клиент (<code>templates/client</code>) считал любой ответ 401 смертью токена и разлогинивал при неверном пароле; теперь только <code>INVALID_TOKEN</code>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Экран управления вторым фактором в самом клиенте (есть методы, нет окна).</li><li>Блокировка по числу неверных паролей при повторном вводе с токена устройства (шаг подтверждения сам по себе не считается в блокировку входа).</li></ul>
+<h2 id="0-1-435-2026-11-27">[0.1.435] — 2026-11-27</h2>
+<p>По логу <code>release-check.ps1</code> на Windows (0.1.434): typecheck и 2 из 18 e2e.</p>
+<h3 id="fixed">Fixed</h3>
+<ul><li>TS1064 в <code>deviceTokens.revoke</code>: прошлая правка не попала в нужную строку, теперь <code>@returns {Promise&lt;number&gt;}</code>.</li><li>Страница входа говорила «неверный логин или пароль», когда сервер отвечал 429 (слишком много попыток). Теперь «Слишком много попыток. Подождите минуту» (и на шаге кода).</li><li>Полосы заполнения на обзоре админки (<code>role="progressbar"</code>) без имени (axe <code>aria-progressbar-name</code>): добавлен <code>aria-label</code>.</li><li>e2e: у тестового сервера (<code>DAS_E2E=1</code>) снят и лимит входа; тесты входят администратором десятки раз за минуту, из-за этого упал тест «every administration page opens» (в нём вход получал 429).</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>e2e на Windows после этих правок; остальные страницы админки под axe (после <code>/admin</code> тест остановился).</li></ul>
+<h2 id="0-1-434-2026-11-27">[0.1.434] — 2026-11-27</h2>
+<p>Найдено первой настоящей проверкой <code>release-check.ps1</code> на Windows (0.1.433).</p>
+<h3 id="fixed">Fixed</h3>
+<ul><li>Страница «О платформе» (<code>/about</code>) в workshop отвечала без заголовков безопасности (<code>nosniff</code>, CSP): была подключена раньше <code>securityHeaders</code>. Теперь после; тест на все публичные страницы.</li><li>Бейдж <code>warn</code> («copyleft») в светлой теме не проходил контраст (axe <code>color-contrast</code>): цвета <code>warn</code> и <code>ok</code> светлой темы затемнены (<code>#92400e</code>, <code>#157a40</code>); пары состояний в <code>checkThemeContrast</code> теперь требуют 4.5, а не 3, потому что бейдж — мелкий текст.</li><li>Ошибка <code>tsc</code> TS1064 в <code>deviceTokens.revoke</code> (<code>@returns {number}</code> у async-функции): <code>Promise&lt;number&gt;</code>.</li><li><code>release-check.ps1</code>, <code>docker-test.ps1</code>: кодировка консоли UTF-8 (русские буквы в логах превращались в «╨╛╤И╨╕»).</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>e2e и typecheck на Windows после этих правок.</li></ul>
+<h2 id="0-1-433-2026-11-27">[0.1.433] — 2026-11-27</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>sync.createSync</code> (пункт С5): лента изменений для клиентов без сети. <code>GET /api/sync/snapshot/:entity</code>, <code>/api/sync/changes?since=</code>, <code>/api/sync/head</code>; поставщик записей на сущность (каждый видит только своё, скрытая запись приходит как <code>delete</code>); срок хранения и 410 <code>CURSOR_EXPIRED</code>; <code>entityHooks</code>; таблицы <code>change_feed</code>, <code>change_feed_meta</code>; описание в OpenAPI.</li><li><code>sync.etagOf</code>, <code>sync.conditionalGet</code> (304), <code>sync.checkIfMatch</code> (412 / 428).</li><li><code>registerStandardJobs({ deviceTokens, syncFeed })</code>: задачи <code>device-tokens-gc</code> и <code>sync-gc</code>.</li><li>workshop: <code>assets</code> в ленте, ETag на <code>GET /assets/:id</code>, <code>If-Match</code> на <code>PATCH /assets/:id</code>.</li><li><code>templates/client</code>: <code>syncSnapshot</code>, <code>syncChanges</code>, <code>getRecord</code>, <code>updateRecord</code>; тест двух устройств, правки в офлайне и конфликта 412.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>На PostgreSQL (запись в ленту может опередить фиксацию транзакции; описано в справочнике).</li><li>Хранение записей на устройстве и очередь офлайн-правок в клиенте не сделаны: шаблон даёт только запросы.</li><li>Хуки хранилища сущностей (<code>entityHooks</code>) проверены вызовом функций, не на настоящем хранилище с транзакцией.</li></ul>
+<h2 id="0-1-432-2026-11-26">[0.1.432] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>templates/client/</code>: минимальный клиент на Tauri 2 без фреймворка (вход подтверждением и по коду, лицензия, учётная запись и смена пароля, устройства, о системе, документы); <code>ui/api.js</code> без DOM и без Tauri.</li><li>Тест <code>examples/workshop/test/client-template.test.js</code>: клиент против настоящего workshop (оба способа входа, лицензия, устройства, смена пароля, выход, отзыв устройства).</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li>ESLint: для <code>templates/client/ui</code> включены глобальные имена веб-страницы.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Rust-часть и сам запуск <code>tauri dev</code> / Android: нет доступа к пакетам Rust, не собиралось.</li><li><code>window.__TAURI__.http.fetch</code> и CSP в <code>tauri.conf.json</code> — по документации, не в окне.</li><li>Токен хранится в <code>localStorage</code>; хранилище ОС не выбрано.</li></ul>
+<h2 id="0-1-431-2026-11-26">[0.1.431] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>accounts.mountAccountRoutes({ deviceTokens })</code>: смена пароля (<code>POST /password/change</code>) и сброс пароля по письму отзывают токены устройств человека; устройство, с которого меняли пароль, остаётся. Без <code>deviceTokens</code> поведение прежнее.</li><li><code>deviceTokens.revoke({ userId, exceptId })</code>: отозвать все, кроме одного.</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li><code>POST /password/change</code> с токеном устройства не выдаёт cookie-сессию (клиент остаётся на своём токене).</li><li>workshop: <code>deviceTokens</code> передан в учётные записи.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Сброс пароля по письму отдельным тестом не покрыт (код тот же вызов <code>revoke</code>).</li><li>Смена второго фактора для клиента в JSON не делалась.</li></ul>
+<h2 id="0-1-430-2026-11-26">[0.1.430] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>clientApi.createClientApi</code> (пункт С7, серверная часть): <code>GET /api/legal</code>, <code>/api/legal/:kind</code>, <code>/api/me/legal</code>, <code>POST /api/me/legal/accept</code> (версия документа = хэш ru+en текстов; таблица <code>legal_acceptances</code>; журнал <code>legal.accept</code>), <code>/api/about</code>, <code>/api/about/components</code>, <code>/api/me/account</code>, <code>/api/me/devices</code>, <code>DELETE /api/me/devices/:id</code>; <code>requireAcceptance()</code> отвечает 428, пока обязательные документы не приняты. Всё описано в OpenAPI.</li><li>workshop: подключено; тест полного пути клиента с токеном устройства.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Смена пароля и второго фактора для клиента в JSON ещё не сделана.</li><li>Клиентом на Tauri не пробовалось; <code>requireAcceptance</code> в примере не включён.</li></ul>
+<h2 id="0-1-429-2026-11-26">[0.1.429] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li>Скрипты PowerShell в <code>scripts/</code>: <code>release-check.ps1</code> (распаковка релиза, все проверки, логи в один zip), <code>docker-test.ps1</code>, <code>build-linux.ps1</code> (Linux-сборка с node_modules по частям), <code>pg-tests.ps1</code> (восстановлен).</li><li><code>npm run docker:test -- --postgres</code>: тесты db-postgres на одноразовом PostgreSQL в Docker.</li><li><a href="../index.html#desktop-client"><code>docs/guide/15-desktop-client.md</code></a>: инструкция по клиенту на Tauri.</li></ul>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>docker:test</code> больше не вызывает устаревший <code>npm install-scripts approve argon2</code>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Скрипты <code>.ps1</code> не запускались ни на Windows, ни в PowerShell вообще; режим <code>--postgres</code> и <code>build-linux.ps1</code> не запускались без Docker.</li><li>Описание Tauri взято из документации, настоящий клиент не собирался.</li></ul>
+<h2 id="0-1-428-2026-11-26">[0.1.428] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>http.createApiDescription</code> (пункт С4): описание API в формате OpenAPI 3.1 из Zod-схем (<code>route</code>, <code>document</code>, <code>handler</code>) и <code>drift(app)</code>, показывающий настоящие маршруты без описания и устаревшие описания (для теста). Маршруты устройств описывают себя сами (<code>mountDeviceRoutes({ api })</code>). <code>http.listRoutes(app)</code>.</li><li><code>http.clientVersionGate</code>: минимальная версия клиента по имени (<code>X-Client-Name</code>, <code>X-Client-Version</code>): старый клиент получает <code>426 CLIENT_TOO_OLD</code> с <code>minVersion</code>, браузер не затрагивается, мусорная версия <code>400</code>; заголовок <code>X-API-Version</code> во всех ответах. <code>http.apiMetaHandler</code> (<code>GET /api/meta</code>, публичный: только версии).</li><li>workshop: <code>/api/meta</code>, <code>/openapi.json</code> (только для вошедших), версия API 1.0.0, минимальные версии через <code>ctx.minClientVersions</code>.</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li><code>createCors</code>: по умолчанию разрешены заголовки запроса <code>Authorization</code>, <code>Idempotency-Key</code>, <code>traceparent</code>, <code>X-Client-Name</code>, <code>X-Client-Version</code> и видны <code>X-API-Version</code>, <code>X-Min-Client-Version</code>, <code>traceparent</code>. Без <code>Authorization</code> предварительный запрос (preflight) настольного клиента с токеном блокировался бы.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Документ OpenAPI не проверялся внешним валидатором и не открывался в Swagger UI/клиентских генераторах; настоящий клиент и preflight из Tauri не пробовались.</li><li>Описаны только маршруты устройств; остальные маршруты примера и сущностей (<code>entities</code>) описываются по мере надобности, <code>drift</code> покажет, чего не хватает.</li></ul>
+<h2 id="0-1-427-2026-11-26">[0.1.427] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li>Маршруты устройств <code>deviceTokens.mountDeviceRoutes</code>: <code>POST /device/start</code>, <code>/device/poll</code>, <code>/device/redeem</code> (публичные), <code>GET /device/request</code>, <code>POST /device/approve</code>, <code>GET /device/me</code>, <code>POST /device/logout</code>. Тела проверяются строгими схемами Zod (чужие поля → 400), ошибки модуля превращаются в 404/403/429.</li><li>Раздел админки «Устройства» (<code>createAdmin({ devices })</code>): все токены с владельцем, способом, адресом, последним входом и состоянием; «Отозвать» (с подтверждением и записью в аудит); форма «Привязать устройство по QR» (код показывается один раз ответом на POST, <code>Cache-Control: no-store</code>, адрес для QR из запроса или <code>devicesPublicUrl</code>). Поисковая запись, тексты ru/en, постраничный вывод.</li><li><code>deviceTokens.listAll</code> (все устройства страницей). В <code>examples/workshop</code> всё подключено: токены до CSRF, три публичных маршрута в <code>exemptPaths</code>, раздел в админке; тест <code>device-flow.test.js</code> на реальном стеке и страница <code>/admin/devices</code> в e2e <code>hardening</code>.</li><li><a href="claude.html"><code>packages/core/CLAUDE.md</code></a> (правила кода ядра) и образец нового раздела админки.</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li><code>attachUser</code> не затирает пользователя, выставленного <code>bearerAuth</code>.</li><li>Корневой <a href="claude.html"><code>CLAUDE.md</code></a> сокращён до 27 строк (блоки «Всегда», «Никогда», «Выпуск версии»); правила кода вынесены в <a href="claude.html"><code>packages/core/CLAUDE.md</code></a>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Реальный клиент Tauri и Android: цепочка проверена только тестами, включая запрос с чужим Origin на реальном стеке. Для запросов клиента к остальным маршрутам нужно внести его адрес (<code>http://tauri.localhost</code>, <code>tauri://localhost</code>) в <code>security.cors.origins</code>, это не проверялось.</li><li>Страница «Устройства» в браузере и первая проверка axe для неё; PostgreSQL.</li><li>Токены по-прежнему не отзываются при смене пароля (решение за владельцем).</li></ul>
+<h2 id="0-1-426-2026-11-26">[0.1.426] — 2026-11-26</h2>
+<h3 id="changed">Changed</h3>
+<ul><li>Правила для агентов: <a href="claude.html"><code>CLAUDE.md</code></a> обновлён (актуальный порядок выпуска, проверка на Windows, axe после <code>npm ci</code>, правила токенов/секретов, клиенты в отдельных репозиториях), добавлен <a href="agents.html"><code>AGENTS.md</code></a> со ссылкой на него; в своде правил (раздел 4) убран шаг про <code>install-scripts</code>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Только текст; код не менялся.</li></ul>
+<h2 id="0-1-425-2026-11-26">[0.1.425] — 2026-11-26</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>deviceTokens</code> (новый модуль, пункты С1, С2, С2б из <a href="open-work.html"><code>docs/internal/open-work.md</code></a>): токены для программ и устройств вместо cookie. <code>createDeviceTokens({ db })</code> → <code>issueToken</code>, <code>verifyToken</code>, <code>listTokens</code>, <code>revoke</code>, <code>purge</code>, <code>bearerAuth({ loadUser })</code>.</li><li>Вход нового устройства с подтверждением на уже вошедшем (по RFC 8628): <code>startApproval</code> (код вида <code>ABCD-2345</code>), <code>describeRequest</code>, <code>approve</code> (в том числе отказ), <code>pollApproval</code> (токен отдаётся один раз). Срок запроса 5 минут, не более 5 открытых запросов с одного адреса, не более 10 попыток кода в минуту, хук <code>canApprove</code> (например, требовать второй фактор от админов).</li><li>Привязка по QR: <code>createPairing</code> (одноразовый код на 120 бит, 10 минут), <code>redeemPairing</code>, <code>pairingUri</code>/<code>parsePairingUri</code> (<code>dasforge://pair?s=&lt;сервер&gt;&amp;c=&lt;код&gt;</code>).</li><li>В базе только SHA-256 токенов и секретов (таблицы <code>device_tokens</code>, <code>device_grants</code>). События аудита <code>device.token.issue</code>, <code>device.token.revoke</code>, <code>device.pair.create</code>, <code>device.request.approve</code>, <code>device.request.deny</code>.</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li><code>csrfProtection</code> пропускает запросы, прошедшие <code>bearerAuth</code> (<code>req.authMethod === 'bearer'</code>): токен не передаётся браузером сам, а у Tauri/Android в заголовке Origin чужой адрес. Ставьте <code>bearerAuth</code> до <code>csrfProtection</code>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Только модуль и тесты (10); маршрутов, страницы подтверждения и раздела «Устройства» в админке пока нет (пункт С3). Не гонялось на PostgreSQL и с реальным клиентом Tauri.</li><li>Токены устройств не отзываются автоматически при смене пароля или блокировке учётной записи: блокировку ловит <code>loadUser</code>, смену пароля — нет. Решение нужно принять до подключения.</li></ul>
+<h2 id="0-1-424-2026-11-26">[0.1.424] — 2026-11-26</h2>
+<h3 id="changed">Changed</h3>
+<ul><li>Документация: «Проверка новой версии» (guide/13) переписана под фактический порядок: <code>lock:check</code> → <code>npm ci</code> → браузер и axe (axe ставится после каждого <code>npm ci</code>, иначе два теста пропускаются) → lint/typecheck/test → e2e. Убраны шаги про <code>install-scripts</code> и <code>argon2</code> (в 01-quick-start и CONTRIBUTING тоже); описаны база типов и новые e2e-файлы.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Результат <code>npm run test:e2e</code> на 0.1.423 и 0.1.424 пока не получен.</li></ul>
+<h2 id="0-1-423-2026-11-25">[0.1.423] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Браузерные тесты <code>examples/workshop/e2e/hardening.e2e.js</code> (7 сценариев): заголовки безопасности публичных страниц; без входа данные и админка закрыты; неверный пароль не входит и не выдаёт, что именно неверно; кнопка языка; первый Tab и видимая рамка фокуса; все страницы админки открываются без ошибок скриптов и консоли (в том числе блокировок CSP); обзор показывает «Data as of» и график p95.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Сценарии написаны без запуска (в моей среде нет стека для e2e): адреса страниц админки и селекторы взяты из соседних тестов, но возможны расхождения; сообщение об ошибке укажет, какое именно.</li></ul>
+<h2 id="0-1-422-2026-11-25">[0.1.422] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>scripts/typecheck-baseline.json</code>: база замечаний по типам, записанная на машине пользователя (1147 замечаний в 36 модулях); <code>npm run typecheck</code> теперь не даёт числу расти по модулям.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>На моей машине типизатор видит 0 замечаний (другое окружение), поэтому рост я здесь проверить не могу — проверка работает у пользователя на Windows.</li></ul>
+<h2 id="0-1-421-2026-11-25">[0.1.421] — 2026-11-25</h2>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>.ods</code>: имена диапазонов (<code>names</code>) теперь в записи Excel (<code>S!$B$2:$B$3</code>), а не в записи ODF (<code>$S.$B$2:.$B$3</code>); функция <code>odsRef</code>.</li><li><code>.ods</code>: даты в свойствах книги (<code>created</code>, <code>modified</code>) без указания пояса читались как местное время сервера, и результат зависел от <code>TZ</code>. Теперь без пояса это UTC, как и у дат в ячейках.</li><li>Доступность (первый запуск axe у пользователя): имя кнопки языка теперь начинается с видимого текста («RU: Switch to English»), WCAG 2.5.3; цвет акцента светлой темы <code>#2f6fdd</code> → <code>#2a63c4</code> (контраст ссылок на фоне страницы был 4,33:1, стало 5,2:1). Тесты на оба пункта.</li></ul>
+<h3 id="проверено-на-настоящем-libreoffice-24-2">Проверено на настоящем LibreOffice 24.2</h3>
+<ul><li>Файл нашего писателя (скрытый лист, список в колонке, проверка целого числа, имя диапазона, свойства, ячейка <code>=cmd</code>) открывается в LibreOffice; сохранённые им <code>.ods</code>, <code>.xls</code> и повторный <code>.xlsx</code> читаются нашим читателем с теми же значениями. Проверки ввода и имена читаются из xlsx (и из xlsx, пересохранённого LibreOffice). Для <code>.xls</code> дополнения по-прежнему недоступны (EXTRAS_NOT_AVAILABLE), для <code>.ods</code> проверки ввода не читаются (EXTRAS_PARTIAL) — это известные границы.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Настоящий Microsoft Excel и файлы 1С по-прежнему не пробовались. Второй тест axe (страницы администрирования) не запускался: тесты идут по очереди, и первый упал. Нужен повторный <code>npm run test:e2e</code>.</li></ul>
+<h2 id="0-1-420-2026-11-25">[0.1.420] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Тест <code>security-invariants</code>: в маршрутах примера (workshop) и шаблона каждый POST/PUT/PATCH, читающий <code>req.body</code>, обязан идти через <code>validateBody</code> (аудит блока C; нарушений сейчас нет).</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li>Карта регуляторов (руководство, раздел 12): добавлены статьи 152-ФЗ — ст. 19 (меры защиты) у идентификации, доступа и регистрации событий; ст. 14, 18.1, 20, 21 у прав субъекта; ст. 18 ч. 5 и ст. 12 у локализации и трансграничной передачи.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Номера статей 152-ФЗ даны по моим знаниям и не сверены юристом с действующей редакцией. Новый тест для примера и шаблона в урезанной сборке не запускался (там нет папок examples/templates); логика проверена отдельным скриптом на полном репозитории.</li></ul>
+<h2 id="0-1-419-2026-11-25">[0.1.419] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Панель «Обзор» показывает, на какое время данные («Данные на 12:00 UTC · графики складываются по часам, последний час неполный»), чтобы цифры не принимали за живые.</li></ul>
+<h3 id="проверено-по-чек-листу-админки-уже-было">Проверено по чек-листу админки (уже было)</h3>
+<ul><li><code>prefers-reduced-motion</code> учтён в теме; сигналы о лимитах и инцидентах несут текст (не только цвет), инциденты — ссылкой на причину.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Пункты «202 принято против выполнено» и «потеря фокуса» не менялись; нужен просмотр на реальных экранах.</li></ul>
+<h2 id="0-1-418-2026-11-25">[0.1.418] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Метрики задержки в виде перцентилей: <code>metrics.observeLatency</code>, <code>periodQuantiles</code>/<code>periodQuantilesAsync</code>, <code>quantileFromBuckets</code>, <code>LATENCY_BOUNDS_MS</code>. Middleware метрик теперь считает запросы по корзинам времени; в админке рядом со средним — график p95 (среднее прячет редкие долгие ответы).</li><li><code>traceContext()</code> (W3C Trace Context): читает/создаёт <code>traceparent</code>, ставит <code>req.trace</code>, отдаёт заголовок в ответе; <code>currentTrace()</code>, <code>outboundTraceHeaders()</code>; <code>safeFetch</code> сам добавляет <code>traceparent</code> в исходящие запросы; access-лог пишет <code>traceId</code>.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Перцентили — оценка по корзинам (точность до ширины корзины); на реальной нагрузке и PostgreSQL не гонялось. <code>traceContext()</code> не включён по умолчанию — подключается вручную после <code>requestId()</code>.</li></ul>
+<h2 id="0-1-417-2026-11-25">[0.1.417] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Модуль <code>outbox</code> (<code>createOutbox</code>, <code>webhookHandler</code>, <code>signWebhook</code>, <code>generateWebhookSecret</code>, <code>ensureOutboxTableAsync</code>): сообщение пишется в таблицу в одной транзакции с изменением (<code>enqueue(topic, payload, { tx, dedupeKey, delayMs })</code>), фоновая отправка с повторами и растущими паузами, «мёртвые» сообщения (<code>deadLetters</code>, <code>retry</code>), <code>stats</code>, <code>purgeFinished</code>, ограничение времени обработчика, подхват строки упавшего процесса. Доставка «хотя бы один раз», стабильный номер сообщения для дедупликации у получателя.</li><li>Вебхук-обработчик с подписью Standard Webhooks; проверка исходящего адреса как у остального ядра.</li><li>Стандартная задача <code>outbox-gc</code> (<code>registerStandardJobs(…, { outbox })</code>).</li><li>Руководство по модулям: раздел «Надёжная отправка: outbox».</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>На PostgreSQL не запускалось. Подпись проверена по описанию схемы Standard Webhooks, но не против чужой реализации получателя. Решение писать своё записано в <code>dependencies-target.md</code>.</li></ul>
+<h2 id="0-1-416-2026-11-25">[0.1.416] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li><code>http.createIdempotency({ db })</code>: заголовок <code>Idempotency-Key</code> для маршрутов, которые нельзя выполнять дважды. Повтор получает тот же ответ, обработчик не запускается; другое тело с тем же ключом — 422; параллельный повтор — 409 с <code>Retry-After</code>; ключ раздельный по пользователям, хранится сутки, зависший освобождается через минуту; ответы 5xx, потоковые и большие не сохраняются; хранилище — база приложения (таблица <code>idempotency_keys</code>, <code>asyncDb</code>), <code>ensureIdempotencyTableAsync</code> для PostgreSQL.</li><li><code>http.findRoutesWithoutObjectGuard(app, { allow, params })</code>: маршруты с <code>:id</code> в адресе, у которых нет проверки принадлежности записи (кандидаты на BOLA), для теста рядом с <code>findUnguardedRoutes</code>.</li><li>Руководство: раздел про <code>Idempotency-Key</code> и поиск кандидатов на BOLA (<a href="../index.html#handbook"><code>docs/guide/14-handbook.md</code></a>).</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>На PostgreSQL не запускалось (ожидаемое поведение <code>ON CONFLICT DO NOTHING</code> и числа <code>BIGINT</code> в виде строк учтено, но не проверено). Нагрузочной проверки гонки двух процессов нет: защита опирается на уникальный ключ таблицы.</li><li>Решение писать своё, а не брать пакет, записано в <code>dependencies-target.md</code>.</li></ul>
+<h2 id="0-1-415-2026-11-25">[0.1.415] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Писатель xlsx (<code>buildWorkbook</code>, <code>buildWorkbookStream</code>): <code>hidden</code> у листа и столбца; <code>validations</code> (проверка ввода по столбцу: целое, число, длина текста, дата; операторы между/не между/равно/больше и т. д.; сообщение об ошибке); <code>names</code> (именованные диапазоны и постоянные); свойства <code>subject</code>, <code>keywords</code>, <code>description</code>, <code>lastModifiedBy</code>. Всё читается обратно через <code>extras</code>. Проверки заранее: имя не как адрес ячейки и без повторов, лист в ссылке есть в книге, <code>max</code> не меньше <code>min</code>, хотя бы один лист виден.</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Результат открывался только нашей читалкой, не настоящим Excel и LibreOffice. Особенно стоит посмотреть: сообщение об ошибке проверки ввода, именованные диапазоны, скрытый лист. Примечания и картинки не записываются (нужны дополнительные части файла).</li></ul>
+<h2 id="0-1-414-2026-11-25">[0.1.414] — 2026-11-25</h2>
+<h3 id="added">Added</h3>
+<ul><li>Режим ячеек (<code>cells: true</code>) работает во всех читалках: <code>readXlsb</code>, <code>readXls</code>, <code>readOds</code> и <code>readSpreadsheet</code>. Запись ячейки та же, что для <code>.xlsx</code>; формула: в <code>.ods</code> текстом (OpenFormula, <code>formulaSyntax: 'openformula'</code>), в бинарных форматах признаком <code>hasFormula</code> (они хранят формулы токенами). У ячейки с формулой в любом формате есть <code>hasFormula: true</code>. Экспортирована <code>plainCell</code> для читалок своего формата.</li><li><code>extras: true</code> для <code>.ods</code>: гиперссылки (внутри и вне файла, <code>unsafe</code> для не-веб адресов), примечания с автором, именованные диапазоны и выражения, свойства книги (<code>meta.xml</code>). <code>readSpreadsheet</code> предупреждает <code>EXTRAS_PARTIAL</code> (что <code>.ods</code> не даёт: проверки данных, макет, объекты) или <code>EXTRAS_NOT_AVAILABLE</code> (xlsb, xls).</li><li>Таблица «что даёт каждый формат» в <a href="../index.html#modules"><code>docs/guide/02-modules.md</code></a>.</li></ul>
+<h3 id="changed">Changed</h3>
+<ul><li>Предупреждение <code>CELLS_NOT_AVAILABLE</code> больше не выдаётся (режим ячеек есть везде).</li></ul>
+<h3 id="не-проверено">Не проверено</h3>
+<ul><li>Проверено на файлах, собранных в тестах, не на настоящих файлах Excel, LibreOffice и 1С. Номер строки повторённых строк <code>.ods</code> считается по порядку в файле. Формат числа ячейки <code>.ods</code> не читается (он в стилях).</li></ul>
 <h2 id="0-1-413-2026-11-24">[0.1.413] — 2026-11-24</h2>
 <h3 id="added">Added</h3>
 <ul><li>Читалка xlsx, <code>extras: true</code>: у листа <code>layout</code> (ширина и скрытость столбцов, закреплённые области, автофильтр, занятый диапазон, цвет вкладки, сетка, есть ли рисунки); у книги <code>objects</code> (число картинок, диаграмм, листов рисунков — по списку частей файла, без их открытия).</li><li><code>styles: true</code> вместе с <code>cells: true</code>: у записи ячейки <code>style</code> (жирный, курсив, подчёркивание, зачёркнутый, цвет текста, сплошная заливка, шрифт и размер, если не как в первом шрифте книги).</li></ul>

@@ -15,7 +15,6 @@
 
 ```bash
 npm install
-npm install-scripts approve argon2 cpu-features ssh2   # нативные пакеты
 npm test                                               # ядро и пример
 npm run test:template                                  # шаблон приложения
 npm run docs                                           # пересобрать docs/index.html

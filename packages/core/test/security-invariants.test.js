@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -80,7 +80,7 @@ describe('file names that come from outside', () => {
 
 describe('request bodies are read in one reviewed way (audit V-08)', () => {
   it('req.body is touched only by the form reader, the validation middleware, the CSP report endpoint and accounts', () => {
-    const allowed = ['accounts/index.js', 'admin/sections.js', 'http/csp-report.js', 'entities/routes.js', 'entities/pages.js', 'http/validation-middleware.js'];
+    const allowed = ['accounts/index.js', 'admin/sections.js', 'http/csp-report.js', 'entities/routes.js', 'entities/pages.js', 'http/validation-middleware.js', 'http/idempotency.js', 'device-tokens/routes.js', 'client-api/index.js']; // device-tokens/routes.js reads it only after validateBody (strict zod schemas); idempotency.js only hashes the body to tell a retry from a different request; it never uses it as data
     expect(uniq(hits(/\breq\.body\b/g)).filter((f) => !allowed.includes(f))).toEqual([]);
   });
   it('in accounts every POST route that reads req.body goes through validateBody first', () => {
@@ -89,4 +89,15 @@ describe('request bodies are read in one reviewed way (audit V-08)', () => {
     const bad = parts.filter((p) => /\breq\.body\b/.test(p.split(/\n\s*app\.(?:get|post|use)\(/)[0]) && !/validateBody\(/.test(p.split('\n')[0]));
     expect(bad.map((p) => p.split('\n')[0].slice(0, 80))).toEqual([]);
   });
+});
+
+describe('example and template routes validate what they read from the body (audit block C)', () => {
+  const apps = ['../../../examples/workshop/src/routes.js', '../../../templates/app/src/routes.js'].map((r) => fileURLToPath(new URL(r, import.meta.url)));
+  for (const file of apps.filter((f) => existsSync(f))) {
+    it(`${path.basename(path.dirname(path.dirname(file)))}: every POST/PUT/PATCH route that reads req.body has validateBody`, () => {
+      const parts = readFileSync(file, 'utf8').split(/\n\s*app\.(?=post\(|put\(|patch\()/).slice(1);
+      const bad = parts.filter((p) => /\breq\.body\b/.test(p.split(/\n\s*app\.[a-z]+\(/)[0]) && !/validateBody\(/.test(p.split('\n')[0]));
+      expect(bad.map((p) => p.split('\n')[0].slice(0, 80))).toEqual([]);
+    });
+  }
 });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CORE_VERSION, ldap as ldapModule, accounts as accountsModule, auth, http, files, realtime, ui, qr, audit, scheduler, database, health, branding, cli as cliModule, notifications as notificationsModule, mountNotificationsPage, bellHtml } from '@das-forge/core';
+import { CORE_VERSION, sync as syncModule, ldap as ldapModule, accounts as accountsModule, auth, http, files, realtime, ui, qr, audit, scheduler, database, health, branding, cli as cliModule, notifications as notificationsModule, mountNotificationsPage, bellHtml } from '@das-forge/core';
 import { translator } from './messages.js';
 import { ROLES } from './roles.js';
 import { renderRealtimeBody, escapeHtml } from './pages.js';
@@ -83,7 +83,7 @@ const LOGO_MAX_BYTES = 2 * 1024 * 1024;
  * session handling, serialize()'d responses, SSE, validated uploads -
  * just with real data models instead of the ASSETS stand-in above.
  */
-export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, authProvider, eventBus, moduleRegistry, uploadsDir, appConfig, migrationsDir, runBackupJob, emailService = null, logger = null, logDestination = null, vendorIdentity = null }) {
+export function registerRoutes(app, { sync = null, deviceTokens = null, onLock = null, bans, ipBan = null, db, authProvider, eventBus, moduleRegistry, uploadsDir, appConfig, migrationsDir, runBackupJob, emailService = null, logger = null, logDestination = null, vendorIdentity = null }) {
   // Which fields require which permission to see - the actual
   // zero-trust enforcement point, per core/http's serialize(). This
   // used to be a hardcoded ASSET_FIELD_PERMISSIONS constant right here;
@@ -100,7 +100,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   const directory = appConfig?.ldap?.enabled ? { authenticate: ldapModule.createLdapAuthenticator(appConfig.ldap).authenticate, source: 'ldap', allowedRoles: ROLES } : null;
   const accounts = accountsModule.mountAccountRoutes(app, {
     db, authProvider, directory, appConfig, bans, ipBan, onLock, emailService, logger,
-    permissionsForRole, mfaRequiredForRole,
+    permissionsForRole, mfaRequiredForRole, deviceTokens,
     allowDuringPasswordChange: ['/ui', '/ui/account', '/ui/password'],
     appName: 'Workshop', vendorIdentity,
     // "Account" is the core's body inside this app's own page (menu, language, theme).
@@ -130,6 +130,18 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // stand-in - this is where database+http+files actually meet.
   // serialize() strips fields the viewer lacks permission for on every
   // read, same fieldPermissions map the old in-memory version used ---
+  // Offline clients: every change of an asset goes into the change feed (core/sync) and is read back as the asking person may see it.
+  const feed = (id, op = 'upsert') => { sync?.record('assets', id, op).catch(() => {}); };
+  const showAsset = (user, asset) => http.serialize(asset, { viewerPermissions: user.permissions, fieldPermissions });
+  sync?.register('assets', {
+    get: (user, id) => { const a = getAsset(db, Number(id)); return a ? showAsset(user, a) : null; },
+    page: (user, { cursor, limit }) => {
+      const rows = listAssets(db).filter((a) => !cursor || a.id > Number(cursor));
+      const items = rows.slice(0, limit).map((a) => showAsset(user, a));
+      return { items, next: rows.length > limit ? String(rows[limit - 1].id) : null };
+    },
+  });
+
   app.get('/assets', http.requireAuth(), (req, res) => {
     res.json(http.serialize(listAssets(db), { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
@@ -137,7 +149,9 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   app.get('/assets/:id', http.requireAuth(), (req, res) => {
     const asset = getAsset(db, Number(req.params.id));
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
-    res.json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
+    const shown = showAsset(req.user, asset);
+    if (syncModule.conditionalGet(req, res, shown)) return; // the client already has this version: 304
+    res.json(shown);
   });
 
   // core/qr (0.1.14): inventory-tag QR, the use case the user asked
@@ -164,14 +178,19 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   app.post('/assets', http.requireAuth(), http.validateBody(CreateAssetSchema), (req, res) => {
     const asset = createAsset(db, req.body);
     eventBus.publish('assets', { type: 'asset-created', id: asset.id });
+    feed(asset.id);
     logAudit(req, { actor: req.user.username, action: 'asset.create', entity: 'asset', entityId: asset.id });
     res.status(201).json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
 
   app.patch('/assets/:id', http.requireAuth(), http.validateBody(UpdateAssetSchema), (req, res) => {
+    // an offline edit carries If-Match: somebody else changed the record meanwhile -> 412
+    const before = getAsset(db, Number(req.params.id));
+    if (before && !syncModule.checkIfMatch(req, res, showAsset(req.user, before))) return;
     const asset = updateAsset(db, Number(req.params.id), req.body);
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
+    feed(asset.id);
     logAudit(req, { actor: req.user.username, action: 'asset.update', entity: 'asset', entityId: asset.id });
     res.json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
@@ -183,6 +202,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
     const existed = deleteAsset(db, Number(req.params.id));
     if (!existed) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-deleted', id: Number(req.params.id) });
+    feed(Number(req.params.id), 'delete');
     logAudit(req, { actor: req.user.username, action: 'asset.delete', entity: 'asset', entityId: Number(req.params.id) });
     res.json({ ok: true });
   });
@@ -192,6 +212,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
     const asset = setAssetCost(db, Number(req.params.id), req.body.cost);
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
+    feed(asset.id);
     // meta carries the new cost, not the viewer's permission state -
     // the audit log itself is admin-only below, so recording the
     // actual value here doesn't create a NEW leak beyond who can
@@ -461,6 +482,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
     // The row now points at the new file; the old one is garbage.
     if (previousLogo && previousLogo !== result.filename) files.removeUpload(uploadsDir, previousLogo);
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
+    feed(asset.id);
     logAudit(req, {
       actor: req.user.username,
       action: 'asset.logo_set',

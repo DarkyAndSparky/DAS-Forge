@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the window may do. Replace the address with your server's.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    { "identifier": "http:default", "allow": [{ "url": "https://forge.example.com/*" }] }
+  ]
+}

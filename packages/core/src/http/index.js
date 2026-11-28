@@ -6,8 +6,11 @@ export {
 } from './session-middleware.js';
 export { safeFetch, createSafeFetch, setOutboundPolicy, getOutboundPolicy, outboundPolicyFromConfig, refusedAddress } from './safe-fetch.js';
 export { requireObjectAccess, readPaging } from './object-access.js';
+export { traceContext, currentTrace, parseTraceparent, formatTraceparent, outboundTraceHeaders } from './trace-context.js';
+export { createApiDescription, listRoutes, clientVersionGate, apiMetaHandler } from './api-description.js';
+export { createIdempotency, ensureIdempotencyTableAsync } from './idempotency.js';
 export { checkAccessMatrix, assertAccessMatrix } from './access-matrix.js';
-export { markGuard, isGuard, findUnguardedRoutes } from './route-guards.js';
+export { markGuard, isGuard, findUnguardedRoutes, findRoutesWithoutObjectGuard } from './route-guards.js';
 export { createSessionMiddleware, sessionCookieName, attachUser, establishSession, endSession, deriveCookieSecret } from './session.js';
 export { renderErrorPage, notFoundHandler, errorPageHandler, errorResponder } from './error-pages.js';
 export { sendError } from './respond.js';

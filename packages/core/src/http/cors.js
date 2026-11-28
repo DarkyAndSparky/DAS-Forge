@@ -31,8 +31,8 @@ export function createCors({
   origins = [],
   credentials = true,
   methods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  allowedHeaders = ['Content-Type', 'X-CSRF-Token', 'X-Requested-With'],
-  exposedHeaders = ['Retry-After', 'RateLimit', 'RateLimit-Policy'],
+  allowedHeaders = ['Content-Type', 'X-CSRF-Token', 'X-Requested-With', 'Authorization', 'Idempotency-Key', 'traceparent', 'X-Client-Name', 'X-Client-Version'],
+  exposedHeaders = ['Retry-After', 'RateLimit', 'RateLimit-Policy', 'X-API-Version', 'X-Min-Client-Version', 'traceparent'],
   maxAgeSec = 600,
 } = {}) {
   const allowed = new Set();

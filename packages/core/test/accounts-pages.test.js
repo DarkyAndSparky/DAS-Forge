@@ -19,6 +19,17 @@ describe('account texts', () => {
   });
 });
 
+describe('the sign-in page tells "too many attempts" apart from "wrong password"', () => {
+  it('the script shows the waiting text for a 429, in both languages (found by the e2e run: a rate-limited visitor was told the password was wrong)', () => {
+    for (const [lng, text] of [['ru', 'Слишком много попыток'], ['en', 'Too many attempts']]) {
+      const js = scriptOf(renderLoginPage({ l: l(lng), locale: lng }));
+      expect(js).toContain(text);
+      expect(js).toMatch(/res\.status === 429 \? T\.errWait : T\.errWrong/);
+      expect(js).toMatch(/res\.status === 429 \? T\.errWait : T\.errCode/);
+    }
+  });
+});
+
 describe('the pages follow the locale', () => {
   const pages = { login: renderLoginPage, forced: renderForcedPasswordPage, forgot: renderForgotPasswordPage, reset: renderResetPasswordPage };
 

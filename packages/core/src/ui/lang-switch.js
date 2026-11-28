@@ -17,5 +17,5 @@ export function langSwitchHtml(locale, { param = 'lang', href } = {}) {
   const ui = uiTexts(cur);
   const title = (cur === 'en' ? ui.switchToRu : ui.switchToEn).replace(/"/g, '&quot;');
   const target = href ?? `?${param}=${next}`;
-  return `<a class="lang-switch" href="${target.replace(/"/g, '&quot;')}" title="${title}" aria-label="${title}" style="display:inline-flex;align-items:center;gap:.4rem;box-sizing:border-box;height:34px;padding:0 10px;border:1px solid var(--adm-border,#ccc);border-radius:8px;background:var(--adm-surface,transparent);color:inherit;text-decoration:none;font-size:.8rem;line-height:1">${FLAGS[cur]}<span>${cur.toUpperCase()}</span></a>`;
+  return `<a class="lang-switch" href="${target.replace(/"/g, '&quot;')}" title="${title}" aria-label="${cur.toUpperCase()}: ${title}" style="display:inline-flex;align-items:center;gap:.4rem;box-sizing:border-box;height:34px;padding:0 10px;border:1px solid var(--adm-border,#ccc);border-radius:8px;background:var(--adm-surface,transparent);color:inherit;text-decoration:none;font-size:.8rem;line-height:1">${FLAGS[cur]}<span>${cur.toUpperCase()}</span></a>`;
 }

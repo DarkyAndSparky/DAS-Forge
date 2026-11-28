@@ -56,3 +56,43 @@ export function findUnguardedRoutes(appOrRouter, { allow = [] } = {}) {
   walk(stack, '', false);
   return out;
 }
+
+/**
+ * The routes that take an id in the address (`/orders/:id`) and sign the person in, but never check that the record is THEIRS: the
+ * candidates for BOLA (OWASP API1). Each such route needs `requireObjectAccess` (or a guard marked with `markGuard(fn, 'object')`)
+ * in its chain; a router-level `router.use(guard)` counts for the routes after it. Admin routes that work on any record by design go to
+ * `allow` ('GET /admin/users/:id' or a RegExp). `params` says which parameter names mean "a record" (default `id` and anything ending in `Id`).
+ * Use it in a test next to `findUnguardedRoutes`: that one finds routes with no check at all, this one finds routes with a check of the
+ * ROLE but not of the OBJECT.
+ * @returns {{method:string, path:string}[]}
+ */
+export function findRoutesWithoutObjectGuard(appOrRouter, { allow = [], params = /^(id|.*Id)$/ } = {}) {
+  const root = appOrRouter?.router ?? appOrRouter;
+  const stack = root?.stack;
+  if (!Array.isArray(stack)) throw new TypeError('findRoutesWithoutObjectGuard: expected an Express app or router');
+  const out = [];
+  const allowed = (label) => allow.some((a) => (a instanceof RegExp ? a.test(label) : a === label));
+  const hasRecordParam = (path) => [...path.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g)].some((m) => params.test(m[1]));
+  const objectGuard = (fn) => typeof fn === 'function' && fn[GUARD] === 'object';
+  const walk = (layers, prefix, guarded) => {
+    let g = guarded;
+    for (const layer of layers) {
+      if (layer.route) {
+        const route = layer.route;
+        const chain = route.stack ?? [];
+        const path = prefix + (Array.isArray(route.path) ? route.path.join('|') : String(route.path));
+        if (!g && !chain.some((l) => objectGuard(l.handle)) && hasRecordParam(path)) {
+          const methods = METHODS.filter((m) => route.methods?.[m] || chain.some((l) => l.method === m));
+          for (const method of methods.length ? methods : ['all']) {
+            if (!allowed(`${method.toUpperCase()} ${path}`)) out.push({ method: method.toUpperCase(), path });
+          }
+        }
+      } else if (layer.handle && Array.isArray(layer.handle.stack)) {
+        const mount = layer.path ?? layer.pathPrefix ?? '(mounted)';
+        walk(layer.handle.stack, prefix + (mount === '/' ? '' : mount), g);
+      } else if (objectGuard(layer.handle)) g = true;
+    }
+  };
+  walk(stack, '', false);
+  return out;
+}

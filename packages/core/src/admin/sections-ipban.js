@@ -78,7 +78,7 @@ export function mountIpBan({ app, db, guard, stepUp = [], path, ipBan, texts = {
 <div style="display:flex;gap:.75rem;flex-wrap:wrap">${num('maxBanDays', l.maxBan, v.maxBanMs / DAY, 1, L.maxBanMs[1] / DAY)}${num('recidiveCount', l.recidiveCount, v.recidiveCount, L.recidiveCount[0], L.recidiveCount[1])}${num('recidiveWindowMin', l.recidiveWindow, v.recidiveWindowMs / MIN, 60, L.recidiveWindowMs[1] / MIN)}${num('recidiveBanDays', l.recidiveBan, v.recidiveBanMs / DAY, 1, L.recidiveBanMs[1] / DAY)}${num('historyDays', l.history, v.historyRetentionMs / DAY, 1, L.historyRetentionMs[1] / DAY)}</div>
 <label class="adm-field">${esc(l.ignore)}<textarea class="adm-input" name="ignore" rows="3" maxlength="4000">${esc(v.ignore.join('\n'))}</textarea></label><p class="adm-muted">${esc(l.ignoreHint)}</p>
 <div><button class="adm-btn primary" type="submit">${esc(l.save)}</button></div></form>
-<form method="post" action="${base}/reset" style="margin-top:.75rem" onsubmit="return confirm(${esc(JSON.stringify(l.resetConfirm))})"><button class="adm-btn" type="submit">${esc(l.reset)}</button></form>
+<form method="post" action="${base}/reset" style="margin-top:.75rem"><button class="adm-btn" type="submit" data-confirm="${esc(l.resetConfirm)}">${esc(l.reset)}</button></form>
 <h3 style="margin-top:1.25rem">${esc(l.sched)}</h3><table class="adm-table" style="max-width:20rem"><tbody>${sched}</tbody></table></div>`;
   }
 

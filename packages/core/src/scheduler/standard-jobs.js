@@ -17,6 +17,9 @@ const registered = new WeakMap(); // scheduler -> names registered by registerSt
  * @param {{purge: () => unknown}} [o.ipBan] - `security.createIpBanPolicy()`: drops old failure counters
  * @param {{purge: () => unknown}} [o.metrics] - `admin.createMetrics(db)`
  * @param {{purgeFinished: (o: {olderThanDays: number}) => number}} [o.emailQueue]
+ * @param {{purgeFinished: () => Promise<number>}} [o.outbox] - `outbox.createOutbox()`: drops delivered messages after a week and dead ones after a month
+ * @param {{purge: () => Promise<unknown>}} [o.deviceTokens] - `deviceTokens.createDeviceTokens()`: drops expired tokens and finished sign-in requests
+ * @param {{purge: () => Promise<number>}} [o.syncFeed] - `sync.createSync()`: drops change-feed entries older than its retention
  * @param {number} [o.auditRetentionDays=0] - 0 = keep audit rows forever (no job)
  * @param {number} [o.auditPersonalDataDays=0] - erase the real logins/IPs behind audit pseudonyms unseen for this many days (rows stay, chain stays valid); 0 = off
  * @param {number} [o.auditPurgeBatchSize]
@@ -25,7 +28,7 @@ const registered = new WeakMap(); // scheduler -> names registered by registerSt
  * @param {boolean} [o.passwordResets=true]
  * @returns {string[]} names of the jobs registered
  */
-export function registerStandardJobs(scheduler, { db, logger = null, sessionStore = null, bans = null, ipBan = null, metrics = null, emailQueue = null, auditRetentionDays = 0, auditPersonalDataDays = 0, auditPurgeBatchSize, auditArchiveDir = '', mailKeepFinishedDays = 30, passwordResets = true } = {}) {
+export function registerStandardJobs(scheduler, { db, logger = null, sessionStore = null, bans = null, ipBan = null, metrics = null, emailQueue = null, outbox = null, deviceTokens = null, syncFeed = null, auditRetentionDays = 0, auditPersonalDataDays = 0, auditPurgeBatchSize, auditArchiveDir = '', mailKeepFinishedDays = 30, passwordResets = true } = {}) {
   if (!scheduler?.registerJob) throw new TypeError('registerStandardJobs: scheduler is required');
   if (!db) throw new TypeError('registerStandardJobs: db is required');
   const names = [];
@@ -61,6 +64,11 @@ export function registerStandardJobs(scheduler, { db, logger = null, sessionStor
       if (removed + pending > 0) info('password-resets-gc removed expired tokens', { removed, registrations: pending });
     });
   }
+  if (outbox) {
+    add('outbox-gc', '50 4 * * *', async () => { const removed = await outbox.purgeFinished(); if (removed > 0) info('outbox-gc removed finished messages', { removed }); });
+  }
+  if (deviceTokens) add('device-tokens-gc', '30 4 * * *', async () => { await deviceTokens.purge(); });
+  if (syncFeed) add('sync-gc', '35 4 * * *', async () => { const removed = await syncFeed.purge(); if (removed > 0) info('sync-gc removed old change-feed entries', { removed }); });
   if (emailQueue) {
     add('email-queue-gc', '40 4 * * *', () => { const removed = emailQueue.purgeFinished({ olderThanDays: mailKeepFinishedDays }); if (removed > 0) info('email-queue-gc removed finished rows', { removed }); });
   }

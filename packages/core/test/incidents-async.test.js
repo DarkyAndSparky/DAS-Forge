@@ -40,3 +40,16 @@ describe('incident register over the asynchronous database', () => {
     expect(IncidentError).toBeDefined();
   });
 });
+
+describe('incident register over an async-only database (PostgreSQL path)', () => {
+  it('does not touch the database synchronously when it is built', async () => {
+    const { asyncDb } = await import('../src/database/index.js');
+    const db = fresh();
+    await ensureAuditTableAsync(db);
+    const facade = asyncDb(db);
+    await ensureIncidentTableAsync(facade);
+    const reg = createIncidentRegister(facade); // used to throw "db.all(...).some is not a function"
+    const inc = await reg.declareAsync({ title: 'Leak', severity: 'high', actor: 'dpo' });
+    expect(inc.status).toBe('open');
+  });
+});

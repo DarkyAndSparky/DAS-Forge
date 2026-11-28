@@ -147,6 +147,16 @@ describe('workshop over real HTTP (real Express, real middleware stack)', () => 
       expect(res.headers['x-content-type-options']).toBe('nosniff');
     });
 
+    it('every public page carries the security headers, the About page and the policy pages included (e2e found /about without)', async () => {
+      for (const url of ['/about', '/policy', '/policy/components', '/login']) {
+        const res = await rawRequest(port, { url });
+        expect(res.status, url).toBe(200);
+        expect(res.headers['x-content-type-options'], `${url} nosniff`).toBe('nosniff');
+        expect(res.headers['content-security-policy'], `${url} CSP`).toBeTruthy();
+        expect(res.headers['x-powered-by'], url).toBeUndefined();
+      }
+    });
+
     it('sends the full helmet-backed header set, drops X-Powered-By, and HSTS only behind an HTTPS proxy', async () => {
       const plain = await rawRequest(port, { url: '/health' });
       const h = plain.headers;

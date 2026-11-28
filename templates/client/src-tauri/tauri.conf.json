@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "DAS Client",
+  "version": "0.1.0",
+  "identifier": "com.example.dasclient",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "DAS Client", "width": 480, "height": 720 }],
+    "security": { "csp": "default-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost" }
+  },
+  "bundle": { "active": true, "targets": "all" }
+}

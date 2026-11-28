@@ -110,3 +110,18 @@ describe('renderAppShell header', () => {
     expect(html).toContain('<span class="adm-user">admin</span>');
   });
 });
+
+describe('accessibility findings of the first axe run (0.1.421)', () => {
+  const lum = (hex) => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  it('the light accent is readable (4.5:1) as link text on the page, surface and second surface colours', async () => {
+    const { THEME_TOKENS } = await import('../src/ui/theme.js');
+    const t = THEME_TOKENS.light;
+    for (const bg of [t.bg, t.surface, t['surface-2']]) expect(ratio(t.accent, bg)).toBeGreaterThanOrEqual(4.5);
+  });
+  it('the language button name contains its visible text (WCAG 2.5.3)', async () => {
+    const { langSwitchHtml } = await import('../src/ui/lang-switch.js');
+    expect(langSwitchHtml('ru')).toMatch(/aria-label="RU: /);
+    expect(langSwitchHtml('en')).toMatch(/aria-label="EN: /);
+  });
+});

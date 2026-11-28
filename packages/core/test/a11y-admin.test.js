@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
@@ -65,4 +66,13 @@ describe('the administration pages', () => {
       expect(found).toEqual([]);
     });
   }
+});
+
+describe('progress bars on the overview have a name (axe aria-progressbar-name)', () => {
+  it('every role="progressbar" in the admin source carries an aria-label', () => {
+    const src = readFileSync(new URL('../src/admin/index.js', import.meta.url), 'utf8');
+    const bars = src.match(/<div class="adm-bar[^>]*role="progressbar"[^>]*>/g) ?? [];
+    expect(bars.length).toBeGreaterThan(0);
+    for (const b of bars) expect(b, b).toContain('aria-label=');
+  });
 });

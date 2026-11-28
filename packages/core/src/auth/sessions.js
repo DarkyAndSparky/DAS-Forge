@@ -26,6 +26,7 @@ export function hashSessionId(sessionId) {
  * (e.g. the one performing a password change, which the route then
  * re-issues fresh).
  *
+ * This synchronous variant leaves device tokens alone; `destroyUserSessionsAsync` also revokes them.
  * @returns {number} how many sessions were deleted
  */
 export function destroyUserSessions(db, userId, { exceptSessionId = null } = {}) {

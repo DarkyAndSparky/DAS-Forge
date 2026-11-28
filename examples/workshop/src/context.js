@@ -54,7 +54,8 @@ export async function buildContext() {
   audit.setSealKeys([appConfig.audit.sealKey, ...appConfig.audit.previousSealKeys].filter(Boolean));
   // Browser tests open dozens of pages from one address within seconds; the general request limit would answer 429.
   // Only the throw-away e2e server sets this (e2e/start.js), never a real run.
-  if (process.env.DAS_E2E === '1') appConfig.security.rateLimit.max = 100_000;
+  // The sign-in budget (a few attempts a minute per address) is lifted too: the tests sign in as the administrator dozens of times.
+  if (process.env.DAS_E2E === '1') { appConfig.security.rateLimit.max = 100_000; appConfig.security.loginRateLimit.max = 100_000; }
   // Resolve local backup paths against the app root ONCE, here, so every
   // consumer (server, scheduler, CLI list/restore, doctor) sees the same
   // absolute path no matter which directory the process was started from.
