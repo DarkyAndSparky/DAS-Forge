@@ -147,13 +147,13 @@ describe('createBackupJob (B01-B03)', () => {
       db,
       retentionDays: 30,
       destinations: [
-        { id: 's3', type: 's3', config: {} },
+        { id: 'f', type: 'ftp', config: {} },
         { id: 'l', type: 'local', path: dest },
       ],
     });
     const err = await run().catch((e) => e);
-    expect(err.message).toMatch(/s3.*not implemented/);
-    expect(err.results.map((r) => [r.destinationId, r.ok])).toEqual([['s3', false], ['l', true]]);
+    expect(err.message).toMatch(/ftp.*not implemented/);
+    expect(err.results.map((r) => [r.destinationId, r.ok])).toEqual([['f', false], ['l', true]]);
     expect(readdirSync(dest).filter((f) => f.endsWith('.zip'))).toHaveLength(1);
   });
 

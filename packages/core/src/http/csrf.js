@@ -68,6 +68,7 @@ export function csrfProtection({
 
   return (req, res, next) => {
     if (SAFE_METHODS.has(req.method)) return next();
+    if (req.authMethod === 'bearer') return next(); // a device token is not an ambient credential (bearerAuth sets this)
     if (exempt.has(req.path ?? req.url)) return next();
 
     const headers = req.headers ?? {};

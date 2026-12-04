@@ -36,7 +36,7 @@ export const CONTRAST_PAIRS = [
   ['text-dim', 'bg', 4.5, 7], ['text-dim', 'surface', 4.5, 7],
   ['accent-text', 'accent', 4.5, 7], ['nav-text', 'nav', 4.5, 7],
   ['nav-active', 'nav', 3, 3], ['accent', 'surface', 3, 3],
-  ['ok', 'surface', 3, 3], ['warn', 'surface', 3, 3], ['danger', 'surface', 3, 3], ['info', 'surface', 3, 3],
+  ['ok', 'surface', 4.5, 4.5], ['warn', 'surface', 4.5, 4.5], ['danger', 'surface', 4.5, 4.5], ['info', 'surface', 4.5, 4.5],
 ];
 
 /**

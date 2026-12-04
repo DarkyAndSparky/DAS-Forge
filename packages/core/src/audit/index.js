@@ -2,6 +2,7 @@ export { log, onEntry } from './log.js';
 export { tail, query, page, count, normalizeTimestamp } from './query.js';
 export { purgeOlderThan, archiveAndPurge, archiveAndPurgeAsync, purgePersonalData } from './retention.js';
 export { archiveBefore, verifyArchive } from './archive.js';
+export { createAuditOffsite, auditOffsiteFromConfig, isSegmentName, SEGMENT_SUBDIR } from './offsite.js';
 export { AuditEntrySchema, ensureAuditTable } from './schema.js';
 export { eraseSubjects, ERASED } from './subjects.js';
 export { contextFromRequest } from './context.js';

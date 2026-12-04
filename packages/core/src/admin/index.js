@@ -20,9 +20,11 @@ import { createMfaRoleStore } from '../auth/mfa-roles.js';
 import { mountIncidentsSection } from './sections-incidents.js';
 import { mountRegistrySection } from './sections-registry.js';
 import { mountBroadcastSection } from './sections-broadcast.js';
+import { mountDevicesSection } from './sections-devices.js';
 import { mountTasksSection, mountMailSection, mountConfigSection, failedTasks, mailProblems, SYSTEM_TEXTS } from './sections-system.js';
-import { mountBackupsSection, mountLogsSection, mountAboutSection } from './sections-ops.js';
-export { createMetrics, ensureMetricsTable, ensureMetricsTableAsync, hourBucket } from './metrics.js';
+import { mountProtectionSection } from './sections-protection.js';
+import { mountBackupsSection, mountStorageSection, mountLogsSection, mountAboutSection } from './sections-ops.js';
+export { createMetrics, ensureMetricsTable, ensureMetricsTableAsync, hourBucket, LATENCY_BOUNDS_MS, quantileFromBuckets } from './metrics.js';
 export { svgBarChart, svgLineChart } from './charts.js';
 export { readForm } from './sections.js';
 export { createStepUp, safeNext } from './step-up.js';
@@ -33,20 +35,20 @@ export { compareVersions, readDependencies, checkLatest } from './sections-ops.j
 const T = {
   ru: {
     overview: 'Обзор', maintenanceOn: 'Включён режим обслуживания: посетители видят страницу «Ведутся технические работы»', uptime: 'Время работы', memory: 'Память (RSS)', db: 'Размер базы', users: 'Пользователи',
-    sessions: 'Сессии', audit: 'Записей аудита', node: 'Node.js', requests: 'Запросы по часам (24 ч, UTC)',
+    sessions: 'Сессии', devices: 'Устройства (по токену)', audit: 'Записей аудита', node: 'Node.js', requests: 'Запросы по часам (24 ч, UTC)',
     errors: 'Ошибки 5xx по часам (24 ч, UTC)', na: 'нет данных', title: 'Администрирование', controlTitle: 'Управление приложением', searchTitle: 'Поиск по разделам', searchPlaceholder: 'Найти раздел…', searchLabel: 'Поиск по разделам', searchGo: 'Найти', searchNone: 'Ничего не найдено. Попробуйте другое слово: «пароль», «копия», «логотип».', searchHint: 'Введите название раздела или слово, например «пароль», «копия», «логотип».', controlHint: 'Работа приложения: резервные копии, режим обслуживания, объявление, рассылка, задачи, почта.', 
     pid: 'PID процесса', heap: 'Куча Node', load: 'Нагрузка CPU (1 мин)', ramFree: 'Свободно ОЗУ', diskFree: 'Свободно на диске', migrations: 'Миграции', migPending: 'ожидают применения', migApplied: 'применено',
     period: 'Период', p24h: '24 часа', p7d: '7 дней', p30d: '30 дней', utc: 'время UTC',
-    chartExpand: 'Развернуть график', limitOf: 'из', alertLimitOver: 'Лимит превышен', alertLimitNear: 'Близко к лимиту', alertIncidents: 'Открытые инциденты безопасности', alertHigh: 'высокой важности', alertLate: 'просрочено уведомление', cRequests: 'Запросы', cClient: 'Ошибки клиента (4xx)', cServer: 'Ошибки сервера (5xx)', cLatency: 'Среднее время ответа', msUnit: ' мс',
+    chartExpand: 'Развернуть график', limitOf: 'из', alertLimitOver: 'Лимит превышен', alertLimitNear: 'Близко к лимиту', alertIncidents: 'Открытые инциденты безопасности', alertHigh: 'высокой важности', alertLate: 'просрочено уведомление', cRequests: 'Запросы', cClient: 'Ошибки клиента (4xx)', cServer: 'Ошибки сервера (5xx)', cLatency: 'Среднее время ответа', dataAsOf: 'Данные на', dataHourly: 'графики складываются по часам, последний час неполный', cLatencyP95: 'Время ответа p95 (95% запросов быстрее)', msUnit: ' мс',
     cLoginOk: 'Входы: успешные', cLoginFail: 'Входы: неудачные', cSessions: 'Активные сессии', cDb: 'Размер базы', mbUnit: ' МБ', cMail: 'Очередь почты: ожидают отправки',
   },
   en: {
     overview: 'Overview', maintenanceOn: 'Maintenance mode is on: visitors see the "Maintenance in progress" page', uptime: 'Uptime', memory: 'Memory (RSS)', db: 'Database size', users: 'Users',
-    sessions: 'Sessions', audit: 'Audit entries', node: 'Node.js', requests: 'Requests per hour (24 h, UTC)',
+    sessions: 'Sessions', devices: 'Devices (by token)', audit: 'Audit entries', node: 'Node.js', requests: 'Requests per hour (24 h, UTC)',
     errors: '5xx errors per hour (24 h, UTC)', na: 'no data', title: 'Administration', controlTitle: 'Application control', searchTitle: 'Search sections', searchPlaceholder: 'Find a section…', searchLabel: 'Search sections', searchGo: 'Search', searchNone: 'Nothing found. Try another word: "password", "backup", "logo".', searchHint: 'Type a section name or a word, for example "password", "backup", "logo".', controlHint: 'Running the application: backups, maintenance mode, announcement, broadcast, tasks, mail.', 
     pid: 'Process PID', heap: 'Node heap', load: 'CPU load (1 min)', ramFree: 'Free RAM', diskFree: 'Free disk space', migrations: 'Migrations', migPending: 'pending', migApplied: 'applied',
     period: 'Period', p24h: '24 hours', p7d: '7 days', p30d: '30 days', utc: 'UTC time',
-    chartExpand: 'Expand chart', limitOf: 'of', alertLimitOver: 'Limit exceeded', alertLimitNear: 'Close to the limit', alertIncidents: 'Open security incidents', alertHigh: 'high severity', alertLate: 'notice overdue', cRequests: 'Requests', cClient: 'Client errors (4xx)', cServer: 'Server errors (5xx)', cLatency: 'Average response time', msUnit: ' ms',
+    chartExpand: 'Expand chart', limitOf: 'of', alertLimitOver: 'Limit exceeded', alertLimitNear: 'Close to the limit', alertIncidents: 'Open security incidents', alertHigh: 'high severity', alertLate: 'notice overdue', cRequests: 'Requests', cClient: 'Client errors (4xx)', cServer: 'Server errors (5xx)', cLatency: 'Average response time', dataAsOf: 'Data as of', dataHourly: 'charts are hourly, the latest hour is incomplete', cLatencyP95: 'Response time p95 (95% of requests are faster)', msUnit: ' ms',
     cLoginOk: 'Sign-ins: successful', cLoginFail: 'Sign-ins: failed', cSessions: 'Active sessions', cDb: 'Database size', mbUnit: ' MB', cMail: 'Mail queue: waiting to be sent',
   },
 };
@@ -81,6 +83,7 @@ function duration(sec) {
  * @param {Array<{path:string,label:string,permission?:string}>} [o.sections] - extra nav entries
  * @param {object} [o.vendorIdentity] - the app's `branding.defineVendorIdentity()`: the menu header shows the administrator's name and logo, else this identity's own
  * @param {string} [o.basePath='/admin']
+ * @param {object} [o.devices] - deviceTokens.createDeviceTokens() instance; enables the "Devices" section (list, revoke, QR pairing); `o.devicesPublicUrl` is the address put into the QR
  * @param {object} [o.bans] - createBans() instance; enables the "Security" section (bans + sessions)
  * @param {object} [o.ipBan] - `security.createIpBanPolicy()`; adds the "Automatic address ban" block to the Security section
  * @param {boolean} [o.users=true] - "Users" section (list, disable/enable)
@@ -101,7 +104,7 @@ function duration(sec) {
  * @param {boolean} [o.alertsMail=false] - whether alert e-mails can be sent (only changes the hint on the page)
  * @param {object} [o.logDestination] - createLogDestination() result; the "Logs" section shows its sink counters
  * @param {{packageJsonPath:string, nodeModulesDir?:string, appName?:string, appVersion?:string, coreVersion?:string, fetchFn?:Function}} [o.about] - "About" section
- * @param {{uploadsDir:string, fallbackName?:string, maxBytes?:number}} [o.appearance] - "Appearance" section: company name, logos (light/dark), accent colors; also applied to every admin page
+ * @param {{uploadsDir:string, uploadStore?:any, fallbackName?:string, maxBytes?:number}} [o.appearance] - "Appearance" section: company name, logos (light/dark), accent colors; also applied to every admin page
  * @param {Record<string, {ru?: object, en?: object}>} [o.texts] - overrides of core admin texts by namespace (see i18n.coreNamespaces())
  * @param {object} [o.policy] - createPolicy() instance; enables the "Policies" section (texts, cookie notice)
  * @param {string} [o.accountUrl='/ui/account'] - the administrator's name in the page header links to the account settings; empty = plain text
@@ -109,9 +112,11 @@ function duration(sec) {
  * @param {string|null} [o.controlPath=null] - e.g. '/control': application operation (backups, maintenance mode, announcement, broadcast, tasks, mail) moves to its own area with its own menu and page, apart from the administration area; null = everything stays under basePath
  * @param {string} [o.appUrl='/ui'] - where the "back to the app" link at the top of the menu goes
  * @param {(req, res, locale) => string} [o.bodyEnd] - trusted markup at the end of every admin page (default: policy.pageEnd)
+ * @param {{allowlist: Function, integrity: Function, supervisor: object|null}|null} [o.protection] - "Installation protection" page (`security.createProtectionAdmin`): allow-list, integrity lock, supervisor restart/stop
+ * @param {{registry: Function, offsite?: object, test: Function}|null} [o.storage] - "Storage" page (`storage.createStorageAdmin`): where backups, audit and logs go, and a connection check per place
  * @param {Function[]} [o.stepUp] - extra middleware for dangerous POST actions (e.g. a fresh-MFA check)
  */
-export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {}, incidents = null, processingRegistry = null, db, metrics, dbFilePath, theme = {}, brandHtml = '', permission = 'admin.access', sections = [], basePath = '/admin', startedAt = Date.now(), bans = null, stepUp = [], vendorIdentity = null, users = true, userManagement = null, maintenance = null, announcement = null, scheduler = null, mail = null, config = null, configSources = null, auditAccess = null, backups = null, logDestination = null, alerts = null, alertsMail = false, about = null, appearance = null, policy = null, bodyEnd = null, appUrl = '/ui', taskSchedules = null, managedTasks = {}, migrations = null, accountUrl = '/ui/account', passwordPolicy = null, mfaFixedRole = null, controlPath = null, limits = null, notifications = null, notificationsUrl = '/ui/notifications' } = {}) {
+export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {}, incidents = null, processingRegistry = null, db, metrics, dbFilePath, theme = {}, brandHtml = '', permission = 'admin.access', sections = [], basePath = '/admin', startedAt = Date.now(), bans = null, devices = null, devicesPublicUrl = null, stepUp = [], vendorIdentity = null, users = true, userManagement = null, maintenance = null, announcement = null, scheduler = null, mail = null, config = null, configSources = null, auditAccess = null, backups = null, storage = null, protection = null, logDestination = null, alerts = null, alertsMail = false, about = null, appearance = null, policy = null, bodyEnd = null, appUrl = '/ui', taskSchedules = null, managedTasks = {}, migrations = null, accountUrl = '/ui/account', passwordPolicy = null, mfaFixedRole = null, controlPath = null, limits = null, notifications = null, notificationsUrl = '/ui/notifications' } = {}) {
   // The sections below `await` these: each may be synchronous or work over an asynchronous database.
   ipBan = asyncView(ipBan);
   bans = asyncView(bans);
@@ -137,7 +142,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
 
   function nav(locale, area = 'admin') {
     const operation = [
-      item(backups, `${ctl}/backups`, 'backups'), item(maintenance, `${ctl}/maintenance`, 'maintenance'), item(announcement, `${ctl}/announcement`, 'announcement'),
+      item(backups, `${ctl}/backups`, 'backups'), item(storage, `${ctl}/storage`, 'storage'), item(protection, `${ctl}/protection`, 'protection'), item(maintenance, `${ctl}/maintenance`, 'maintenance'), item(announcement, `${ctl}/announcement`, 'announcement'),
       item(scheduler, `${ctl}/tasks`, 'tasks'), item(mail, `${ctl}/mail`, 'mail'), item(mail?.service, `${ctl}/broadcast`, 'broadcast'),
     ];
     const toApp = { path: appUrl, label: { ru: '← В приложение', en: '← Back to app' } };
@@ -149,7 +154,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
         ...(users ? [{ path: `${basePath}/users`, label: 'users' }] : []),
         ...group(GROUPS.security, [
           item(true, `${basePath}/audit`, 'audit'), item(bans, `${basePath}/security`, 'security'), item(passwordPolicy, `${basePath}/password-policy`, 'passwordPolicy'),
-          item(incidents, `${basePath}/incidents`, 'incidents'), item(processingRegistry, `${basePath}/registry`, 'registry'), item(policy, `${basePath}/policy`, 'policy'),
+          item(incidents, `${basePath}/incidents`, 'incidents'), item(devices, `${basePath}/devices`, 'devices'), item(processingRegistry, `${basePath}/registry`, 'registry'), item(policy, `${basePath}/policy`, 'policy'),
         ]),
         ...group(GROUPS.system, [item(alerts, `${basePath}/alerts`, 'alerts'), item(logDestination, `${basePath}/logs`, 'logs'), item(config, `${basePath}/config`, 'config'), item(about, `${basePath}/about`, 'about')]),
         ...(split ? [] : group(GROUPS.operation, operation)),
@@ -159,8 +164,8 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     return {
       getNavigation: () => items,
       getTranslations: () => ({
-        ru: { overview: tt('ru').overview, audit: 'Аудит', security: 'Безопасность', users: 'Пользователи', passwordPolicy: 'Парольная политика', incidents: 'Инциденты', registry: 'Реестр обработки', broadcast: 'Рассылка', backups: 'Резервные копии', maintenance: 'Режим обслуживания', announcement: 'Объявление', tasks: 'Задачи', mail: 'Почта', config: 'Конфигурация', alerts: 'Алерты', logs: 'Логи', about: 'О системе', appearance: 'Оформление', policy: 'Политики' },
-        en: { overview: tt('en').overview, audit: 'Audit', security: 'Security', users: 'Users', passwordPolicy: 'Password policy', incidents: 'Incidents', registry: 'Processing register', broadcast: 'Broadcast', backups: 'Backups', maintenance: 'Maintenance', announcement: 'Announcement', tasks: 'Tasks', mail: 'Mail', config: 'Configuration', alerts: 'Alerts', logs: 'Logs', about: 'About', appearance: 'Appearance', policy: 'Policies' },
+        ru: { protection: 'Защита установки', storage: 'Хранилища', overview: tt('ru').overview, audit: 'Аудит', security: 'Безопасность', users: 'Пользователи', passwordPolicy: 'Парольная политика', incidents: 'Инциденты', registry: 'Реестр обработки', devices: 'Устройства', broadcast: 'Рассылка', backups: 'Резервные копии', maintenance: 'Режим обслуживания', announcement: 'Объявление', tasks: 'Задачи', mail: 'Почта', config: 'Конфигурация', alerts: 'Алерты', logs: 'Логи', about: 'О системе', appearance: 'Оформление', policy: 'Политики' },
+        en: { protection: 'Installation protection', storage: 'Storage', overview: tt('en').overview, audit: 'Audit', security: 'Security', users: 'Users', passwordPolicy: 'Password policy', incidents: 'Incidents', registry: 'Processing register', devices: 'Devices', broadcast: 'Broadcast', backups: 'Backups', maintenance: 'Maintenance', announcement: 'Announcement', tasks: 'Tasks', mail: 'Mail', config: 'Configuration', alerts: 'Alerts', logs: 'Logs', about: 'About', appearance: 'Appearance', policy: 'Policies' },
       }),
       locale,
     };
@@ -192,6 +197,9 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
       const n = await count(sql);
       out.push([label, n === null ? t.na : String(n), n === null ? null : limitOfTile(sql.includes('users') ? 'users' : sql.includes('sessions') ? 'sessions' : 'audit', n, String)]);
     }
+    // applications and phones sign in by a device token, not by a browser session: they are counted on their own
+    const devices = await count(`SELECT COUNT(*) AS n FROM device_tokens WHERE revoked_at IS NULL AND expires_at > ${Date.now()}`);
+    if (devices !== null) out.push([t.devices, String(devices)]);
     out.push([t.node, process.version]);
     out.push([t.pid, String(process.pid)]);
     out.push([t.heap, human(process.memoryUsage().heapUsed)]);
@@ -279,7 +287,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
       const over = hot.some((x) => x[2].level === 'over');
       html += `<div class="adm-card" role="alert" style="margin-bottom:1rem;border-left:4px solid ${over ? 'var(--adm-danger)' : 'var(--adm-warn)'}"><strong>${esc(over ? t.alertLimitOver : t.alertLimitNear)}</strong> <span class="adm-muted">${hot.map((x) => `${esc(x[0])}: ${esc(x[1])} ${esc(t.limitOf)} ${esc(x[2].text)}`).join('; ')}</span></div>`;
     }
-    html += `<div class="adm-grid">${tileList.map(([k, v, lim]) => `<div class="adm-card"><h2>${esc(k)}</h2><div class="adm-stat">${esc(v)}${lim ? ` <span class="adm-muted" style="font-size:.9rem;font-weight:400">${esc(t.limitOf)} ${esc(lim.text)}</span>` : ''}</div>${lim ? `<div class="adm-bar ${lim.level}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(lim.ratio * 100))}"><span style="width:${Math.min(100, Math.round(lim.ratio * 100))}%"></span></div>` : ''}</div>`).join('')}</div>`;
+    html += `<div class="adm-grid">${tileList.map(([k, v, lim]) => `<div class="adm-card"><h2>${esc(k)}</h2><div class="adm-stat">${esc(v)}${lim ? ` <span class="adm-muted" style="font-size:.9rem;font-weight:400">${esc(t.limitOf)} ${esc(lim.text)}</span>` : ''}</div>${lim ? `<div class="adm-bar ${lim.level}" role="progressbar" aria-label="${esc(k)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(lim.ratio * 100))}"><span style="width:${Math.min(100, Math.round(lim.ratio * 100))}%"></span></div>` : ''}</div>`).join('')}</div>`;
     if (metrics) {
       const period = periodOf(periodRaw);
       const tabs = ['24h', '7d', '30d'].map((k) => `<a class="adm-btn${k === period ? ' primary' : ''}" href="${basePath}?period=${k}"${k === period ? ' aria-current="page"' : ''}>${esc(t[`p${k}`])}</a>`).join(' ');
@@ -291,6 +299,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
         bar(t.cClient, await metrics.periodSeries('http.4xx', period), { color: 'var(--adm-warn)' }),
         bar(t.cServer, await metrics.periodSeries('http.5xx', period), { color: 'var(--adm-danger)' }),
         line(t.cLatency, await metrics.periodAverage('http.ms', 'http.requests', period), { unit: t.msUnit, map: (v) => Math.round(v * 10) / 10 }),
+        line(t.cLatencyP95, (await (metrics.periodQuantilesAsync || metrics.periodQuantiles)('http', period, [0.95])).p95, { unit: t.msUnit, map: (v) => Math.round(v * 10) / 10 }),
         bar(t.cLoginOk, await loginSeries(period, 'success')),
         bar(t.cLoginFail, await loginSeries(period, 'failure'), { color: 'var(--adm-danger)' }),
       ];
@@ -298,7 +307,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
         const s = await metrics.periodSeries(name, period, { mode: 'last' });
         if (s.some((p) => p.value !== null)) charts.push(line(title, s, o));
       }
-      html += `<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:1rem"><strong>${esc(t.period)}:</strong> ${tabs} <span class="adm-muted">${esc(t.utc)}</span></div><div class="adm-grid" style="margin-top:1rem">${charts.join('')}</div>`;
+      html += `<div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:1rem"><strong>${esc(t.period)}:</strong> ${tabs} <span class="adm-muted">${esc(t.utc)}</span> <span class="adm-muted" data-fresh>${esc(t.dataAsOf)} <time datetime="${new Date().toISOString()}">${esc(new Date().toISOString().slice(11, 16))} UTC</time> · ${esc(t.dataHourly)}</span></div><div class="adm-grid" style="margin-top:1rem">${charts.join('')}</div>`;
     }
     return html;
   }
@@ -397,8 +406,11 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     if (users) mountUsersSection({ ...ctx, manage: userManagement });
     if (passwordPolicy) mountPasswordPolicySection({ ...ctx, passwordPolicy, adminRoles: userManagement?.adminRole ? [userManagement.adminRole] : [], roles: userManagement?.roles ?? [], mfaRoles: createMfaRoleStore({ db }), mfaFixedRole, emailService: mail?.service ?? null });
     if (incidents) mountIncidentsSection({ ...ctx, incidents });
+    if (devices) mountDevicesSection({ ...ctx, devices, publicUrl: devicesPublicUrl });
     if (processingRegistry) mountRegistrySection({ ...ctx, build: processingRegistry });
     if (backups) mountBackupsSection({ ...ctxOps, backups });
+    if (storage) mountStorageSection({ ...ctxOps, storage });
+    if (protection) mountProtectionSection({ ...ctxOps, protection });
     if (maintenance) mountMaintenanceSection({ ...ctxOps, maintenance });
     if (announcement) mountAnnouncementSection({ ...ctxOps, announcement });
     if (scheduler) mountTasksSection({ ...ctxOps, scheduler, taskSchedules, managedTasks });
@@ -408,7 +420,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     if (alerts) mountAlertsSection({ ...ctx, stepUp, alerts, mailConfigured: Boolean(alertsMail) });
     if (logDestination) mountLogsSection({ ...ctx, stepUp, logDestination });
     if (appearance) {
-      mountLogoRoute(app, { db, uploadsDir: appearance.uploadsDir }); // public: the login page shows the logo too
+      mountLogoRoute(app, { db, uploadsDir: appearance.uploadsDir, uploadStore: appearance.uploadStore ?? null }); // public: the login page shows the logo too
       mountAppearanceSection({ ...ctx, appearance });
     }
     if (about) mountAboutSection({ ...ctx, about });

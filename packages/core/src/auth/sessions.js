@@ -26,13 +26,18 @@ export function hashSessionId(sessionId) {
  * (e.g. the one performing a password change, which the route then
  * re-issues fresh).
  *
+ * Like `destroyUserSessionsAsync`, it also revokes the user's device tokens (desktop and phone clients) when nobody's own
+ * session is spared; `devices: false` keeps them.
  * @returns {number} how many sessions were deleted
  */
-export function destroyUserSessions(db, userId, { exceptSessionId = null } = {}) {
+export function destroyUserSessions(db, userId, { exceptSessionId = null, devices = true } = {}) {
   ensureAuthTables(db);
-  const result = exceptSessionId
-    ? db.run(`DELETE FROM sessions WHERE user_id = ? AND id != ?`, [userId, hashSessionId(exceptSessionId)])
-    : db.run(`DELETE FROM sessions WHERE user_id = ?`, [userId]);
+  // A disabled, banned or reset account must lose its signed-in clients too (the table exists only where device tokens are used).
+  if (devices && !exceptSessionId) {
+    try { db.run('UPDATE device_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [Date.now(), userId]); } catch { /* no device tokens in this database */ }
+  }
+  const keep = exceptSessionId ? hashSessionId(exceptSessionId) : null;
+  const result = db.run('DELETE FROM sessions WHERE user_id = ? AND (? IS NULL OR id != ?)', [userId, keep, keep]);
   return result.changes;
 }
 

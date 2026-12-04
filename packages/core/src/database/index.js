@@ -1,6 +1,7 @@
 export { createSqliteAdapter } from './sqlite-adapter.js';
 export { createDatabase } from './factory.js';
 export { assertDatabaseAdapter } from './adapter.js';
+export { asyncView } from '../util/async-view.js';
 export { asyncDb, assertAsyncDatabase, atomicAsync, isAsyncOnly } from './async.js';
 export { createFtsIndex, createFtsIndexAsync, ftsEscape, tsEscape, foldYo, DEFAULT_FTS_TOKENIZER } from './fts.js';
 export { assertSafeIdentifier, normalizeLimit } from './identifiers.js';

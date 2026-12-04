@@ -1,0 +1,30 @@
+# Checks on every push and pull request. Not executed by its author: the first run is the first test.
+# If it fails, the likeliest causes: Node 26 in setup-node, the argon2 install-script approval (see the step).
+name: CI
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm install-scripts approve argon2
+      - run: npm test
+      # Licences and known vulnerabilities of the dependencies (exit code 3 on a problem): `app deps check`.
+      - run: node bin/app.js deps check

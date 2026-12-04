@@ -1,0 +1,13 @@
+{
+  "name": "das-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Minimal client for a server on the DAS-Forge core (copy of templates/client). Tauri 2, no UI framework.",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

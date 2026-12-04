@@ -2,7 +2,8 @@ import { randomInt } from 'node:crypto';
 import { writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
-import { countUsers, createUser, findUserByUsername } from './users.js';
+import { findUserByUsername } from './users.js';
+import { countUsersAsync, createUserAsync, findUserByUsernameAsync } from './async.js';
 import { hashPassword } from './password.js';
 
 /**
@@ -29,14 +30,14 @@ function generateTempPassword(length = 24) {
  * @returns {Promise<{created: boolean, username?: string, tempPassword?: string}>}
  */
 export async function firstRunBootstrap(db, { username = 'admin', argon2Options } = {}) {
-  if (countUsers(db) > 0) {
+  if (await countUsersAsync(db) > 0) { // works on SQLite and PostgreSQL alike
     return { created: false };
   }
 
   const tempPassword = generateTempPassword(24); // first-run admin password: 24 characters
   const passwordHash = await hashPassword(tempPassword, argon2Options);
 
-  createUser(db, {
+  await createUserAsync(db, {
     username,
     passwordHash,
     role: 'admin',
@@ -90,6 +91,14 @@ export function removeBootstrapCredentialsIfChanged(db, file, { username = 'admi
   try { rmSync(file, { force: true }); return 'removed'; } catch { return 'kept'; }
 }
 
+/** The same on any database (SQLite or PostgreSQL): the answer comes as a promise. */
+export async function removeBootstrapCredentialsIfChangedAsync(db, file, { username = 'admin' } = {}) {
+  if (!existsSync(file)) return 'none';
+  const user = await findUserByUsernameAsync(db, username);
+  if (!user || user.mustChangePassword) return 'kept';
+  try { rmSync(file, { force: true }); return 'removed'; } catch { return 'kept'; }
+}
+
 /**
  * Checks now and then (default every 30 s, the timer does not keep the process alive) and removes the
  * credentials file as soon as the temporary password has been changed. Returns `stop()`.
@@ -98,12 +107,12 @@ export function removeBootstrapCredentialsIfChanged(db, file, { username = 'admi
 export function watchBootstrapCredentials(db, file, { username = 'admin', intervalMs = 30_000, onRemoved } = {}) {
   let timer = null;
   const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
-  const tick = () => {
+  const tick = async () => {
     let r;
-    try { r = removeBootstrapCredentialsIfChanged(db, file, { username }); } catch { r = 'kept'; }
+    try { r = await removeBootstrapCredentialsIfChangedAsync(db, file, { username }); } catch { r = 'kept'; }
     if (r === 'removed') { stop(); try { onRemoved?.(); } catch { /* a faulty callback must not stop the cleanup */ } } else if (r === 'none') stop();
   };
-  tick();
+  void tick();
   if (existsSync(file)) { timer = setInterval(tick, intervalMs); timer.unref?.(); }
   return stop;
 }

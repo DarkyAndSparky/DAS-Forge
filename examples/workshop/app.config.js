@@ -14,9 +14,13 @@ export default {
   database: {
     file: 'data/workshop.db',
   },
+  // Every place that keeps what must survive the host; backup.targets and audit.offsite.targets name them by id.
+  storage: {
+    targets: [{ id: 'local-1', type: 'local', path: 'data/backups' }],
+  },
   backup: {
     schedule: '0 3 * * *',
-    destinations: [{ id: 'local-1', type: 'local', path: 'data/backups' }],
+    targets: ['local-1'], // ids from storage.targets below
     retentionDays: 14,
   },
   auth: {

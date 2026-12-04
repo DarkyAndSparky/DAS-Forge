@@ -1,8 +1,7 @@
-import path from 'node:path';
-import { createReadStream, statSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 
 import { SAFE_STORED_NAME } from './upload-storage.js';
+import { asUploadStore } from './upload-store.js';
 
 /**
  * Serving stored uploads safely (audit B11).
@@ -71,20 +70,21 @@ export function uploadResponseHeaders(filename, { downloadName, inline = true } 
 
 /**
  * Streams a stored upload to `res` with the headers above.
+ * @param {any} res
+ * @param {string|import('./upload-store.js').UploadStore} storageDir a folder of this machine or an upload store
+ * @param {string} filename
+ * @param {{downloadName?: string, inline?: boolean}} [options]
  * @returns {Promise<boolean>} false (nothing written) when the name is invalid or the file is missing - answer 404
  */
 export async function sendUpload(res, storageDir, filename, options) {
   const headers = uploadResponseHeaders(filename, options);
   if (!headers) return false;
-  const fullPath = path.join(path.resolve(storageDir), filename);
-  let size;
+  const opened = await asUploadStore(storageDir).open(filename);
+  if (!opened) return false;
   try {
-    size = statSync(fullPath).size;
-  } catch {
-    return false;
-  }
-  for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
-  res.setHeader('Content-Length', String(size));
-  await pipeline(createReadStream(fullPath), res);
+    for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+    res.setHeader('Content-Length', String(opened.size));
+    await pipeline(opened.stream, res);
+  } finally { opened.done(); }
   return true;
 }

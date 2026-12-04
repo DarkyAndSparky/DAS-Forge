@@ -17,6 +17,7 @@ export const ACCOUNT_TEXTS = {
     loginErrDisabled: 'Учётная запись отключена.',
     loginErrWrong: 'Неверный логин или пароль.',
     loginErrCode: 'Неверный код.',
+    loginErrWait: 'Слишком много попыток. Подождите минуту и повторите.',
 
     forcedTitle: 'Нужно сменить пароль',
     forcedHint: 'У этой учётной записи временный пароль. Задайте свой, прежде чем продолжить.',
@@ -122,6 +123,7 @@ export const ACCOUNT_TEXTS = {
     loginErrDisabled: 'This account is disabled.',
     loginErrWrong: 'Wrong username or password.',
     loginErrCode: 'Invalid code.',
+    loginErrWait: 'Too many attempts. Wait a minute and try again.',
 
     forcedTitle: 'Password change required',
     forcedHint: 'This account uses a temporary password. Choose your own before continuing.',

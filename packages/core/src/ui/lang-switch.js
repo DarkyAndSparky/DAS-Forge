@@ -17,5 +17,15 @@ export function langSwitchHtml(locale, { param = 'lang', href } = {}) {
   const ui = uiTexts(cur);
   const title = (cur === 'en' ? ui.switchToRu : ui.switchToEn).replace(/"/g, '&quot;');
   const target = href ?? `?${param}=${next}`;
-  return `<a class="lang-switch" href="${target.replace(/"/g, '&quot;')}" title="${title}" aria-label="${title}" style="display:inline-flex;align-items:center;gap:.4rem;box-sizing:border-box;height:34px;padding:0 10px;border:1px solid var(--adm-border,#ccc);border-radius:8px;background:var(--adm-surface,transparent);color:inherit;text-decoration:none;font-size:.8rem;line-height:1">${FLAGS[cur]}<span>${cur.toUpperCase()}</span></a>`;
+  return `<a class="lang-switch" href="${target.replace(/"/g, '&quot;')}" title="${title}" aria-label="${cur.toUpperCase()}: ${title}" style="display:inline-flex;align-items:center;gap:.4rem;box-sizing:border-box;height:34px;padding:0 10px;border:1px solid var(--adm-border,#ccc);border-radius:8px;background:var(--adm-surface,transparent);color:inherit;text-decoration:none;font-size:.8rem;line-height:1">${FLAGS[cur]}<span>${cur.toUpperCase()}</span></a>`;
+}
+
+/**
+ * The language and theme buttons as ONE row with identical box size, the same on every page
+ * (shell header, login, error and policy pages). Returns trusted markup.
+ * @param {'ru'|'en'} locale
+ * @param {string} themeButtonHtml - the theme button markup (passed in to avoid a circular import)
+ */
+export function toolsRowHtml(locale, themeButtonHtml) {
+  return `<span class="ui-tools" style="display:inline-flex;flex-wrap:nowrap;align-items:center;gap:.5rem;white-space:nowrap;vertical-align:middle">${langSwitchHtml(locale)}${themeButtonHtml}</span>`;
 }

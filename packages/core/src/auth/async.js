@@ -170,9 +170,13 @@ export async function deleteUserAsync(db, id) {
 // ---- sessions ----------------------------------------------------------------------------------------------------------------
 
 /** Revokes every session of a user (password change, disable, role change). @returns {Promise<number>} */
-export async function destroyUserSessionsAsync(db, userId, { exceptSessionId = null } = {}) {
+export async function destroyUserSessionsAsync(db, userId, { exceptSessionId = null, devices = true } = {}) {
   const a = asyncDb(db);
   await ensureAuthTablesAsync(a);
+  // "Sign out everywhere" also signs out the person's devices (desktop and phone clients), where the app uses them
+  if (devices && !exceptSessionId && (await columnsAsync(a, 'device_tokens')).length) {
+    await a.run('UPDATE device_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [Date.now(), userId]);
+  }
   const r = exceptSessionId
     ? await a.run('DELETE FROM sessions WHERE user_id = ? AND id != ?', [userId, hashSessionId(exceptSessionId)])
     : await a.run('DELETE FROM sessions WHERE user_id = ?', [userId]);

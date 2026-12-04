@@ -5,3 +5,5 @@
 *.jpg binary
 *.ico binary
 *.zip binary
+# PowerShell 5.1 scripts: CRLF and a BOM (the Russian text breaks without them); tests check this.
+*.ps1 text eol=crlf

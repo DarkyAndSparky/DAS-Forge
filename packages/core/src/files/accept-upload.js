@@ -1,5 +1,6 @@
+import path from 'node:path';
 import { validateUpload } from './validate-upload.js';
-import { storeUpload } from './upload-storage.js';
+import { asUploadStore } from './upload-store.js';
 import { verifyZipDataIsolated, reencodeImageIsolated } from './isolated.js';
 import { assertUploadQuota, noteUploadStored } from './upload-quota.js';
 
@@ -27,7 +28,7 @@ const ZIP_FAMILY = new Set(['zip', 'docx', 'xlsx', 'pptx', 'odt']);
  * @param {object} opts
  * @param {string[]} opts.allowedTypes
  * @param {number} opts.maxBytes - REQUIRED (a missing limit is a bug, not "unlimited")
- * @param {string} opts.storageDir
+ * @param {string|import('./upload-store.js').UploadStore} opts.storageDir - a folder of this machine, or an upload store (`files.createUploadStoreFromConfig`)
  * @param {object} [opts.zipGuardOptions] - maxEntries / maxUncompressedTotal / maxRatio
  * @param {boolean} [opts.verifyArchiveData=true] - for zip-based types, really inflate every entry (real size budget, CRC, zip-slip names) before accepting; set false only for a trusted source
  * @param {{maxTotalBytes?: number, maxFiles?: number}} [opts.quota] - refuse (Error.code 'QUOTA_EXCEEDED') when the directory would exceed it; 0 = unlimited
@@ -75,8 +76,10 @@ export async function acceptUpload(buffer, { allowedTypes, maxBytes, svgMaxBytes
   }
 
   // Right before the synchronous write, so two uploads cannot both pass the check.
-  assertUploadQuota(storageDir, quota, out.length);
-  const stored = storeUpload(out, storageDir, type);
-  noteUploadStored(storageDir, out.length);
-  return { filename: stored.filename, fullPath: stored.fullPath, type, mime, size: out.length };
+  // The quota counts a folder of this machine; a shared place (`uploads.target`) has limits of its own.
+  const store = asUploadStore(storageDir);
+  if (store.local) assertUploadQuota(store.local, quota, out.length);
+  const stored = await store.put(out, type);
+  if (store.local) noteUploadStored(store.local, out.length);
+  return { filename: stored.filename, fullPath: store.local ? path.join(store.local, stored.filename) : null, type, mime, size: out.length };
 }

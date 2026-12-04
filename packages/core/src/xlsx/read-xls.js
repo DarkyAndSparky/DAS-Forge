@@ -1,7 +1,7 @@
 import { XlsxError } from './errors.js';
 import { openCfb } from './cfb.js';
 import { createFormatter, errorText, showCell } from './numfmt.js';
-import { refuseHiddenColumns, checkDates, DEFAULT_LIMITS, capText, tick, fillMerged, squareUp, BUILTIN_DATE_FORMATS, isElapsed, isDateCode, serialToDate } from './read.js';
+import { refuseHiddenColumns, checkDates, DEFAULT_LIMITS, capText, tick, fillMerged, squareUp, plainCell, BUILTIN_DATE_FORMATS, isElapsed, isDateCode, serialToDate } from './read.js';
 
 const bad = (why) => new XlsxError('BAD_BINARY', `the old Excel file is damaged (${why})`);
 const MAX_RECORD = 8224; // the format's own limit for one record
@@ -68,7 +68,7 @@ function rk(v) {
  * project or a macro sheet) are refused; linked workbooks are refused unless `externalLinks: 'ignore'`; formulas are
  * not evaluated (the stored result is read and counted in `warnings`). Older BIFF versions (Excel 5 and before) are not read.
  */
-export async function readXls(buffer, { limits: custom = {}, sheets: only, fillMergedCells = false, macros = 'refuse', externalLinks = 'refuse', skipHiddenRows = false, display = false, locale = 'en', dates = 'date', skipHiddenColumns = false, signal } = {}) {
+export async function readXls(buffer, { cells = false, limits: custom = {}, sheets: only, fillMergedCells = false, macros = 'refuse', externalLinks = 'refuse', skipHiddenRows = false, display = false, locale = 'en', dates = 'date', skipHiddenColumns = false, signal } = {}) {
   refuseHiddenColumns(skipHiddenColumns, '.xls files');
   checkDates(dates);
   const limits = { ...DEFAULT_LIMITS, ...custom };
@@ -121,14 +121,15 @@ export async function readXls(buffer, { limits: custom = {}, sheets: only, fillM
     if (only && !only.includes(sh.name)) continue;
     if (sh.kind !== 0) { counters.skipped += 1; continue; } // chart sheets, macro sheets, modules: no cells
     if (sh.pos + 4 > wb.length || wb.readUInt16LE(sh.pos) !== 0x809) throw bad(`the sheet "${sh.name}" starts nowhere`);
-    const rows = []; const shown = fmt ? [] : null; const merges = []; const hiddenRows = new Set();
-    let pending = null; let level = 0;
-    const putErr = (r, c, code) => { if (shown && c < limits.maxCols && r < limits.maxRows) (shown[r] ??= [])[c] = errorText(code); };
+    const rows = []; const shown = fmt ? [] : null; const merges = []; const hiddenRows = new Set(); const cellsOut = cells ? [] : null;
+    let pending = null; let level = 0; let inFormula = false;
+    const putErr = (r, c, code) => { if (cellsOut && cellsOut.length < limits.maxCells && c < limits.maxCols && r < limits.maxRows && !(skipHiddenRows && hiddenRows.has(r))) cellsOut.push(plainCell(r, c, null, { error: errorText(code), hasFormula: inFormula })); if (shown && c < limits.maxCols && r < limits.maxRows) (shown[r] ??= [])[c] = errorText(code); };
     const put = (r, c, value, raw, ixfe) => {
       if (value === null || value === undefined) return;
       if (c >= limits.maxCols) throw new XlsxError('TOO_MANY_COLS', `the sheet has data right of column ${limits.maxCols}`);
       if (r >= limits.maxRows) throw new XlsxError('TOO_MANY_ROWS', `the sheet has data below row ${limits.maxRows}`);
       if (skipHiddenRows && hiddenRows.has(r)) return;
+      if (cellsOut && cellsOut.length < limits.maxCells) cellsOut.push(plainCell(r, c, value, { hasFormula: inFormula, format: ixfe === undefined ? undefined : xfCode[ixfe] }));
       counters.cells += 1;
       if (counters.cells > limits.maxCells) throw new XlsxError('TOO_MANY_CELLS', 'the sheet has too many cells');
       (rows[r] ??= [])[c] = value;
@@ -156,7 +157,7 @@ export async function readXls(buffer, { limits: custom = {}, sheets: only, fillM
         }
         case 0x205: need(8); if (d[7] === 1) { counters.errors += 1; putErr(d.readUInt16LE(0), d.readUInt16LE(2), d[6]); } else put(d.readUInt16LE(0), d.readUInt16LE(2), d[6] === 1); break;
         case 0x06: {
-          need(14); counters.formulas += 1;
+          need(14); counters.formulas += 1; inFormula = true;
           const row = d.readUInt16LE(0); const col = d.readUInt16LE(2); const ixfe = d.readUInt16LE(4);
           if (d.readUInt16LE(12) === 0xffff) { // not a number: the result is text (next record), a boolean, an error or empty
             const t = d[6];
@@ -164,9 +165,10 @@ export async function readXls(buffer, { limits: custom = {}, sheets: only, fillM
             else if (t === 1) put(row, col, d[8] === 1);
             else if (t === 2) { counters.errors += 1; putErr(row, col, d[8]); }
           } else putNum(row, col, d.readDoubleLE(6), ixfe);
+          inFormula = pending !== null;
           break;
         }
-        case 0x207: if (pending) { const c = new Chunks(r.chunks); put(pending.row, pending.col, capText(c.str16())); pending = null; } break;
+        case 0x207: if (pending) { const c = new Chunks(r.chunks); inFormula = true; put(pending.row, pending.col, capText(c.str16())); inFormula = false; pending = null; } break;
         case 0xe5: {
           need(2); const cnt = Math.min(d.readUInt16LE(0), Math.floor((d.length - 2) / 8));
           for (let i = 0; i < cnt && merges.length < 10_000; i++) { const o = 2 + i * 8; merges.push({ c1: d.readUInt16LE(o + 4), r1: d.readUInt16LE(o) + 1, c2: d.readUInt16LE(o + 6), r2: d.readUInt16LE(o + 2) + 1 }); }
@@ -178,7 +180,7 @@ export async function readXls(buffer, { limits: custom = {}, sheets: only, fillM
     const trimmed = squareUp(rows);
     const shownRows = shown ? squareUp(shown, trimmed.length) : null;
     if (fillMergedCells) { fillMerged(trimmed, merges, limits); if (shownRows) fillMerged(shownRows, merges, limits); }
-    out.push({ name: sh.name, hidden: sh.hidden, rows: trimmed, ...(shownRows ? { shown: shownRows } : {}), merges });
+    out.push({ name: sh.name, hidden: sh.hidden, rows: trimmed, ...(shownRows ? { shown: shownRows } : {}), merges, ...(cellsOut ? { cells: cellsOut } : {}) });
   }
   const warnings = [];
   if (counters.formulas) warnings.push({ code: 'FORMULAS_NOT_EVALUATED', count: counters.formulas });

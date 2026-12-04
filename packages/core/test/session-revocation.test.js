@@ -89,3 +89,26 @@ describe('TOTP enrollment ownership (audit A08)', () => {
     expect(verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret))).toBe(true);
   });
 });
+
+describe('signing a person out everywhere also signs out their devices', () => {
+  it('destroyUserSessionsAsync revokes device tokens; devices:false and exceptSessionId leave them', async () => {
+    const { createSqliteAdapter } = await import('../src/database/index.js');
+    const { ensureAuthTables } = await import('../src/auth/schema.js');
+    const { destroyUserSessions } = await import('../src/auth/sessions.js');
+    const { destroyUserSessionsAsync } = await import('../src/auth/async.js');
+    const { createDeviceTokens } = await import('../src/device-tokens/index.js');
+    const db = createSqliteAdapter({ file: ':memory:' });
+    ensureAuthTables(db);
+    db.run("INSERT INTO users (id, username, password_hash, role) VALUES (1, 'a', 'x', 'operator')");
+    const dt = createDeviceTokens({ db });
+    const fresh = async () => (await dt.issueToken({ userId: 1, name: 'd' })).token;
+    let t = await fresh();
+    await destroyUserSessionsAsync(db, 1, { exceptSessionId: 'keep' }); expect(await dt.verifyToken(t)).not.toBeNull();
+    await destroyUserSessionsAsync(db, 1, { devices: false }); expect(await dt.verifyToken(t)).not.toBeNull();
+    await destroyUserSessionsAsync(db, 1); expect(await dt.verifyToken(t)).toBeNull();
+    // an app without devices: no table, nothing breaks
+    const plain = createSqliteAdapter({ file: ':memory:' });
+    ensureAuthTables(plain);
+    await expect(destroyUserSessionsAsync(plain, 1)).resolves.toBe(0);
+  });
+});

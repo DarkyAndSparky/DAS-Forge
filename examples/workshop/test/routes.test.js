@@ -262,8 +262,8 @@ describe('workshop routes: Stage B (Users & Access)', () => {
     // calls, just without the schema_migrations bookkeeping this test
     // doesn't need) + seeding mirrors what `npm start`'s migrate-on-boot
     // (0.1.16, server.js) now does for real.
-    upAssetsTable(db);
-    seedAssetsIfEmpty(db);
+    await upAssetsTable(db);
+    await seedAssetsIfEmpty(db);
 
     const harness = createFakeApp();
     dispatch = harness.dispatch;
@@ -695,8 +695,8 @@ describe('workshop routes: Stage B (Users & Access)', () => {
 
     beforeEach(async () => {
       localDb = database.createSqliteAdapter({ file: ':memory:' });
-      upAssetsTable(localDb);
-      seedAssetsIfEmpty(localDb);
+      await upAssetsTable(localDb);
+      await seedAssetsIfEmpty(localDb);
       const localAuthProvider = makeFakeAuthProvider(localDb);
 
       const registry = modules.createModuleRegistry();

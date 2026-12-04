@@ -45,6 +45,7 @@ describe('first-run credentials file', () => {
     // a leftover file next to an already changed password is cleaned at start
     writeFileSync(file, 'x');
     watchBootstrapCredentials(db, file, { intervalMs: 20 })();
+    await new Promise((r) => setTimeout(r, 40)); // the first check is asynchronous (it must work on PostgreSQL too)
     expect(existsSync(file)).toBe(false);
   });
   it('a missing user or a missing file never throws', () => {

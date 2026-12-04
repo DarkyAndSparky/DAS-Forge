@@ -60,6 +60,7 @@ await cli.run(process.argv.slice(2));
 | Группа | Команды | Что делает |
 |---|---|---|
 | зависимости | `deps list`, `deps licenses [--allow ...]`, `deps audit`, `deps outdated [--fail]`, `deps check` (у всех `--dev`, `--json`) | читают `package-lock.json` и `package.json` приложения; `licenses` сверяет лицензии со списком допустимых (MIT, ISC, BSD, Apache-2.0 и др.; выражения вроде `(MIT OR GPL-3.0)` разбираются, копилефт и отсутствие лицензии — «нужно посмотреть»), `audit` спрашивает известные уязвимости у реестра (принятые `security.dependencyAudit.ignore` не считаются), `outdated` показывает новые версии прямых зависимостей (major помечен), `check` — `licenses` и `audit` разом для CI; код 3 при проблемах, код 1, если реестр недоступен (недоступность не выдаётся за «всё чисто») |
+| обновление | `update check [--fail] [--json]`, `update plan [--json]` | спрашивают реестр npm (или GitHub Releases) о новой версии ядра и печатают порядок перехода; сами ничего не ставят. Подробно — [Выпуск релизов](18-releases.md#часть-5-как-обновляется-установленное-приложение) |
 | конфигурация | `config check`, `config show [текст] [--changed] [--json]` | `check` проверяет конфигурацию схемой без запуска; `show` печатает действующую конфигурацию: у каждого значения источник (`file` — app.config.js, `env` — переменная окружения, `default` — умолчание) и пометка «отличается от умолчания»; секреты скрыты (`(hidden)`), `--changed` оставляет только заданное и изменённое |
 | версия, состояние | `version`, `health [--json]`, `doctor [--json] [--fix] [--lang ru|en]` | `health` — быстрая проверка (процесс и база); `doctor` — полная диагностика, код 3 при проблемах; текст выводится на языке `--lang` (по умолчанию язык системы), JSON всегда английский |
 | база | `migrate [--no-backup]`, `migrate status`, `db status`, `db integrity [--repair]`, `db copy --to ИМЯ_ПЕРЕМЕННОЙ [--dry-run] [--tables a,b] [--skip a,b]` | миграции (перед первой ожидающей делается копия базы в `pre-migrate/`, `--no-backup` отказывается от неё, и это пишется в журнал); сводка и `PRAGMA integrity_check` (`--repair` делает `VACUUM`, структурные повреждения не лечит); `db copy` переносит все таблицы SQLite в пустую базу PostgreSQL (строка подключения берётся из переменной окружения, сверяется число строк) |
@@ -69,6 +70,11 @@ await cli.run(process.argv.slice(2));
 | задачи | `tasks list [--json]`, `tasks run <имя>` | список задач с расписанием и последним запуском; ручной запуск (тот же замок, что у сервера; в журнал `cli.tasks.run` от имени `cli/<пользователь ОС>`). Приложение передаёт планировщик с зарегистрированными, но не запущенными задачами: `cli.registerTasksCommands(cli, { scheduler, auditLog })` (в шаблоне и workshop подключены стандартные задачи уборки; задачи, которым нужен работающий сервер, и резервная копия — через `backup`) |
 | эксплуатация | `maintenance status [--json]`, `maintenance on [--message] [--until]`, `maintenance off`, `sessions list [--json]`, `sessions revoke <имя>` | режим работ и выход пользователя везде |
 | аудит | `audit tail [--limit n]`, `audit export <файл> [--format json\|csv]`, `audit verify [--anchor-id n --anchor-hash h]`, `audit anchor` | журнал и проверка цепочки |
+| места хранения | `storage status [--json]`, `storage test [--target id]`, `audit offsite status\|run\|verify [--target id]` | куда уходят копии, логи и аудит и есть ли копия вне сервера; проверка связи с местом (запись, чтение, удаление); копия журнала на другие серверы. То же, что раздел админки «Хранилища» |
+| устройства | `devices list [--user name] [--limit n] [--json]`, `devices revoke <id>` | устройства, вошедшие по токену; отзыв немедленный. Двойник раздела админки «Устройства» |
+| парольная политика | `password-policy show\|set\|reset` | правила паролей (профиль `nist` или `fstec`, длины, классы символов, срок, история); запись в аудит как в админке |
+| логи | `logs status`, `logs test`, `logs limits`, `logs limits-set <файл> [--max-mb n] [--keep n] [--rotate-days n] [--max-age-days n]`, `logs limits-reset <файл>` | куда идут строки журналов, счётчики доставки, пробная строка в каждый приёмник; пределы файловых журналов по размеру, глубине и сроку (без перезапуска) |
+| алерты (мастерская) | `alerts list`, `alerts test`, `alerts ack <id>`, `alerts mute <key> [--hours 1\|24\|168]`, `alerts unmute <key>` | то же, что кнопки раздела «Алерты» |
 | реестр обработки | `privacy registry [--format md\|csv\|json] [--lang ru\|en] [--out файл]` | реестр обработки персональных данных из кода и настроек; предупреждает о модулях без цели или основания |
 | инциденты безопасности | `privacy incident declare --title <текст> [--description] [--severity low\|medium\|high] [--personal-data] [--detected <дата>]`, `privacy incident list [--status]`, `privacy incident show --id <n>`, `privacy incident update --id <n> [--status] [--severity] [--first-notice <дата>] [--details-notice <дата>] [--measures <текст>]` | реестр инцидентов; `list` помечает просроченные сроки уведомления |
 | персональные данные | `privacy export --user <имя> [--out файл]`, `privacy erase`, `privacy reapply-erasures` | выгрузка и удаление данных человека; повторное удаление после восстановления копии |
@@ -85,6 +91,8 @@ await cli.run(process.argv.slice(2));
 ```
 app deps check            # лицензии и уязвимости, код 3 при проблемах (для CI)
 app deps outdated --fail  # код 3, если есть новые версии
+app update check --fail   # код 3, если вышла новая версия ядра
+app update plan           # команды перехода по порядку
 ```
 
 ```bash

@@ -23,7 +23,7 @@
 | `src/alerts-commands.js` | команды `alerts test` и `alerts list`: проверка алертов вживую (подробнее — «Эксплуатация» → «Алерты») |
 | `src/doctor-categories.js` | свои проверки для `doctor` и раздела «О системе» |
 | `src/modules/reporting-module.js` | пример модуля приложения |
-| `migrations/` | синхронные `up(db)`, применяются при старте |
+| `migrations/` | `async up(db)` (одни и те же файлы для SQLite и PostgreSQL), применяются при старте |
 | `bin/app.js` | CLI поверх того же контекста |
 | `assets/brand/` | неизменяемый логотип поставщика (светлый и тёмный) |
 | `test/`, `e2e/` | HTTP-тесты через `registerRoutes()`, smoke сервера, сценарий Playwright для пользователей |
@@ -82,3 +82,7 @@ npm install && npm run cli -- config check && npm start && npm test
 **См. также:** [Быстрый старт](01-quick-start.md), [Модули ядра](02-modules.md), [Разработка](11-development.md).
 
 **Второй фактор администратора** в мастерской по умолчанию не навязывается; `DAS_REQUIRE_ADMIN_2FA=1` включает требование (первый вход ведёт на страницу «Аккаунт», последний фактор снять нельзя).
+
+## Мастерская на PostgreSQL
+
+Это та же мастерская, а не отдельный пример: база выбирается настройкой `database.driver` (`sqlite` по умолчанию, `postgres`). Код записей, маршрутов и миграций написан через `database.asyncDb` и работает на обеих; ядро переписывает SQLite-специфику (`AUTOINCREMENT`, `datetime('now')`, целые ключи). Перенос накопленных данных с SQLite на PostgreSQL — командой `db copy` (журнал аудита переносится с проверкой цепочки). Проверка на реальной PG — тест `examples/workshop/test/server.pg.test.js` и `pg-copy.test.js` (включаются, когда настроена тестовая база).

@@ -69,9 +69,9 @@ export function createReportingModule({ db, findUserByIdFn, auditQueryFn }) {
     // pretending to delete something that doesn't exist.
     dataSubject: {
       export: async (userId) => {
-        const user = findUserByIdFn(db, userId);
+        const user = await findUserByIdFn(db, userId);
         if (!user) return { actionsPerformed: 0 };
-        return { actionsPerformed: auditQueryFn(db, { actor: user.username, limit: 100000 }).length };
+        return { actionsPerformed: (await auditQueryFn(db, { actor: user.username, limit: 100000 })).length };
       },
       erase: async () => {
         // nothing owned by this demo module to erase

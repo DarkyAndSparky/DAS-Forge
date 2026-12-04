@@ -1,6 +1,6 @@
 
 import { z } from 'zod';
-import { accounts, http, ui, audit, branding } from '@das-forge/core';
+import { accounts, http, ui, audit, branding, database } from '@das-forge/core';
 import { renderHomeBody, renderNotesBody } from './pages.js';
 import { translator } from './messages.js';
 import { permissionsForRole } from './roles.js';
@@ -20,13 +20,24 @@ export function registerRoutes(app, { db, authProvider, bans, appConfig, moduleR
   const localeOf = (req) => (req.locale === 'en' ? 'en' : 'ru');
 
   /** audit.log that pulls the request id and address out of the request and never breaks the request itself. */
-  function logAudit(req, { actor, action, entity = null, entityId = null, result = 'success', meta = {} }) {
+  async function logAudit(req, { actor, action, entity = null, entityId = null, result = 'success', meta = {} }) {
     try {
-      audit.log(db, { actor, action, entity, entityId, result, meta, requestId: req.id, ip: req.ip });
+      await audit.logAsync(database.asyncDb(db), { actor, action, entity, entityId, result, meta, requestId: req.id, ip: req.ip });
     } catch { /* the audit trail must not take the request down */ }
   }
 
   /** One page inside the shell: menu, language, theme and footer are the same everywhere. */
+  // The shell is rendered synchronously. On PostgreSQL (asynchronous only) its database-backed parts are the last known values,
+  // refreshed in the background; on SQLite they are read directly.
+  const shellAsync = database.isAsyncOnly(db);
+  const shellDb = database.asyncDb(db);
+  const shellCache = new Map();
+  const shellCached = (key, read, initial) => {
+    let e = shellCache.get(key);
+    if (!e) { e = { value: initial, at: 0, busy: false }; shellCache.set(key, e); }
+    if (!e.busy && Date.now() - e.at > 2000) { e.busy = true; read().then((v) => { e.value = v; }, () => {}).finally(() => { e.at = Date.now(); e.busy = false; }); }
+    return e.value;
+  };
   const appShell = (req, res, { activePath, title, bodyHtml }) => {
     const locale = localeOf(req);
     return ui.renderAppShell({
@@ -42,8 +53,8 @@ export function registerRoutes(app, { db, authProvider, bans, appConfig, moduleR
         { path: '/ui/notes', label: { ru: 'Заметки', en: 'Notes' }, permission: 'read:notes' },
         { path: '/admin', label: { ru: 'Администрирование', en: 'Admin panel' }, permission: 'admin.access' },
       ],
-      theme: branding.themeWithBranding(db, {}),
-      brandHtml: branding.brandBlockHtml(db, vendorIdentity),
+      theme: shellAsync ? shellCached('theme', () => branding.themeWithBrandingAsync(shellDb, {}), {}) : branding.themeWithBranding(db, {}),
+      brandHtml: shellAsync ? shellCached('brand', () => branding.brandBlockHtmlAsync(shellDb, vendorIdentity), '') : branding.brandBlockHtml(db, vendorIdentity),
       activePath,
       title: `${title} — ${APP_NAME}`,
       bodyHtml,
@@ -72,18 +83,18 @@ export function registerRoutes(app, { db, authProvider, bans, appConfig, moduleR
   });
 
   // --- The example API: read for everyone signed in, write for those with the permission -------------------
-  app.get('/notes', http.requireAuth(), http.requirePermission('read:notes'), (req, res) => {
-    res.json(listNotes(db));
+  app.get('/notes', http.requireAuth(), http.requirePermission('read:notes'), async (req, res) => {
+    res.json(await listNotes(db));
   });
-  app.post('/notes', http.requireAuth(), http.requirePermission('write:notes'), http.validateBody(NoteSchema), (req, res) => {
-    const note = createNote(db, { body: req.body.body, author: req.user.username });
-    logAudit(req, { actor: req.user.username, action: 'note.create', entity: 'note', entityId: note.id });
+  app.post('/notes', http.requireAuth(), http.requirePermission('write:notes'), http.validateBody(NoteSchema), async (req, res) => {
+    const note = await createNote(db, { body: req.body.body, author: req.user.username });
+    await logAudit(req, { actor: req.user.username, action: 'note.create', entity: 'note', entityId: note.id });
     res.status(201).json(note);
   });
-  app.delete('/notes/:id', http.requireAuth(), http.requirePermission('write:notes'), (req, res) => {
+  app.delete('/notes/:id', http.requireAuth(), http.requirePermission('write:notes'), async (req, res) => {
     const id = Number(req.params.id);
-    if (!Number.isInteger(id) || !deleteNote(db, id)) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
-    logAudit(req, { actor: req.user.username, action: 'note.delete', entity: 'note', entityId: id });
+    if (!Number.isInteger(id) || !(await deleteNote(db, id))) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
+    await logAudit(req, { actor: req.user.username, action: 'note.delete', entity: 'note', entityId: id });
     res.json({ ok: true });
   });
   // The server calls this when it stops: sign-in lock-outs not yet written go to the database (audit S-02).

@@ -50,4 +50,13 @@ describe('registerStandardJobs', () => {
     expect(c.status).toBe('ok');
     expect(c.message).toContain('password-resets-gc');
   });
+
+  it('registers outbox-gc when an outbox is given, and it asks the outbox to purge', async () => {
+    const db = createSqliteAdapter({ file: ':memory:' });
+    const s = fakeScheduler();
+    let purged = 0;
+    expect(registerStandardJobs(s, { db, outbox: { purgeFinished: async () => { purged += 1; return 3; } } })).toContain('outbox-gc');
+    await s.jobs.get('outbox-gc').fn();
+    expect(purged).toBe(1);
+  });
 });

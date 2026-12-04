@@ -8,14 +8,14 @@ import { asyncDb } from '../database/async.js';
 /**
  * Simple numbered-file migration runner. Migration files live in a
  * directory, named `<number>_<description>.js`, each exporting a
- * SYNCHRONOUS `up(db)` (and optionally `down(db)`, not run by this
- * runner - rollback is a manual/recovery operation, not part of
- * routine `app migrate`). Synchronous is required, not just a style
- * choice: core/database's `transaction()` wraps the call in
- * BEGIN/COMMIT without awaiting it (node:sqlite itself is synchronous),
- * so an async `up()` would have its COMMIT fire before the migration's
- * own work actually finished. Applied versions are tracked in a
- * `schema_migrations` table so re-running is a no-op for already-
+ * `up(db)` (and optionally `down(db)`, not run by this runner -
+ * rollback is a manual/recovery operation, not part of routine
+ * `app migrate`). Two runners: `runMigrations` (synchronous: `up` must be
+ * synchronous, because the transaction commits without awaiting it) and
+ * `runMigrationsAsync` (awaits `up(tx)`: use it with `await` inside the
+ * migration; works on SQLite and PostgreSQL, and is what the CLI and the
+ * applications use). Applied versions are tracked in a `schema_migrations`
+ * table so re-running is a no-op for already-
  * applied migrations.
  *
  * Deliberately minimal (no external migration framework) - the 4 apps'

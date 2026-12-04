@@ -54,7 +54,7 @@ describe('the application over real HTTP', () => {
       auth: { sessionSecret: 'test-session-secret-0123456789abcdef' },
     });
     db = database.createSqliteAdapter({ file: ':memory:' });
-    createNotesTable(db);
+    await createNotesTable(db);
     const authProvider = auth.createAuthProvider({ db, argon2Options: appConfig.auth.argon2 });
     for (const [username, password, role, mustChangePassword] of [
       ['root', 'admin-password-1', 'admin', false],

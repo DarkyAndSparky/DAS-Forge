@@ -40,7 +40,7 @@ function describeTarget(type, conf) {
 
 const FACTORIES = {
   stdout: () => createStdoutSink(),
-  file: (c, b) => createFileSink({ file: c.path, maxBytes: c.maxBytes, keep: c.keep, ...b }),
+  file: (c, b) => createFileSink({ file: c.path, maxBytes: c.maxBytes, keep: c.keep, rotateDays: c.rotateDays, maxAgeDays: c.maxAgeDays, limits: b.limits, ...b }),
   syslog: (c, b) => createSyslogSink({ ...c, ...b }),
   http: (c, b) => createHttpSink({ ...c, ...b }),
 };
@@ -57,7 +57,7 @@ const FACTORIES = {
  * @param {object} [opts.env] - for `env:NAME` references
  * @param {(msg: string) => void} [opts.warn]
  */
-export function createLogDestination({ sinks = [], buffer = {}, localFallback, appName, env = process.env, warn = (m) => console.warn(m) } = {}) { // eslint-disable-line no-console
+export function createLogDestination({ sinks = [], buffer = {}, localFallback, appName, limits = null, env = process.env, warn = (m) => console.warn(m) } = {}) { // eslint-disable-line no-console
   if (!Array.isArray(sinks) || sinks.length === 0) throw new TypeError('createLogDestination: at least one sink is required');
 
   let fallbackBytes = 0;
@@ -93,8 +93,9 @@ export function createLogDestination({ sinks = [], buffer = {}, localFallback, a
     }
     if (type === 'http' && appName && !driver.labels) driver.labels = { app: appName };
     const target = describeTarget(type, conf);
-    const sink = make(driver, { ...buffer, spill, warn });
-    return { type, target, minLevel: minLevel ?? null, streams: streams ? new Set(streams) : null, min: minLevel ? LEVEL_RANK[minLevel] : 0, sink };
+    const sink = make(driver, { ...buffer, spill, warn, limits: limits ? (f) => limits.overridesFor(f) : null });
+    const file = type === 'file' ? { path: path.resolve(String(conf.path)), maxBytes: conf.maxBytes ?? 0, keep: conf.keep ?? 5, rotateDays: conf.rotateDays ?? 0, maxAgeDays: conf.maxAgeDays ?? 0 } : null;
+    return { file, type, target, minLevel: minLevel ?? null, streams: streams ? new Set(streams) : null, min: minLevel ? LEVEL_RANK[minLevel] : 0, sink };
   });
 
   return {
@@ -111,10 +112,12 @@ export function createLogDestination({ sinks = [], buffer = {}, localFallback, a
         }
       }
     },
+    /** The limits store given at creation (or null): the admin section and the console change file limits through it. */
+    limits,
     /** Delivery counters per sink: sent, dropped, spilled, queued, failures, lastError. */
     stats: () => built.map((s) => ({ type: s.type, ...s.sink.stats() })),
     /** What each sink is: type, where it writes (no credentials, no query string), the streams and minimum level it takes. */
-    describe: () => built.map((s) => ({ type: s.type, target: s.target, streams: s.streams ? [...s.streams] : null, minLevel: s.minLevel })),
+    describe: () => built.map((s) => ({ type: s.type, target: s.target, file: s.file, streams: s.streams ? [...s.streams] : null, minLevel: s.minLevel })),
     /**
      * Sends one test line straight into every sink (filters bypassed) and waits for delivery, at most `timeoutMs` each.
      * @returns {Promise<Array<{type: string, target: string, ok: boolean, error?: string}>>}

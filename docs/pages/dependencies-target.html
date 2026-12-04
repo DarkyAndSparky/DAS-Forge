@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Целевые зависимости — DAS-Forge 0.1.413</title>
+<title>Целевые зависимости — DAS-Forge 0.1.484</title>
 <style>
 :root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#8a8f99;--accent:#f0975c;--line:rgba(217,123,63,.22);--mono:ui-monospace,Consolas,monospace;--ui:system-ui,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ec;--bg1:#eae5da;--bg2:#ddd5c4;--fg:#201d18;--dim:#6b6456;--accent:#a35420;--line:rgba(163,84,32,.28)}}
@@ -44,7 +44,7 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
   <text x="32" y="40" font-family="monospace" font-size="24" font-weight="700"
         fill="#0d0f12" text-anchor="middle">WS</text>
 </svg></div>
-<div><h1>Целевые зависимости</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.413 · <code>docs/internal/dependencies-target.md</code></p></div>
+<div><h1>Целевые зависимости</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.484 · <code>docs/internal/dependencies-target.md</code></p></div>
 </header>
 <main class="page">
 <h1 id="целевые-зависимости-состояние-и-решения">Целевые зависимости: состояние и решения</h1>
@@ -61,6 +61,8 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
 <h2 id="разбор-приложений-этап-h-0-1-90">Разбор приложений (этап H, 0.1.90)</h2>
 <ul><li>bcrypt/bcryptjs <strong>не нужен</strong>: it-assets уже удалил bcrypt (только argon2id); в 0.1.88 была добавлена, в 0.1.90 удалена <code>bcryptScheme</code> вместе с <code>bcryptjs</code>.</li><li>ldapts ^9.2.0 (актуально на 0.1.100) — используют it-assets (<code>^9.2.0</code>) и net-monitor (<code>^9.0.0</code>); подключён в <code>core/ldap</code> с 0.1.95 (подгружается по требованию; запись в lock-файле перенесена из lock it-assets: 9.2.0 + <code>strict-event-emitter-types</code> 2.0.0).</li><li>pino-roll ^4.0.0 (it-assets, net-monitor) — ротация логов; в ядре остаётся собственная ротация файлового приёмника, пакет не берём.</li><li>@node-rs/argon2 (it-assets) vs argon2 (остальные): формат строки одинаковый; ядро использует <code>argon2</code>.</li><li>Читалки DOCX/PPTX/ODT/ODP (<code>documents</code>, 0.1.391): без новых зависимостей, поверх yauzl и своего XML-сканера из <code>xlsx/xml.js</code>. PDF: выбрана unpdf (MIT, внутри PDF.js; согласовано владельцем 2026-11-24), но не в ядре: отдельный пакет <code>@das-forge/documents-pdf</code> (0.1.407), unpdf — необязательная зависимость этого пакета.</li><li>Только в приложениях, в ядро не переносятся: net-snmp, node-routeros, pdf-lib, pngjs, adm-zip (ядро — yauzl/yazl).</li></ul>
 <ul><li>2026-11-24: <code>fast-check</code> — зависимость разработки (тесты по свойствам для csv, xlsx, форматов; описание в guide/11). В рабочие зависимости не входит. Установлена владельцем (<code>fast-check ^4.11.0</code>), lock-файл создан npm.</li></ul>
+<ul><li>2026-11-25: <code>Idempotency-Key</code> (<code>http.createIdempotency</code>) — собственный код: готового пакета в списке нет, найденные npm-пакеты завязаны на Redis или конкретный фреймворк. Хранилище — база приложения через <code>asyncDb</code>. Решение владельцем подтверждено командой «го» к плану; пересмотреть, если появится поддерживаемый пакет без привязки к Redis.</li></ul>
+<ul><li>2026-11-25: <code>outbox</code> (<code>createOutbox</code>, <code>webhookHandler</code>) — собственный код: в списке пакета для outbox нет, готовые решения привязаны к брокерам (BullMQ/Redis, pg-boss — только PostgreSQL). Хранилище — база приложения через <code>asyncDb</code>, подпись — схема Standard Webhooks на <code>node:crypto</code>. Пересмотреть, если появится поддерживаемый пакет с SQLite и PostgreSQL.</li></ul>
 <p class="back"><a href="https://github.com/DarkyAndSparky/DAS-Forge/blob/main/docs/internal/dependencies-target.md">docs/internal/dependencies-target.md на GitHub</a></p>
 </main>
 </body>

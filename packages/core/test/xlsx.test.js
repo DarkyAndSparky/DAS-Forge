@@ -813,6 +813,15 @@ describe('readSpreadsheet: hidden sheets and the time limit', () => {
 });
 
 describe('readSpreadsheetIsolated', () => {
+  it('cell mode and extras work through the worker too (dates and names come across)', async () => {
+    const book = await build({ sheets: [{ name: 'S', columns: [{ header: 'd', key: 'd', format: 'date' }], rows: [{ d: new Date('2026-11-04T00:00:00Z') }] }] });
+    const r = await readSpreadsheetIsolated(book, { zipModule: helper('fake-zip.js'), cells: true, extras: true });
+    expect(r.sheets[0].cells.map((c) => c.type)).toEqual(['string', 'date']);
+    expect(r.sheets[0].cells[1].value).toEqual(new Date('2026-11-04T00:00:00Z'));
+    expect(r).toHaveProperty('names');
+    expect(r).toHaveProperty('properties');
+  });
+
   it('returns what the plain reader returns (dates included), with the same error codes', async () => {
     const book = await build({ sheets: [{ name: 'S', columns: [{ header: 'a', key: 'a' }, { header: 'd', key: 'd', format: 'date' }], rows: [{ a: 'x', d: new Date('2026-11-04T00:00:00Z') }] }] });
     const r = await readSpreadsheetIsolated(book, { zipModule: helper('fake-zip.js') });
@@ -1434,5 +1443,152 @@ describe('xlsx: sheet layout, cell styles, pictures and charts', () => {
   it('the sheet without any of it reports a plain layout', async () => {
     const { layout } = (await read(await base(sheet('<row r="1"><c r="A1"><v>1</v></c></row>')), { extras: true })).sheets[0];
     expect(layout).toEqual({ columns: [], freeze: null, autoFilter: null, dimension: null, tabColor: null, showGridLines: true, hasDrawing: false });
+  });
+});
+
+describe('cell mode in the other formats (xlsb, xls, ods)', () => {
+  it('.xlsb: address, type, value, format, a formula flag and error text for every cell', async () => {
+    const recs = Buffer.concat([
+      rowHdr(0),
+      rec(6, cellHead(0), wstr('Привет')), rec(5, cellHead(1, 1), f64(46054)), rec(9, cellHead(2), f64(7), u16(0), Buffer.alloc(4)),
+      rec(3, cellHead(3), Buffer.from([0x2a])), rec(4, cellHead(4), Buffer.from([1])),
+    ]);
+    const r = await xlsbRead(await xlsbFile(recs), { cells: true });
+    const by = Object.fromEntries(r.sheets[0].cells.map((c) => [c.ref, c]));
+    expect(by.A1).toEqual({ ref: 'A1', row: 1, col: 1, type: 'string', value: 'Привет' });
+    expect(by.B1).toMatchObject({ type: 'date', format: 14 });
+    expect(by.C1).toMatchObject({ type: 'number', value: 7, hasFormula: true });
+    expect(by.C1.formula).toBeUndefined(); // the binary format keeps formulas as tokens
+    expect(by.D1).toMatchObject({ type: 'error', value: null, error: '#N/A' });
+    expect(by.E1).toMatchObject({ type: 'boolean', value: true });
+    expect((await xlsbRead(await xlsbFile(recs))).sheets[0].cells).toBeUndefined();
+  });
+
+  it('.xls: the same, formulas with text results and errors included', async () => {
+    const rows = Buffer.concat([
+      ROW(0),
+      brec(0xfd, cell(0, 0), u32(0)), brec(0x203, cell(0, 1, 1), f64(46054)),
+      formulaHead(0, 2, f64(7)), formulaHead(0, 3, Buffer.concat([Buffer.from([0, 0, 0, 0, 0, 0]), NAN_TAIL])), brec(0x207, s16('fx')),
+      brec(0x205, cell(0, 4), Buffer.from([0x2a, 1])), brec(0x205, cell(0, 5), Buffer.from([1, 0])),
+    ]);
+    const r = await xlsRead(xlsFile(biffBook({ sheets: [{ name: 'S', records: [rows] }], sst: ['Привет'] })), { cells: true });
+    const by = Object.fromEntries(r.sheets[0].cells.map((c) => [c.ref, c]));
+    expect(by.A1).toMatchObject({ type: 'string', value: 'Привет' });
+    expect(by.B1).toMatchObject({ type: 'date', format: 14 });
+    expect(by.C1).toMatchObject({ type: 'number', value: 7, hasFormula: true });
+    expect(by.D1).toMatchObject({ type: 'string', value: 'fx', hasFormula: true });
+    expect(by.E1).toMatchObject({ type: 'error', error: '#N/A' });
+    expect(by.F1).toMatchObject({ type: 'boolean', value: true });
+    expect(by.F1.hasFormula).toBeUndefined();
+  });
+
+  it('.ods: types, values, repeated cells and rows, the formula text (OpenFormula) and error cells', async () => {
+    const body = `<table:table table:name="Data"><table:table-row table:number-rows-repeated="2">
+      ${str('x')}<table:table-cell table:number-columns-repeated="2" office:value-type="float" office:value="4"/>
+      <table:table-cell office:value-type="float" office:value="3" table:formula="of:=SUM([.B1:.C1])"/>
+      <table:table-cell office:value-type="string" calcext:value-type="error" table:formula="of:=1/0"><text:p>#DIV/0!</text:p></table:table-cell>
+      <table:table-cell office:value-type="date" office:date-value="2026-11-03"/>
+    </table:table-row></table:table>`;
+    const r = await odsRead(await odsFile(body), { cells: true });
+    const cells = r.sheets[0].cells;
+    expect(cells).toHaveLength(12); // 6 cells (B1 and C1 from one repeated cell) in two rows
+    const by = Object.fromEntries(cells.map((c) => [c.ref, c]));
+    expect(by.A1).toMatchObject({ type: 'string', value: 'x' });
+    expect(by.C2).toMatchObject({ type: 'number', value: 4 });
+    expect(by.D1).toMatchObject({ value: 3, hasFormula: true, formula: 'SUM([.B1:.C1])', formulaSyntax: 'openformula' });
+    expect(by.E2).toMatchObject({ type: 'error', value: null, error: '#DIV/0!', hasFormula: true });
+    expect(by.F1.type).toBe('date');
+    expect((await odsRead(await odsFile(body))).sheets[0].cells).toBeUndefined();
+  });
+
+  it('through readSpreadsheet the same option works for every format and gives no warning about it', async () => {
+    const r = await readSpreadsheet(await odsFile(`<table:table table:name="D"><table:table-row>${str('a')}</table:table-row></table:table>`), { zip: fakeZip, cells: true });
+    expect(r.sheets[0].cells).toHaveLength(1);
+    expect(r.warnings.map((w) => w.code)).not.toContain('CELLS_NOT_AVAILABLE');
+  });
+});
+
+describe('.ods extras: links, notes, named ranges and properties', () => {
+  const body = `<table:table table:name="Data"><table:table-row>
+      <table:table-cell office:value-type="string"><text:p><text:a xlink:href="https://example.org/x?a=1" office:title="к сайту">Сайт</text:a></text:p></table:table-cell>
+      <table:table-cell office:value-type="string"><office:annotation><dc:creator>Иванов</dc:creator><text:p>Проверить</text:p><text:p>ещё раз</text:p></office:annotation><text:p>с примечанием</text:p></table:table-cell>
+    </table:table-row><table:table-row>
+      <table:table-cell office:value-type="string"><text:p><text:a xlink:href="#Лист2.A1">на лист</text:a></text:p></table:table-cell>
+      <table:table-cell office:value-type="string"><text:p><text:a xlink:href="file:///C:/secret.ods">файл</text:a></text:p></table:table-cell>
+    </table:table-row></table:table>
+    <table:named-expressions><table:named-range table:name="Цены" table:cell-range-address="$Data.$B$2:$B$50"/><table:named-expression table:name="Ставка" table:expression="of:=0.2"/></table:named-expressions>`;
+  const meta = '<office:document-meta><office:meta><dc:title>Заявки</dc:title><meta:initial-creator>Иванов</meta:initial-creator><dc:creator>Петров</dc:creator><meta:creation-date>2026-11-02T10:00:00Z</meta:creation-date><meta:generator>LibreOffice/24.8</meta:generator></office:meta></office:document-meta>';
+
+  it('reads hyperlinks (outside and inside the file), notes with the author, named ranges and properties', async () => {
+    const r = await odsRead(await odsFile(body, { extra: { 'meta.xml': meta } }), { extras: true });
+    const s = r.sheets[0];
+    expect(s.hyperlinks).toEqual([
+      { ref: 'A1', target: 'https://example.org/x?a=1', display: 'Сайт', tooltip: 'к сайту' },
+      { ref: 'A2', location: 'Лист2.A1', display: 'на лист' },
+      { ref: 'B2', target: 'file:///C:/secret.ods', unsafe: true, display: 'файл' },
+    ]);
+    expect(s.comments).toEqual([{ ref: 'B1', author: 'Иванов', text: 'Проверить\nещё раз' }]);
+    expect(s.rows[0][1]).toBe('с примечанием'); // the note's text is not the cell's text
+    expect(r.names).toEqual([
+      { name: 'Цены', ref: 'Data!$B$2:$B$50', sheet: null, hidden: false, builtin: false },
+      { name: 'Ставка', ref: '0.2', sheet: null, hidden: false, builtin: false },
+    ]);
+    expect(r.properties).toEqual({ title: 'Заявки', creator: 'Иванов', lastModifiedBy: 'Петров', created: new Date('2026-11-02T10:00:00Z'), application: 'LibreOffice/24.8' });
+  });
+
+  it('is off by default; readSpreadsheet says which parts of extras .ods does not give, and the binary formats give none', async () => {
+    const buf = await odsFile(body, { extra: { 'meta.xml': meta } });
+    expect((await odsRead(buf)).names).toBeUndefined();
+    const any = await readSpreadsheet(buf, { zip: fakeZip, extras: true });
+    expect(any.warnings).toContainEqual({ code: 'EXTRAS_PARTIAL', format: 'ods', missing: ['validations', 'layout', 'objects'] });
+    expect(any.names).toHaveLength(2);
+    const xlsb = await readSpreadsheet(await xlsbFile(Buffer.concat([rowHdr(0), rec(6, cellHead(0), wstr('a'))])), { zip: fakeZip, extras: true });
+    expect(xlsb.warnings).toContainEqual({ code: 'EXTRAS_NOT_AVAILABLE', format: 'xlsb' });
+  });
+});
+
+describe('writer: hidden sheets and columns, input checks, named ranges, properties - and the reader sees them back', () => {
+  const book = () => ({
+    title: 'Заявки', creator: 'Иванов', subject: 'Учёт', keywords: 'заявки, ИТ', description: 'Выгрузка', lastModifiedBy: 'Петров',
+    names: [{ name: 'Цены', ref: "'Заявки'!$B$2:$B$50" }, { name: 'Ставка', ref: 0.2 }],
+    sheets: [
+      { name: 'Заявки', columns: [{ header: 'Статус', key: 's', list: ['Новая', 'Закрыта'] }, { header: 'Кол-во', key: 'q' }, { header: 'Служебное', key: 'x', hidden: true }, { header: 'Дата', key: 'd', format: 'date' }],
+        rows: [{ s: 'Новая', q: 5, x: 1, d: new Date('2026-11-04T00:00:00Z') }],
+        validations: [{ column: 'q', type: 'whole', min: 1, max: 100, message: 'От 1 до 100' }, { column: 'd', type: 'date', operator: 'greaterThan', value: new Date('2026-01-01T00:00:00Z') }, { column: 'q', type: 'textLength', operator: 'lessThanOrEqual', value: 50, allowBlank: false }] },
+      { name: 'Справочник', hidden: true, columns: [{ header: 'a', key: 'a' }], rows: [] },
+    ],
+  });
+
+  it('what is written comes back through the reader: hidden sheet and column, rules, names and properties', async () => {
+    const r = await read(await build(book()), { extras: true });
+    expect(r.sheets.map((s) => [s.name, s.hidden])).toEqual([['Заявки', false], ['Справочник', true]]);
+    expect(r.sheets[0].layout.columns.filter((c) => c.hidden)).toEqual([{ min: 3, max: 3, width: expect.any(Number), hidden: true }]);
+    const v = r.sheets[0].validations;
+    expect(v.find((x) => x.type === 'list').list).toEqual(['Новая', 'Закрыта']);
+    expect(v.find((x) => x.type === 'whole')).toMatchObject({ operator: 'between', formula1: '1', formula2: '100', sqref: 'B2:B1048576' });
+    expect(v.find((x) => x.type === 'date')).toMatchObject({ operator: 'greaterThan', formula1: '46023' });
+    expect(v.find((x) => x.type === 'textLength')).toMatchObject({ allowBlank: false });
+    expect(r.names.map((n) => [n.name, n.ref])).toEqual([['Цены', "'Заявки'!$B$2:$B$50"], ['Ставка', '0.2']]);
+    expect(r.properties).toMatchObject({ title: 'Заявки', creator: 'Иванов', subject: 'Учёт', keywords: 'заявки, ИТ', description: 'Выгрузка', lastModifiedBy: 'Петров' });
+  });
+
+  it('refuses what Excel would repair: a bad name, a name that looks like a cell, a missing sheet, an empty or reversed range, all sheets hidden', async () => {
+    const withBook = (patch) => build({ ...book(), ...patch });
+    await rej(withBook({ names: [{ name: 'A1', ref: "'Заявки'!$B$2" }] }), 'BAD_SHEET');
+    await rej(withBook({ names: [{ name: 'Хорошее', ref: "'Нет'!$B$2" }] }), 'BAD_SHEET');
+    await rej(withBook({ names: [{ name: 'Хорошее', ref: 'не диапазон' }] }), 'BAD_SHEET');
+    await rej(withBook({ names: [{ name: 'Дважды', ref: 1 }, { name: 'дважды', ref: 2 }] }), 'BAD_SHEET');
+    await rej(withBook({ names: [{ name: '1abc', ref: 1 }] }), 'BAD_SHEET');
+    const sheets = book().sheets;
+    await rej(withBook({ sheets: [{ ...sheets[0], validations: [{ column: 'q', type: 'whole', min: 5, max: 1 }] }] }), 'BAD_SHEET');
+    await rej(withBook({ sheets: [{ ...sheets[0], validations: [{ column: 'нет', type: 'whole', min: 1, max: 2 }] }] }), 'BAD_SHEET');
+    await rej(withBook({ sheets: [{ ...sheets[0], validations: [{ column: 'q', type: 'whole', min: 'a', max: 2 }] }] }), 'BAD_SHEET');
+    await rej(withBook({ sheets: sheets.map((s) => ({ ...s, hidden: true })) }), 'BAD_SHEET');
+  });
+
+  it('text from the caller cannot break out of the rules, names or properties', async () => {
+    const r = await read(await build({ ...book(), subject: '</dc:subject><x>', sheets: [{ ...book().sheets[0], validations: [{ column: 'q', type: 'whole', min: 1, max: 9, message: '"><evil/>' }] }, book().sheets[1]] }), { extras: true });
+    expect(r.properties.subject).toBe('</dc:subject><x>');
+    expect(r.sheets[0].validations.find((x) => x.type === 'whole')).toBeDefined();
   });
 });

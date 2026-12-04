@@ -3,7 +3,7 @@ import { isAbsolute } from 'node:path';
 
 export class MediaProbeError extends Error {
   /** @param {'FFPROBE_MISSING'|'PROBE_FAILED'|'PROBE_TIMEOUT'|'PROBE_BAD_OUTPUT'|'MEDIA_TOO_LONG'} code */
-  constructor(code) { super(code); this.name = 'MediaProbeError'; this.code = code; }
+  constructor(code) { super(code === 'FFPROBE_MISSING' ? 'FFPROBE_MISSING: the program ffprobe was not found - install ffmpeg (https://ffmpeg.org/download.html) and set media.ffprobePath to the full path of ffprobe' : code); this.name = 'MediaProbeError'; this.code = code; }
 }
 
 const MAX_STREAMS = 32;

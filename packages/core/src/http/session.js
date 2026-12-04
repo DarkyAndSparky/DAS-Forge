@@ -63,6 +63,7 @@ export function createSessionMiddleware({ store, secret, ttlMs, cookieName = 'da
 export function attachUser({ revalidate, cacheMs = 30_000, now = Date.now } = {}) {
   const cache = new Map();
   return async (req, res, next) => {
+    if (req.authMethod === 'bearer' && req.user) return next(); // a device token (bearerAuth) already set the user
     const user = req.session?.user ?? null;
     if (!user || typeof revalidate !== 'function') {
       req.user = user;

@@ -90,4 +90,16 @@ describe('admin step-up (R-01)', () => {
   it('refuses to be created without a database or provider', () => {
     expect(() => createStepUp({})).toThrow(/required/);
   });
+
+  it('a second process on the same database sees the lock made by the first (B10)', async () => {
+    const a = setup({ syncMs: 20 });
+    const routesB = {};
+    const b = createStepUp({ db: a.db, authProvider: provider, now: () => 1_000_000, syncMs: 20 });
+    b.mount({ get: (p, ...h) => { routesB[`GET ${p}`] = h.at(-1); }, post: (p, ...h) => { routesB[`POST ${p}`] = h.at(-1); } }, { requireAuth: () => (rq, rs, next) => next() });
+    for (let i = 0; i < 5; i++) await a.routes['POST /admin/confirm'](a.req({ body: { password: 'nope-nope-1' } }), a.res());
+    await new Promise((r) => setTimeout(r, 1300)); // the failure counters are written about once a second, then read by the other process
+    const r = a.res();
+    await routesB['POST /admin/confirm'](a.req({ body: { password: 'right-pass-1' } }), r);
+    expect(r.code).toBe(429);
+  });
 });

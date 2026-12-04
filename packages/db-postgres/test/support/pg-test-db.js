@@ -8,7 +8,7 @@ import { createPostgresDatabase } from '../../src/index.js';
  */
 export const pgConfigured = Boolean(process.env.DAS_TEST_POSTGRES_URL || process.env.DAS_TEST_PG_SOCKET_DIR);
 
-export async function openTestDb() {
+export async function openTestDb({ clean = true } = {}) {
   if (!pgConfigured) return null;
   let db;
   if (process.env.DAS_TEST_POSTGRES_URL) {
@@ -18,6 +18,6 @@ export async function openTestDb() {
     const pool = new Pool({ dir: process.env.DAS_TEST_PG_SOCKET_DIR, port: process.env.DAS_TEST_PG_PORT ?? 5432, database: process.env.DAS_TEST_PG_DATABASE ?? 'dastest' });
     db = await createPostgresDatabase({ pool, ownsPool: true });
   }
-  await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
+  if (clean) await db.exec('DROP SCHEMA public CASCADE; CREATE SCHEMA public');
   return db;
 }

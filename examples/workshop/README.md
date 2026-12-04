@@ -26,7 +26,7 @@ npm test
 | `src/pages.js` | Server-rendered HTML без клиентского фреймворка: `renderLoginPage()` (двухшаговая форма), `renderAccountBody()` (смена пароля, enroll/remove аутентификаторов с реальным QR, recovery-коды) |
 | `src/records.js` | CRUD для таблицы `assets` — чистый SQL, без ORM; `seedAssetsIfEmpty()` для demo-данных на свежей БД |
 | `test/routes.test.js` | полный HTTP-цикл через `registerRoutes()` — login/logout, TOTP step-up (успех/неверный код/нет pending-сессии), recovery-коды, смена пароля, enroll/remove аутентификатора (политика `mfaRequired` для admin), роль-ограничение `/admin/users`, негативные сценарии везде |
-| `migrations/001_init.js`, `002_assets.js` | Формат миграции: **синхронный** `up(db)`. Применяются автоматически при `npm start` и вручную через `npm run cli -- migrate` |
+| `migrations/001_init.js`, `002_assets.js` | Формат миграции: `async up(db)` с `await` — одинаково на SQLite и PostgreSQL. Применяются автоматически при `npm start` и вручную через `npm run cli -- migrate` |
 | `bin/app.js` | CLI-бинарник — просто регистрирует готовые команды из `core/cli` поверх того же `buildContext()` |
 | `assets/brand/logo.svg` | Vendor identity этого примера (неизменяемый, из `core/branding`) |
 

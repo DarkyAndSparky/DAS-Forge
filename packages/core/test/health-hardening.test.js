@@ -57,6 +57,15 @@ describe('hardeningChecks', () => {
     expect(by(await hardeningChecks({ db, now: () => now }), 'Last backup').status).toBe('warn');
   });
 
+  it('says on which address the port answers and warns about an IP-address site (F4, F2)', async () => {
+    const listen = (host, trustProxy = false) => ({ server: { host, trustProxy } });
+    expect(by(await hardeningChecks({ appConfig: listen('0.0.0.0') }), 'Listen address').status).toBe('warn');
+    expect(by(await hardeningChecks({ appConfig: listen('0.0.0.0', ['10.0.0.0/8']) }), 'Listen address').status).toBe('ok');
+    expect(by(await hardeningChecks({ appConfig: listen('127.0.0.1') }), 'Listen address').status).toBe('ok');
+    expect(by(await hardeningChecks({ appConfig: { email: { baseUrl: 'https://10.1.2.3:8443' } } }), 'Site address').status).toBe('warn');
+    expect(by(await hardeningChecks({ appConfig: { email: { baseUrl: 'https://forge.example.com' } } }), 'Site address')).toBeUndefined();
+  });
+
   it('flags a proxy trusted too widely or inconsistently with the HTTPS mode', async () => {
     const cfg = (trustProxy, mode) => ({ server: { trustProxy, https: { mode } } });
     expect(by(await hardeningChecks({ appConfig: cfg(true, 'reverse-proxy') }), 'Proxy trust').status).toBe('warn');

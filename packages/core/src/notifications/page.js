@@ -1,4 +1,5 @@
 import { readForm } from '../admin/sections.js';
+import { asyncView } from '../util/async-view.js';
 
 const esc = (str) => String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -55,21 +56,22 @@ export function prefsFormHtml({ categories, prefs, basePath, locale = 'ru' }) {
   return `<form class="adm-card" method="post" action="${esc(basePath)}/prefs" style="margin-top:1.5rem"><h3>${esc(t.heading)}</h3>${rows}<button class="adm-btn primary" type="submit">${esc(t.save)}</button></form>`;
 }
 
-export function mountNotificationsPage(app, { notifications, requireAuth, render, basePath = '/ui/notifications', categories = [], localeOf = (req) => (req.locale === 'en' ? 'en' : 'ru') }) {
-  app.get(basePath, requireAuth, (req, res) => {
+export function mountNotificationsPage(app, { notifications: notificationsApi, requireAuth, render, basePath = '/ui/notifications', categories = [], localeOf = (req) => (req.locale === 'en' ? 'en' : 'ru') }) {
+  const notifications = asyncView(notificationsApi); // works for a synchronous or an asynchronous database
+  app.get(basePath, requireAuth, async (req, res) => {
     const locale = localeOf(req);
     const t = TEXTS[locale] ?? TEXTS.ru;
-    render(req, res, { title: t.title, bodyHtml: notificationsBodyHtml({ items: notifications.list(req.user.id, { limit: 100 }), basePath, locale })
-      + prefsFormHtml({ categories, prefs: notifications.prefs(req.user.id), basePath, locale }) });
+    render(req, res, { title: t.title, bodyHtml: notificationsBodyHtml({ items: await notifications.list(req.user.id, { limit: 100 }), basePath, locale })
+      + prefsFormHtml({ categories, prefs: await notifications.prefs(req.user.id), basePath, locale }) });
   });
   app.post(`${basePath}/prefs`, requireAuth, async (req, res) => {
     const form = await readForm(req);
-    for (const c of categories) if (form[`c_${c.key}`] !== undefined) notifications.setPref(req.user.id, c.key, String(form[`c_${c.key}`]));
+    for (const c of categories) if (form[`c_${c.key}`] !== undefined) await notifications.setPref(req.user.id, c.key, String(form[`c_${c.key}`]));
     res.redirect(303, basePath);
   });
   app.post(`${basePath}/read`, requireAuth, async (req, res) => {
     const id = (await readForm(req)).id;
-    if (id !== undefined && id !== '') notifications.markRead(req.user.id, id); else notifications.markAllRead(req.user.id);
+    if (id !== undefined && id !== '') await notifications.markRead(req.user.id, id); else await notifications.markAllRead(req.user.id);
     res.redirect(303, basePath);
   });
 }

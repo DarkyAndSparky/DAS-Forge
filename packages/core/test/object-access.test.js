@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { requireObjectAccess, readPaging, requireAuth, requirePermission, markGuard, isGuard, findUnguardedRoutes, checkAccessMatrix, assertAccessMatrix } from '../src/http/index.js';
+import express from 'express';
+import { requireObjectAccess, readPaging, requireAuth, requirePermission, markGuard, isGuard, findUnguardedRoutes, checkAccessMatrix, assertAccessMatrix, findRoutesWithoutObjectGuard } from '../src/http/index.js';
 
 function run(mw, req) {
   return new Promise((resolve) => {
@@ -85,5 +86,35 @@ describe('access matrix', () => {
     expect(bad.violations[0]).toMatchObject({ as: 'other', status: 200, path: '/orders/1' });
     await expect(assertAccessMatrix({ routes, request: server(true) })).rejects.toThrow(/as other -> 200/);
     await expect(checkAccessMatrix({ routes: [], request: server(false) })).rejects.toThrow(/non-empty/);
+  });
+});
+
+describe('findRoutesWithoutObjectGuard (BOLA candidates)', () => {
+  const ok = (req, res) => res.end();
+  const mk = (routes) => { const router = express.Router(); routes(router); return router; };
+
+  it('lists id routes that have no object check, even when they have a role check, and follows nested routers', () => {
+    const role = markGuard((req, res, next) => next(), 'permission');
+    const router = mk((r) => {
+      r.get('/orders/:id', role, ok);
+      r.post('/orders/:orderId/cancel', role, ok);
+      r.get('/orders/:id/own', requireObjectAccess({ load: async () => ({}), allow: () => true }), ok);
+      r.get('/orders', role, ok);
+      r.get('/files/:name', role, ok);
+    });
+    const app = express();
+    app.use('/api', router);
+    expect(findRoutesWithoutObjectGuard(app)).toEqual([{ method: 'GET', path: '(mounted)/orders/:id' }, { method: 'POST', path: '(mounted)/orders/:orderId/cancel' }]); // Express 5 does not keep the mount path, as in findUnguardedRoutes
+  });
+
+  it('a router-level object guard covers the routes after it; allow and params narrow the list', () => {
+    const object = markGuard((req, res, next) => next(), 'object');
+    const router = mk((r) => { r.get('/a/:id', ok); r.use(object); r.get('/b/:id', ok); });
+    expect(findRoutesWithoutObjectGuard({ router }).map((x) => x.path)).toEqual(['/a/:id']);
+    expect(findRoutesWithoutObjectGuard({ router }, { allow: ['GET /a/:id'] })).toEqual([]);
+    const other = mk((r) => r.get('/c/:slug', ok));
+    expect(findRoutesWithoutObjectGuard({ router: other })).toEqual([]);
+    expect(findRoutesWithoutObjectGuard({ router: other }, { params: /^slug$/ })).toHaveLength(1);
+    expect(() => findRoutesWithoutObjectGuard({})).toThrow(TypeError);
   });
 });

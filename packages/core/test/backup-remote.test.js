@@ -78,11 +78,11 @@ const job = (destinations, extra = {}) =>
   createBackupJob({ db, destinations, retentionDays: 30, encryptionKey: KEY, dbFilePath: dbFile, env: { BK_PASS: 'secret' }, ...extra });
 
 describe('mount destination', () => {
-  it('s3 and webdav are refused by the schema with a clear message (nothing writes to them)', () => {
-    for (const type of ['s3', 'webdav']) {
+  it('s3, webdav and rclone are accepted only with their required settings (details: storage-cloud.test.js)', () => {
+    for (const type of ['s3', 'webdav', 'rclone']) {
       const r = BackupDestinationSchema.safeParse({ id: 'x', type, config: {} });
       expect(r.success).toBe(false);
-      expect(JSON.stringify(r.error.issues)).toContain('not supported yet');
+      expect(JSON.stringify(r.error.issues)).toContain('"config"');
     }
     expect(BackupDestinationSchema.safeParse({ id: 'x', type: 'local', path: 'data/b' }).success).toBe(true);
   });

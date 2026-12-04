@@ -248,6 +248,72 @@ function conditionalXml(sheet, cols, first, styles) {
 
 const PAPER = { A4: 9, A3: 8, Letter: 1 };
 
+const VALIDATION_TYPES = { whole: 'whole', decimal: 'decimal', textLength: 'textLength', date: 'date' };
+const VALIDATION_OPERATORS = new Set(['between', 'notBetween', 'equal', 'notEqual', 'greaterThan', 'lessThan', 'greaterThanOrEqual', 'lessThanOrEqual']);
+
+/** A number for a rule: a finite number, or for `date` a Date (written as the Excel day number). */
+function ruleNumber(v, type, what) {
+  if (type === 'date' && v instanceof Date && !Number.isNaN(v.getTime())) return serial(v);
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  throw new XlsxError('BAD_SHEET', `validations: ${what} is a number${type === 'date' ? ' or a date' : ''}`);
+}
+
+/**
+ * `validations: [{ column: 'qty', type: 'whole' | 'decimal' | 'textLength' | 'date', operator?: 'between' (default) | 'notBetween' | 'equal' | ..., min?, max?, value?, allowBlank?: true, message?: 'text' }]`
+ * - an input check on a column, from the first data row down: a whole number from 1 to 100, a date after a day, a text up to 50 characters.
+ * `between` and `notBetween` take `min` and `max`; the others take `value`. (A drop-down list is a column's `list`.)
+ */
+function validationsXml(sheet, cols, first) {
+  const list = sheet.validations;
+  if (list === undefined) return [];
+  if (!Array.isArray(list) || list.length > 50) throw new XlsxError('BAD_SHEET', 'validations is a list of at most 50 rules');
+  return list.map((v) => {
+    const type = VALIDATION_TYPES[v?.type];
+    if (!type) throw new XlsxError('BAD_SHEET', 'validations: type is whole, decimal, textLength or date');
+    const idx = typeof v.column === 'number' ? v.column : cols.findIndex((c) => c.key === v.column);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= cols.length) throw new XlsxError('BAD_SHEET', `validations: no such column "${v.column}"`);
+    const operator = v.operator ?? 'between';
+    if (!VALIDATION_OPERATORS.has(operator)) throw new XlsxError('BAD_SHEET', 'validations: unknown operator');
+    const two = operator === 'between' || operator === 'notBetween';
+    const f1 = ruleNumber(two ? v.min : v.value, type, two ? 'min' : 'value');
+    const f2 = two ? ruleNumber(v.max, type, 'max') : null;
+    if (two && f2 < f1) throw new XlsxError('BAD_SHEET', 'validations: max is below min');
+    const col = columnName(idx);
+    const msg = v.message !== undefined ? ` errorTitle="Проверка" error="${esc(stripControl(String(v.message)).slice(0, 255))}"` : '';
+    return `<dataValidation type="${type}" operator="${operator}" allowBlank="${v.allowBlank === false ? 0 : 1}" showErrorMessage="1"${msg} sqref="${col}${first}:${col}${MAX_ROWS + 1}"><formula1>${f1}</formula1>${two ? `<formula2>${f2}</formula2>` : ''}</dataValidation>`;
+  });
+}
+
+const NAME_OK = /^[\p{L}_\\][\p{L}\p{N}_.]{0,254}$/u;
+const REF_OK = /^(?:'(?:[^'\[\]:*?/\\]|'')+'|[\p{L}\p{N}_.]+)!\$?[A-Z]{1,3}\$?\d{1,7}(?::\$?[A-Z]{1,3}\$?\d{1,7})?$/u;
+
+/**
+ * `names: [{ name: 'Prices', ref: "'Sheet 1'!$B$2:$B$50" }]` - named ranges of the book. The name is letters, digits, dots and underscores
+ * (not like a cell address); `ref` is one range on a sheet, with the sheet name; a number is a named constant (`ref: 0.2`).
+ */
+function namesXml(book, sheetNames) {
+  const list = book.names;
+  if (list === undefined) return '';
+  if (!Array.isArray(list) || list.length > 1000) throw new XlsxError('BAD_SHEET', 'names is a list of at most 1000 names');
+  const seen = new Set();
+  return list.map((n) => {
+    const name = String(n?.name ?? '');
+    if (!NAME_OK.test(name) || /^(?:[A-Za-z]{1,3}\d+|[Rr]\d*[Cc]?\d*|[RrCc])$/.test(name) || name.startsWith('_xlnm.')) throw new XlsxError('BAD_SHEET', `names: "${name}" is not a usable name`);
+    if (seen.has(name.toLowerCase())) throw new XlsxError('BAD_SHEET', `names: "${name}" twice`);
+    seen.add(name.toLowerCase());
+    let ref;
+    if (typeof n.ref === 'number' && Number.isFinite(n.ref)) ref = String(n.ref);
+    else {
+      ref = String(n.ref ?? '');
+      const m = REF_OK.exec(ref);
+      if (!m) throw new XlsxError('BAD_SHEET', `names: "${name}" needs a range with a sheet name, like 'Sheet'!$A$1:$B$5`);
+      const sh = ref.slice(0, ref.lastIndexOf('!')).replace(/^'|'$/g, '').replace(/''/g, "'");
+      if (!sheetNames.some((x) => x.toLowerCase() === sh.toLowerCase())) throw new XlsxError('BAD_SHEET', `names: "${name}" points to the sheet "${sh}", which is not in the book`);
+    }
+    return `<definedName name="${esc(name)}">${esc(ref)}</definedName>`;
+  }).join('');
+}
+
 /** Everything about a sheet that does not depend on how many rows it has: its start, a function for each row, and its end. */
 function prepareSheet(sheet, styles) {
   const cols = sheet.columns ?? [];
@@ -258,7 +324,7 @@ function prepareSheet(sheet, styles) {
   const links = [];
   const headerRow = header ? `<row r="1">${cols.map((c, i) => `<c r="${columnName(i)}1" s="${headStyles[i]}" t="inlineStr"><is><t xml:space="preserve">${esc(literal(stripControl(c.header ?? c.key ?? '')))}</t></is></c>`).join('')}</row>` : '';
   const rowXml = (row, r) => `<row r="${r}">${cols.map((c, i) => cellXml(`${columnName(i)}${r}`, Array.isArray(row) ? row[i] : row?.[c.key], c.format, styles, colStyles[i], links)).join('')}</row>`;
-  const widths = cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(Math.max(Number(c.width) || Math.min(Math.max(String(c.header ?? c.key ?? '').length + 4, 10), 40), 4), 100)}" customWidth="1"/>`).join('');
+  const widths = cols.map((c, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.min(Math.max(Number(c.width) || Math.min(Math.max(String(c.header ?? c.key ?? '').length + 4, 10), 40), 4), 100)}" customWidth="1"${c.hidden ? ' hidden="1"' : ''}/>`).join('');
   const fc = sheet.freezeColumns ?? 0;
   if (!Number.isInteger(fc) || fc < 0 || fc >= cols.length) throw new XlsxError('BAD_SHEET', 'freezeColumns is a number of columns from 0 up to the last but one');
   const frozenRow = header && sheet.freezeHeader !== false;
@@ -272,6 +338,7 @@ function prepareSheet(sheet, styles) {
     const col = columnName(i);
     return `<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="${col}${first}:${col}${MAX_ROWS + 1}"><formula1>"${joined}"</formula1></dataValidation>`;
   });
+  lists.push(...validationsXml(sheet, cols, first));
   const mergeList = sheet.merges ?? [];
   if (!Array.isArray(mergeList) || mergeList.length > WRITE_LIMITS.maxMerges) throw new XlsxError('BAD_SHEET', 'merges is a list of at most 1000 ranges');
   const ranges = mergeList.map((m) => rangeOf(m, MAX_ROWS + 1));
@@ -326,12 +393,12 @@ const XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
 function packageParts(book, sheets, names, titles) {
   const created = new Date(book.created instanceof Date && !Number.isNaN(book.created.getTime()) ? book.created : Date.UTC(2020, 0, 1)).toISOString().replace(/\.\d+Z$/, 'Z');
-  const props = `${XML_DECL}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(stripControl(book.title ?? '').slice(0, 255))}</dc:title><dc:creator>${esc(stripControl(book.creator ?? 'DAS-Forge').slice(0, 255))}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created></cp:coreProperties>`;
+  const props = `${XML_DECL}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(stripControl(book.title ?? '').slice(0, 255))}</dc:title><dc:creator>${esc(stripControl(book.creator ?? 'DAS-Forge').slice(0, 255))}</dc:creator>${book.subject ? `<dc:subject>${esc(stripControl(String(book.subject)).slice(0, 255))}</dc:subject>` : ''}${book.keywords ? `<cp:keywords>${esc(stripControl(String(book.keywords)).slice(0, 255))}</cp:keywords>` : ''}${book.description ? `<dc:description>${esc(stripControl(String(book.description)).slice(0, 1000))}</dc:description>` : ''}${book.lastModifiedBy ? `<cp:lastModifiedBy>${esc(stripControl(String(book.lastModifiedBy)).slice(0, 255))}</cp:lastModifiedBy>` : ''}<dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created></cp:coreProperties>`;
   return {
     types: `${XML_DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`,
     rels: `${XML_DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`,
     props,
-    workbook: (hasFormulas) => `${XML_DECL}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${titles ? `<definedNames>${titles}</definedNames>` : ''}${hasFormulas ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ''}</workbook>`,
+    workbook: (hasFormulas) => `${XML_DECL}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}"${sheets[i].hidden ? ' state="hidden"' : ''} r:id="rId${i + 1}"/>`).join('')}</sheets>${titles ? `<definedNames>${titles}</definedNames>` : ''}${hasFormulas ? '<calcPr calcId="191029" fullCalcOnLoad="1"/>' : ''}</workbook>`,
     workbookRels: `${XML_DECL}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
   };
 }
@@ -342,7 +409,8 @@ function checkBook(book) {
   const used = new Set();
   const names = sheets.map((s) => sheetName(s.name, used));
   const titles = sheets.map((sh, i) => (sh.print?.repeatHeader && sh.header !== false ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${names[i].replace(/'/g, "''")}'!$1:$1</definedName>` : '')).join('');
-  return { sheets, names, titles };
+  if (sheets.every((sh) => !sh.hidden)) { /* ok */ } else if (sheets.every((sh) => sh.hidden)) throw new XlsxError('BAD_SHEET', 'at least one sheet must stay visible');
+  return { sheets, names, titles: titles + namesXml(book, names) };
 }
 
 /**

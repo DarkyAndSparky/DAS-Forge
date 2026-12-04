@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrationStatus } from '../cli/migrator.js';
 import { decryptBackupFile, isEncryptedBackup } from './backup-crypto.js';
 import { acquireFileLock, readLockOwner } from './file-lock.js';
+import { REMOTE_KINDS } from './backup-remote.js';
 import { openBackupArchive, checkArchiveData, extractBackupDatabase, extractBackupUploads } from './backup-archive.js';
 
 /**
@@ -24,7 +25,7 @@ export function listBackups(destinations) {
 
   for (const destination of destinations) {
     if (destination.type !== 'local' && destination.type !== 'mount') {
-      if (destination.type === 'sftp') continue; // remote: see listRemoteBackups()
+      if (REMOTE_KINDS.has(destination.type)) continue; // remote: see listRemoteBackups()
       results.push({ destinationId: destination.id, type: destination.type, supported: false });
       continue;
     }

@@ -21,6 +21,7 @@ export const SECTION_WORDS = {
   announcement: { ru: 'объявление баннер сообщение всем', en: 'announcement banner message' },
   tasks: { ru: 'задачи расписание планировщик запуск cron', en: 'tasks schedule scheduler run cron' },
   mail: { ru: 'почта очередь письма отправка smtp ошибки', en: 'mail queue emails sending smtp errors' },
+  devices: { ru: 'устройства токены приложение телефон привязка qr отозвать подтверждение входа', en: 'devices tokens application phone pairing qr revoke sign-in approval' },
   broadcast: { ru: 'рассылка письмо всем пользователям группа роль', en: 'broadcast email all users group role' },
   appearance: { ru: 'оформление логотип цвет тема название компании брендинг акцент', en: 'appearance logo colour theme company name branding accent' },
 };

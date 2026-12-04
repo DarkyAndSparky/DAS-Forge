@@ -5,15 +5,13 @@
 | Что | Версия |
 |---|---|
 | Node.js | ≥ 26 (`node:sqlite` встроен) |
-| npm | с поддержкой workspaces. Скрипты установки нативных пакетов (argon2, cpu-features, ssh2) уже одобрены в корневом `package.json` (`allowScripts`), отдельная команда не нужна; она нужна только если npm всё же предупредит о блокировке (после смены версий этих пакетов, при установке не из корня) |
+| npm | с поддержкой workspaces |
 | Express | 5 (peer-зависимость ядра) |
 
 ## Запуск эталонного приложения
 
 ```bash
 npm install
-# одобрение скриптов установки (argon2, cpu-features, ssh2) уже записано в package.json (allowScripts);
-# если npm всё же предупредит о заблокированных скриптах: npm install-scripts approve argon2 cpu-features ssh2
 cd examples/workshop
 npm run cli -- config check
 npm run cli -- user create-admin      # пароль (24 символа) показывается один раз

@@ -26,6 +26,31 @@ export function ensureMetricsTable(db) {
   db.exec(METRICS_DDL);
 }
 
+/** Upper bounds (ms) of the latency buckets; a request slower than the last one lands in the overflow bucket. */
+export const LATENCY_BOUNDS_MS = Object.freeze([5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]);
+
+/**
+ * A quantile estimated from bucket counts (`counts[i]` = requests up to `LATENCY_BOUNDS_MS[i]`, the last item = slower than all):
+ * linear inside the bucket that holds the rank. In the overflow bucket the answer is the last bound (the real value is higher).
+ * Returns null without any request.
+ */
+export function quantileFromBuckets(counts, q, bounds = LATENCY_BOUNDS_MS) {
+  const total = counts.reduce((a, c) => a + c, 0);
+  if (total <= 0) return null;
+  const target = Math.min(1, Math.max(0, q)) * total;
+  let before = 0;
+  for (let i = 0; i < counts.length; i++) {
+    const c = counts[i];
+    if (c > 0 && before + c >= target) {
+      if (i >= bounds.length) return bounds[bounds.length - 1];
+      const lo = i === 0 ? 0 : bounds[i - 1];
+      return lo + (bounds[i] - lo) * ((target - before) / c);
+    }
+    before += c;
+  }
+  return bounds[bounds.length - 1];
+}
+
 export function hourBucket(date) {
   return date.toISOString().slice(0, 13);
 }
@@ -47,6 +72,17 @@ export function createMetrics(db, { flushMs = 10_000, retentionDays = 35, now = 
     if (!NAME.test(name) || !Number.isFinite(n)) return;
     const k = `${hourBucket(now())}|${name}`;
     pending.set(k, (pending.get(k) ?? 0) + n);
+  }
+
+  /**
+   * Counts one duration in its latency bucket (`<name>.lat.<i>`), so percentiles can be told later (`periodQuantiles`). An average hides
+   * a few very slow requests; a percentile does not.
+   */
+  function observeLatency(name, ms) {
+    if (!Number.isFinite(ms) || ms < 0) return;
+    let i = LATENCY_BOUNDS_MS.findIndex((b) => ms <= b);
+    if (i < 0) i = LATENCY_BOUNDS_MS.length;
+    inc(`${name}.lat.${i}`);
   }
 
   /** Records a level (sessions, bytes, queue length): one value per hour, the latest wins. */
@@ -145,6 +181,20 @@ export function createMetrics(db, { flushMs = 10_000, retentionDays = 35, now = 
     return averageOf(s, c);
   }
 
+  const quantileKey = (q) => `p${Math.round(q * 1000) / 10}`;
+  const quantilesOf = (perBucket, qs) => {
+    const out = {};
+    for (const q of qs) out[quantileKey(q)] = perBucket[0].map((pt, k) => ({ bucket: pt.bucket, value: quantileFromBuckets(perBucket.map((s) => s[k].value), q) }));
+    return out;
+  };
+  /**
+   * Percentiles of the durations counted with `observeLatency(name, …)` per chart point: `{ p50: [{bucket, value}], p95: …, p99: … }`
+   * (milliseconds, null for a point without requests). An estimate from bucket counts, so it is exact only to the bucket's width.
+   */
+  function periodQuantiles(name, period = '24h', qs = [0.5, 0.95, 0.99]) {
+    return quantilesOf(Array.from({ length: LATENCY_BOUNDS_MS.length + 1 }, (_, i) => periodSeries(`${name}.lat.${i}`, period)), qs);
+  }
+
   function purge() {
     const cutoff = hourBucket(new Date(now().getTime() - retentionDays * 86400_000));
     return db.run(PURGE_SQL, [cutoff]).changes ?? 0;
@@ -156,7 +206,9 @@ export function createMetrics(db, { flushMs = 10_000, retentionDays = 35, now = 
       const started = process.hrtime.bigint();
       res.on('finish', () => {
         inc('http.requests');
-        inc('http.ms', Number(process.hrtime.bigint() - started) / 1e6);
+        const ms = Number(process.hrtime.bigint() - started) / 1e6;
+        inc('http.ms', ms);
+        observeLatency('http', ms);
         if (res.statusCode >= 500) inc('http.5xx');
         else if (res.statusCode >= 400) inc('http.4xx');
       });
@@ -208,6 +260,11 @@ export function createMetrics(db, { flushMs = 10_000, retentionDays = 35, now = 
   async function periodAverageAsync(sumName, countName, period = '24h') {
     return averageOf(await periodSeriesAsync(sumName, period), await periodSeriesAsync(countName, period));
   }
+  async function periodQuantilesAsync(name, period = '24h', qs = [0.5, 0.95, 0.99]) {
+    const per = [];
+    for (let i = 0; i <= LATENCY_BOUNDS_MS.length; i++) per.push(await periodSeriesAsync(`${name}.lat.${i}`, period));
+    return quantilesOf(per, qs);
+  }
   async function purgeAsync() {
     return (await a.run(PURGE_SQL, [hourBucket(new Date(now().getTime() - retentionDays * 86400_000))])).changes ?? 0;
   }
@@ -223,5 +280,5 @@ export function createMetrics(db, { flushMs = 10_000, retentionDays = 35, now = 
   }
 
   if (synchronous) start();
-  return { inc, set, flush, series, periodSeries, periodAverage, periods: Object.keys(PERIODS), purge, middleware, close, flushAsync, seriesAsync, periodSeriesAsync, periodAverageAsync, purgeAsync, startAsync, closeAsync };
+  return { inc, set, observeLatency, flush, series, periodSeries, periodAverage, periodQuantiles, periodQuantilesAsync, periods: Object.keys(PERIODS), purge, middleware, close, flushAsync, seriesAsync, periodSeriesAsync, periodAverageAsync, purgeAsync, startAsync, closeAsync };
 }

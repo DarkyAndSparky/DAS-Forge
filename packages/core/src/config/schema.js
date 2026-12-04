@@ -67,6 +67,10 @@ export const ServerConfigSchema = z.strictObject({
       keyPath: z.string().optional(),
     })
     .prefault({}),
+  // What this process does when several share one database: "all" (default) everything; "web" the application without the
+  // administration panel; "admin" the panel and sign-in, no periodic jobs; "worker" only the periodic jobs and the mail queue
+  // (it opens no public port). Jobs always run in one instance only (see scheduler.createLeadership).
+  role: z.enum(['all', 'web', 'admin', 'worker']).default('all'),
   bodyLimit: z.string().default('1mb'),
   requestTimeoutMs: z.number().int().positive().default(30_000),
   shutdownDrainTimeoutMs: z.number().int().positive().default(10_000),
@@ -132,27 +136,100 @@ export const MountDestinationConfigSchema = z.strictObject({
   allowUnencrypted: z.boolean().default(false),
 });
 
-export const BackupDestinationSchema = z
+const HttpsUrl = z.string().min(8).max(500);
+
+/** `type: 's3'`: any S3-compatible store (Yandex Object Storage, MinIO, Ceph, AWS). Requests are signed with AWS Signature V4. */
+export const S3DestinationConfigSchema = z.strictObject({
+  endpoint: HttpsUrl, // https://storage.yandexcloud.net, https://minio.example:9000
+  region: z.string().min(1).default('us-east-1'), // Yandex: ru-central1
+  bucket: z.string().min(3).max(63),
+  prefix: z.string().max(200).default(''),
+  accessKeyId: EnvRef,
+  secretAccessKey: EnvRef,
+  pathStyle: z.boolean().default(true), // false: https://<bucket>.<endpoint host>/
+  verify: z.enum(['hash', 'size']).default('hash'),
+  allowUnencrypted: z.boolean().default(false),
+  allowHttp: z.boolean().default(false), // plain http outside loopback: tests only
+  timeoutMs: z.number().int().positive().default(60_000),
+});
+
+/** `type: 'webdav'`: Nextcloud / ownCloud, Yandex Disk, a NAS, any WebDAV server. */
+export const WebdavDestinationConfigSchema = z
   .strictObject({
-    id: z.string(),
-    type: z.enum(['local', 'mount', 's3', 'sftp', 'webdav']),
-    path: z.string().optional(),
-    config: z.record(z.string(), z.unknown()).optional(),
+    url: HttpsUrl, // Nextcloud: https://cloud.example/remote.php/dav/files/<user>
+    remotePath: z.string().default(''), // an existing folder under url, e.g. "backups"
+    username: z.string().min(1).optional(),
+    password: EnvRef.optional(),
+    bearerToken: EnvRef.optional(),
+    verify: z.enum(['hash', 'size']).default('hash'),
+    allowUnencrypted: z.boolean().default(false),
+    allowHttp: z.boolean().default(false),
+    timeoutMs: z.number().int().positive().default(60_000),
   })
-  .superRefine((d, ctx) => {
-    // Declared in the enum for compatibility, but no code writes to them: refuse at `config check`, not at every backup run.
-    if (d.type === 's3' || d.type === 'webdav') ctx.addIssue({ code: 'custom', path: ['type'], message: `backup type "${d.type}" is not supported yet: use "local", "mount" or "sftp"` });
-    if (d.type === 'mount' && !d.path) ctx.addIssue({ code: 'custom', path: ['path'], message: 'mount destination needs "path"' });
-    const schema = d.type === 'sftp' ? SftpDestinationConfigSchema : d.type === 'mount' ? MountDestinationConfigSchema : null;
-    if (!schema) return;
-    const r = schema.safeParse(d.config ?? {});
-    if (!r.success) for (const i of r.error.issues) ctx.addIssue({ code: 'custom', path: ['config', ...i.path], message: i.message });
+  .refine((c) => c.bearerToken || (c.username && c.password), { message: 'username and password (env:) or bearerToken (env:) are required' });
+
+/** `type: 'rclone'`: the installed rclone program and one of its configured remotes (Google Drive, OneDrive, Dropbox, ...). */
+export const RcloneDestinationConfigSchema = z.strictObject({
+  remote: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9_. -]*:[^\0\r\n]*$/, 'a remote as rclone writes it: name:path (the name is from "rclone config")'),
+  binary: z.string().min(1).default('rclone'),
+  allowUnencrypted: z.boolean().default(false),
+  timeoutMs: z.number().int().positive().default(600_000),
+});
+
+const DestinationShape = {
+  id: z.string(),
+  type: z.enum(['local', 'mount', 's3', 'sftp', 'webdav', 'rclone']),
+  path: z.string().optional(),
+  config: z.record(z.string(), z.unknown()).optional(),
+};
+function refineDestination(d, ctx) {
+  if (d.type === 'mount' && !d.path) ctx.addIssue({ code: 'custom', path: ['path'], message: 'mount destination needs "path"' });
+  const schema = { sftp: SftpDestinationConfigSchema, mount: MountDestinationConfigSchema, s3: S3DestinationConfigSchema, webdav: WebdavDestinationConfigSchema, rclone: RcloneDestinationConfigSchema }[d.type] ?? null;
+  if (!schema) return;
+  const r = schema.safeParse(d.config ?? {});
+  if (!r.success) for (const i of r.error.issues) ctx.addIssue({ code: 'custom', path: ['config', ...i.path], message: i.message });
+}
+
+/**
+ * A place that keeps what must survive the host (`storage.targets`): a folder, a mounted share, an SFTP server, an S3-compatible store, a WebDAV server or an rclone remote. The streams
+ * that use it name it by id: `backup.targets`, `audit.offsite.targets` (the register: core/storage).
+ */
+export const StorageTargetSchema = z.strictObject(DestinationShape).superRefine(refineDestination);
+export const BackupDestinationSchema = StorageTargetSchema;
+
+/**
+ * External systems the app talks to (1С, Bitrix24). Secrets are `env:NAME` references, never the value itself.
+ *  - `onec-odata`        url = `https://host/<publication>/odata/standard.odata`, user + password (service user of 1С)
+ *  - `bitrix24-webhook`  url = inbound webhook `https://portal/rest/<user>/<code>/`; `bucket: null` for a box without a limiter
+ *  - `bitrix24-oauth`    a local application: portal, clientId, clientSecret + tokenKey (`env:`); the tokens live sealed in the database
+ */
+const envRef = z.string().regex(/^env:[A-Za-z_][A-Za-z0-9_]*$/, 'must be an env:NAME reference');
+const IntegrationBase = { id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/), allowHttpHosts: z.array(z.string()).default([]), timeoutMs: z.number().int().min(1000).max(600_000).optional() };
+export const IntegrationSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...IntegrationBase, type: z.literal('onec-odata'), url: z.url(), user: z.string().min(1), password: envRef, pageSize: z.number().int().min(1).max(1000).optional() }),
+  z.strictObject({ ...IntegrationBase, type: z.literal('bitrix24-oauth'), portal: z.url(), clientId: z.string().min(1), clientSecret: envRef, tokenKey: envRef, oauthServer: z.url().optional(), bucket: z.strictObject({ threshold: z.number().int().min(1).optional(), drainPerSec: z.number().min(0.1).optional() }).nullable().optional() }),
+  z.strictObject({ ...IntegrationBase, type: z.literal('bitrix24-webhook'), url: envRef, bucket: z.strictObject({ threshold: z.number().int().min(1).optional(), drainPerSec: z.number().min(0.1).optional() }).nullable().optional() }),
+]);
+export const IntegrationsConfigSchema = z.strictObject({ targets: z.array(IntegrationSchema).default([]) }).superRefine((c, ctx) => {
+  const seen = new Set();
+  c.targets.forEach((t, i) => { if (seen.has(t.id)) ctx.addIssue({ code: 'custom', path: ['targets', i, 'id'], message: `duplicate integration id "${t.id}"` }); seen.add(t.id); });
+});
+
+export const StorageConfigSchema = z
+  .strictObject({ targets: z.array(StorageTargetSchema).default([]) })
+  .superRefine((c, ctx) => {
+    const seen = new Set();
+    c.targets.forEach((t, i) => {
+      if (seen.has(t.id)) ctx.addIssue({ code: 'custom', path: ['targets', i, 'id'], message: `storage.targets: id "${t.id}" is used twice` });
+      seen.add(t.id);
+    });
   });
 
 export const BackupConfigSchema = z.strictObject({
   enabled: z.boolean().default(true),
   schedule: z.string().default('0 3 * * *'),
-  destinations: z.array(BackupDestinationSchema).default([]),
+  // Ids from `storage.targets` that receive every backup.
+  targets: z.array(z.string().min(1)).default([]),
   retentionDays: z.number().int().positive().default(30),
   // Passphrase (>= 16 chars) that seals every backup as `.zip.enc` (AES-256-GCM). Prefer DAS_BACKUP_KEY / DAS_BACKUP_KEY_FILE.
   encryptionKey: z.string().min(16).optional(),
@@ -249,8 +326,12 @@ export const LogSinkSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('file'),
     path: z.string().min(1),
+    // Limits (0 = off): size of one file, how many rotated files stay (depth), rotate when the active file is older than N days,
+    // delete rotated files older than N days. The disk never holds more than (keep + 1) x maxBytes.
     maxBytes: z.number().int().nonnegative().default(0),
     keep: z.number().int().min(0).max(100).default(5),
+    rotateDays: z.number().int().min(0).max(3650).default(0),
+    maxAgeDays: z.number().int().min(0).max(3650).default(0),
     ...SinkCommon,
   }),
   z.strictObject({
@@ -302,6 +383,25 @@ export const LoggingConfigSchema = z.strictObject({
   auditAnchorSchedule: z.string().default('5 * * * *'),
 });
 
+/**
+ * The audit trail on other hosts: every run sends the new rows to each target as a numbered, checksummed (and, with a key,
+ * encrypted) segment. `targets` are ids from `storage.targets` (a mounted share or SFTP); the key is the backup key.
+ */
+export const AuditOffsiteConfigSchema = z
+  .strictObject({
+    enabled: z.boolean().default(false),
+    targets: z.array(z.string().min(1)).default([]),
+    schedule: z.string().default('10 * * * *'),
+    // true: audit-gc deletes no row that has not reached every target (an unreachable target then stops the deletion, loudly).
+    required: z.boolean().default(false),
+    // The audit trail holds logins and addresses: without a key it is not sent at all, unless this says so.
+    allowUnencrypted: z.boolean().default(false),
+    maxRowsPerSegment: z.number().int().min(100).max(500_000).default(50_000),
+  })
+  .superRefine((o, ctx) => {
+    if (o.enabled && o.targets.length === 0) ctx.addIssue({ code: 'custom', path: ['targets'], message: 'audit.offsite.targets: name at least one id from storage.targets' });
+  });
+
 /** The audit log holds logins, IP addresses and old/new names, so it must not grow and keep personal data forever. */
 export const AuditConfigSchema = z.strictObject({
   // Rows older than this many days are deleted by the daily `audit-gc` job (0 = keep forever; then document the legal basis).
@@ -318,6 +418,8 @@ export const AuditConfigSchema = z.strictObject({
   // 32+ characters (`secret generate`). `previousSealKeys` still verify older rows after a rotation.
   sealKey: z.string().min(32).optional(),
   previousSealKeys: z.array(z.string().min(32)).default([]),
+  // Copy of the audit trail on other hosts (see AuditOffsiteConfigSchema).
+  offsite: AuditOffsiteConfigSchema.prefault({}),
 });
 
 /** Alerts: what is watched and how often the same alert may be mailed (`alerts` module). Recipients: `security.incidentContacts`. */
@@ -339,6 +441,9 @@ export const AlertsConfigSchema = z.strictObject({
 
 /** Limits for the uploads directory; 0 = unlimited. */
 export const UploadsConfigSchema = z.strictObject({
+  // Id from `storage.targets` that holds the uploaded files instead of the local folder (a mounted share, SFTP, S3, WebDAV, rclone):
+  // all nodes of a cluster then see the same files. Leave unset for a folder of this machine.
+  target: z.string().min(1).optional(),
   maxTotalBytes: z.number().int().nonnegative().default(1024 * 1024 * 1024),
   maxFiles: z.number().int().nonnegative().default(20_000),
   // How many images are decoded/re-encoded at once; more wait in a queue, beyond it the upload gets 503 (audit I07).
@@ -369,6 +474,8 @@ export const DependencyAuditConfigSchema = z.strictObject({
   ignore: z.array(z.strictObject({ id: z.string().min(1), reason: z.string().default(''), until: z.string().optional() })).default([]),
   // Compare the running Node.js with the release index of nodejs.org (needs the network; offline it only warns).
   checkNode: z.boolean().default(true),
+  // Compare the installed core with the latest published release (npm registry; needs the network, offline it only warns).
+  checkCoreUpdate: z.boolean().default(true),
 });
 
 export const SecurityConfigSchema = z.strictObject({
@@ -389,6 +496,25 @@ export const SecurityConfigSchema = z.strictObject({
     })
     .prefault({}),
   dependencyAudit: DependencyAuditConfigSchema.prefault({}),
+  // Allow-list of what may be switched on (modules, integrations and their hosts, LDAP server): a manifest signed with a key kept off
+  // the server. `off` (default) no check; `warn` problems go to the log; `enforce` the application does not start on a mismatch.
+  // `publicKey`: a file path or `env:NAME` holding the PEM. See security.assertAllowlist and the console command `allowlist`.
+  allowlist: z
+    .strictObject({
+      mode: z.enum(['off', 'warn', 'enforce']).default('off'),
+      file: z.string().min(1).default('security/allowlist.json'),
+      publicKey: z.string().min(1).default('security/allowlist.pub.pem'),
+    })
+    .prefault({}),
+  // Integrity lock: SHA-256 of the application files, signed with the same off-server key as the allow-list (its public key is
+  // `allowlist.publicKey`). `include`: files and folders relative to the application folder; add `node_modules/@das-forge/core` to cover the core.
+  integrity: z
+    .strictObject({
+      mode: z.enum(['off', 'warn', 'enforce']).default('off'),
+      file: z.string().min(1).default('security/integrity.json'),
+      include: z.array(z.string().min(1)).min(1).default(['src', 'bin', 'package.json', 'package-lock.json']),
+    })
+    .prefault({}),
   // Audio and video (media module): off unless enabled; the external program ffprobe is optional.
   media: z
     .strictObject({
@@ -440,6 +566,9 @@ export const SecurityConfigSchema = z.strictObject({
     .strictObject({
       windowMs: z.number().int().positive().default(60_000),
       max: z.number().int().positive().default(300),
+      // 'memory': a budget per process. 'database': one budget shared by all processes on the same database
+      // (one small write per limited request); use it when several server processes sit behind one balancer.
+      store: z.enum(['memory', 'database']).default('memory'),
     })
     .prefault({}),
   // Stricter budget for credential endpoints (/login, /login/totp,
@@ -550,6 +679,8 @@ export const ApplicationConfigSchema = z.strictObject({
   server: ServerConfigSchema.prefault({}),
   database: DatabaseConfigSchema.prefault({}),
   backup: BackupConfigSchema.prefault({}),
+  storage: StorageConfigSchema.prefault({}),
+  integrations: IntegrationsConfigSchema.prefault({}),
   uploads: UploadsConfigSchema.prefault({}),
   email: EmailConfigSchema.prefault({}),
   observability: ObservabilityConfigSchema.prefault({}),

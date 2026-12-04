@@ -1,4 +1,4 @@
-import { langSwitchHtml } from './lang-switch.js';
+import { toolsRowHtml } from './lang-switch.js';
 import { themeHead, themeToggleHtml } from './theme.js';
 import { modalScript } from './modal.js';
 import { sessionWatchScript } from './session-watch.js';
@@ -119,8 +119,7 @@ export function renderAppShell({
       ${user?.username && userBadge ? `<span class="adm-badge info" title="${escapeHtml(userBadge)}">${escapeHtml(userBadge)}</span>` : ''}
       ${user?.username ? (accountUrl ? `<a class="adm-user" href="${escapeHtml(accountUrl)}">${escapeHtml(user.username)}</a>` : `<span class="adm-user">${escapeHtml(user.username)}</span>`) : ''}
       ${user?.username && showLogout ? `<button type="button" class="adm-logout" id="adm-logout">${escapeHtml(ui.signOut)}</button>` : ''}
-      ${langSwitchHtml(locale)}
-      ${themeToggleHtml(locale)}
+      ${toolsRowHtml(locale, themeToggleHtml(locale))}
     </header>
     <main class="adm-content" id="adm-main" tabindex="-1">
 ${bodyHtml}

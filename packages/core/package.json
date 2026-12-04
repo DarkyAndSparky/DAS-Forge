@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/core",
-  "version": "0.1.413",
+  "version": "0.1.484",
   "description": "DAS-Forge shared platform core",
   "license": "MIT",
   "repository": {
@@ -38,6 +38,9 @@
     "./documents": "./src/documents/index.js",
     "./csv": "./src/csv/index.js",
     "./scheduler": "./src/scheduler/index.js",
+    "./updates": "./src/updates/index.js",
+    "./storage": "./src/storage/index.js",
+    "./integrations": "./src/integrations/index.js",
     "./cli": "./src/cli/index.js",
     "./qr": "./src/qr/index.js",
     "./email": "./src/email/index.js",

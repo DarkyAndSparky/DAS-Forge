@@ -11,10 +11,10 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
  * key); createFailureTracker() is the credential-failure lockout that no
  * request-rate library provides, and stays this module's own code.
  *
- * Both keep their state in process memory. That is a deliberate,
- * documented limitation: a deployment running several server processes
- * behind one load balancer gets a limit PER PROCESS, not global.
- * express-rate-limit's `store` option is the seam for a shared store.
+ * By default both keep their state in process memory: several server
+ * processes behind one balancer would get a limit PER PROCESS. Pass
+ * `store: createDbRateStore({ db })` (http/rate-limit-store.js) to
+ * createRateLimiter for one shared budget kept in the database.
  */
 
 const DEFAULT_MAX_KEYS = 10_000;
@@ -32,10 +32,11 @@ const DEFAULT_MAX_KEYS = 10_000;
  * @param {object} opts
  * @param {number} opts.windowMs
  * @param {number} opts.max - requests allowed per key per window
+ * @param {any} [opts.store] - express-rate-limit Store, e.g. createDbRateStore({db}) for a limit shared by all processes
  * @param {(req: any) => string} [opts.keyFn] - defaults to the client IP (IPv6 addresses grouped by /56)
  * @returns {Function & {reset: (key: string) => void}} `reset(key)` forgets one key (e.g. after a successful login)
  */
-export function createRateLimiter({ windowMs, max, keyFn } = {}) {
+export function createRateLimiter({ windowMs, max, keyFn, store } = {}) {
   if (!Number.isInteger(windowMs) || windowMs <= 0) throw new TypeError('rateLimiter: windowMs must be a positive integer');
   if (!Number.isInteger(max) || max <= 0) throw new TypeError('rateLimiter: max must be a positive integer');
 
@@ -44,6 +45,7 @@ export function createRateLimiter({ windowMs, max, keyFn } = {}) {
     limit: max,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    ...(store ? { store } : {}),
     // Always supplied: tolerates a request without `ip` (non-Express servers, test harnesses)
     // by pooling it under one key instead of failing.
     keyGenerator: (req) => {

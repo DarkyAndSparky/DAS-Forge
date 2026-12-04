@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { adminGate, resolveAdminListener } from '../src/http/admin-listener.js';
+import { adminGate, adminOff, resolveAdminListener } from '../src/http/admin-listener.js';
 import { cliActor } from '../src/cli/actor.js';
 import { hardeningChecks } from '../src/health/checks/hardening.js';
 import { ServerConfigSchema } from '../src/config/schema.js';
@@ -31,6 +31,18 @@ describe('administration listener', () => {
     expect(run(gate, '/ui', 9002)).toBe('next');
     expect(run(gate, '/administrator', 9002)).toBe('next'); // another path with the same beginning
     expect(run(gate, '/login', 9003)).toBe('next');
+  });
+  it('a process without the panel (role web or worker) answers 404 for it on every port', () => {
+    const off = adminOff();
+    expect(run(off, '/admin', 9002)).toBe(404);
+    expect(run(off, '/admin/users', 9003)).toBe(404);
+    expect(run(off, '/login', 9002)).toBe('next');
+    expect(run(off, '/administrator', 9002)).toBe('next');
+  });
+  it('server.role defaults to all and accepts web, admin and worker only', () => {
+    expect(ServerConfigSchema.parse({}).role).toBe('all');
+    for (const r of ['web', 'admin', 'worker']) expect(ServerConfigSchema.parse({ role: r }).role).toBe(r);
+    expect(ServerConfigSchema.safeParse({ role: 'boss' }).success).toBe(false);
   });
   it('the schema keeps the admin address optional and the allowed networks empty', () => {
     expect(ServerConfigSchema.parse({}).admin).toEqual({ allowedNets: [] });

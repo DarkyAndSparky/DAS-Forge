@@ -25,10 +25,16 @@ export function mirrorAuditToLogs(subscribe, logger, { mode = 'minimal' } = {}) 
   });
 }
 
-/** Writes the current chain head to the log stream `audit`: the reference `audit verify` is later checked against. */
+/**
+ * Writes the current chain head to the log stream `audit`: the reference `audit verify` is later checked against.
+ * `anchorFn` may be synchronous (`audit.anchor`) or asynchronous (`audit.anchorAsync`, for PostgreSQL); then the result is a promise.
+ */
 export function logAuditAnchor(anchorFn, db, logger) {
+  const write = (a) => {
+    if (!a) return null;
+    logger.child({ stream: 'audit' }).info('audit anchor', { event: 'audit.anchor', anchorId: a.id, anchorHash: a.hash, count: a.count });
+    return a;
+  };
   const a = anchorFn(db);
-  if (!a) return null;
-  logger.child({ stream: 'audit' }).info('audit anchor', { event: 'audit.anchor', anchorId: a.id, anchorHash: a.hash, count: a.count });
-  return a;
+  return typeof a?.then === 'function' ? a.then(write) : write(a);
 }

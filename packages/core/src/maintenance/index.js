@@ -203,5 +203,8 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
     try { await logAsync(a, { actor: req?.user?.username ?? null, action, entity: 'maintenance', requestId: req?.id, ip: req?.ip, meta: { message: message ?? null, until: until ?? null } }); } catch { /* best effort */ }
   }
 
-  return { get, enable, disable, retryAfterSec, middleware, audited, getAsync, enableAsync, disableAsync, middlewareAsync, auditedAsync };
+  /** Drops this process's cached state; the next read goes to the database (used by `realtime.syncCacheAcrossProcesses`). */
+  function invalidate() { cached = null; cachedAt = 0; }
+
+  return { get, enable, disable, invalidate, retryAfterSec, middleware, audited, getAsync, enableAsync, disableAsync, middlewareAsync, auditedAsync };
 }
