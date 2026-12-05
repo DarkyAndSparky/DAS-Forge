@@ -9,6 +9,12 @@
 import { statSync } from 'node:fs';
 import v8 from 'node:v8';
 import { hostPolicyFromConfig } from '../../http/host-guard.js';
+import { placementChecks } from './placement.js';
+import { clusterChecks } from './cluster.js';
+import { externalToolChecks } from './external.js';
+import { supervisorCheck, supervisorFilesCheck } from './supervisor.js';
+import { allowlistCheck } from './allowlist.js';
+import { integrityCheck } from './integrity.js';
 
 const HOUR = 3_600_000;
 const posix = () => process.platform !== 'win32';
@@ -63,10 +69,11 @@ function loopDelayMs(sampleMs = 20) {
  * @param {string} [o.auditJob='alerts-audit-chain'] - scheduler job that verifies the audit chain
  * @param {number} [o.backupMaxAgeHours=48]
  * @param {number} [o.auditMaxAgeHours=72]
+ * @param {string} [o.rootDir] - base of the relative paths of security.allowlist (the application's folder; default the working directory)
  * @param {Record<string, string|undefined>} [o.env] - where `env:NAME` references are read (process.env)
  * @param {() => number} [o.now]
  */
-export async function hardeningChecks({ appConfig = {}, db = null, secretFiles = {}, secretDirs = {}, adminRole = 'admin', backupJob = 'backup', auditJob = 'alerts-audit-chain', lastBackupAt = null, env = process.env, backupMaxAgeHours = 48, auditMaxAgeHours = 72, now = () => Date.now() } = {}) {
+export async function hardeningChecks({ appConfig = {}, db = null, secretFiles = {}, secretDirs = {}, adminRole = 'admin', backupJob = 'backup', auditJob = 'alerts-audit-chain', lastBackupAt = null, env = process.env, rootDir = process.cwd(), backupMaxAgeHours = 48, auditMaxAgeHours = 72, now = () => Date.now() } = {}) {
   const out = [];
 
   if (posix() && typeof process.getuid === 'function') {
@@ -137,6 +144,15 @@ export async function hardeningChecks({ appConfig = {}, db = null, secretFiles =
   }
 
   const server = appConfig?.server;
+  {
+    // The site is reached by NAME (F2): a link, a certificate and a Host check bound to an IP address break on every move.
+    let host = '';
+    try { host = new URL(/** @type {any} */ (appConfig)?.email?.baseUrl ?? '').hostname; } catch { /* no base URL */ }
+    if (host && (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('['))) {
+      out.push({ name: 'Site address', status: 'warn', message: `email.baseUrl uses the IP address ${host}: links in mails, the certificate and the Host check break when the server moves - use a domain name (a move is then a restore and a new DNS record)` });
+    }
+  }
+
   if (server) {
     const trust = server.trustProxy;
     const proxied = trust === true || typeof trust === 'number' || Array.isArray(trust);
@@ -148,6 +164,19 @@ export async function hardeningChecks({ appConfig = {}, db = null, secretFiles =
       : loopbackOnly
         ? { name: 'Administration address', status: 'ok', message: 'the application listens on the loopback address only' }
         : { name: 'Administration address', status: 'warn', message: 'the administration panel is served on the application\'s address; set server.admin.port to give it a listener of its own (default 127.0.0.1)' });
+    // Which addresses the application port answers on (F4): a wildcard address means every network card of the machine.
+    const wildcard = ['0.0.0.0', '::', '[::]'].includes(String(server.host));
+    out.push(wildcard && !proxied
+      ? { name: 'Listen address', status: 'warn', message: `the application listens on every network interface (${server.host}) and no proxy is trusted: anyone on those networks reaches it directly - bind to one address, or put a firewall or a reverse proxy in front` }
+      : { name: 'Listen address', status: 'ok', message: wildcard ? 'every interface, behind a trusted proxy' : `the application listens on ${server.host}` });
+    // A panel listener on a non-loopback address with no allowed networks is open to everyone who can reach the machine.
+    if (adminSeparate) {
+      const ah = String(server.admin.host ?? '127.0.0.1');
+      const adminLoopback = ['127.0.0.1', 'localhost', '::1'].includes(ah);
+      if (!adminLoopback && (server.admin.allowedNets ?? []).length === 0) {
+        out.push({ name: 'Administration listener', status: 'warn', message: `the panel listens on ${ah}:${server.admin.port} with no server.admin.allowedNets: anyone who reaches that address sees the login page - bind it to 127.0.0.1 behind a VPN (WireGuard), or list the allowed networks` });
+      }
+    }
     if (trust === true) out.push({ name: 'Proxy trust', status: 'warn', message: 'trustProxy is true: any client can forge X-Forwarded-For unless the application port is reachable only from the proxy; prefer a list of proxy addresses' });
     else if (proxied && mode !== 'reverse-proxy') out.push({ name: 'Proxy trust', status: 'warn', message: `trustProxy is set but https.mode is "${mode}" - a trusted proxy normally means "reverse-proxy"` });
     else if (!proxied && mode === 'reverse-proxy') out.push({ name: 'Proxy trust', status: 'warn', message: 'https.mode is "reverse-proxy" but trustProxy is off: client addresses (rate limit, bans, audit) will all be the proxy\'s' });
@@ -180,6 +209,14 @@ export async function hardeningChecks({ appConfig = {}, db = null, secretFiles =
         : { name: 'Internet exposure: registration', status: 'ok', message: 'self-registration needs a confirmed e-mail address' });
     }
   }
+
+  out.push(...clusterChecks({ appConfig }));
+  out.push(...await placementChecks({ appConfig, db, env, now }));
+  out.push(...await externalToolChecks({ appConfig }));
+  out.push(supervisorCheck({ appConfig, env }));
+  { const f = supervisorFilesCheck({ env }); if (f) out.push(f); }
+  out.push(allowlistCheck({ appConfig, env, rootDir }));
+  out.push(integrityCheck({ appConfig, env, rootDir }));
 
   const dbCfg = appConfig?.database;
   if (dbCfg?.driver === 'postgres') out.push(postgresTlsCheck(dbCfg, env));

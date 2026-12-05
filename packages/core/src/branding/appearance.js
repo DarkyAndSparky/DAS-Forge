@@ -84,8 +84,8 @@ function brandingHtmlFrom(b, { fallbackName = '', logoBase = '/branding/logo' } 
 
 
 /** Public route for the logo (the login page needs it before anyone is signed in). */
-export function mountLogoRoute(app, { db, uploadsDir, path: routePath = '/branding/logo' } = {}) {
-  const dir = brandingUploadDir(uploadsDir);
+export function mountLogoRoute(app, { db, uploadsDir, uploadStore = null, path: routePath = '/branding/logo' } = {}) {
+  const dir = uploadStore ?? brandingUploadDir(uploadsDir);
   app.get(`${routePath}/:theme`, async (req, res, next) => {
     try {
       const b = await getCompanyBrandingAsync(db);

@@ -67,7 +67,7 @@ export function mountAboutPage(app, {
     const appList = apps.map((a) => {
       const logo = logoSrc(a.logoUrl);
       const repo = httpsUrl(a.repoUrl);
-      return `<li style="display:flex;gap:.75rem;align-items:center;margin:.5rem 0">${logo ? `<img src="${esc(logo)}" alt="" height="32" style="max-width:48px;object-fit:contain">` : (a.name === appName && b.html ? `<span class="brand" style="display:inline-flex;align-items:center;gap:.5rem">${b.html}</span>` : '')}<div><strong>${repo ? `<a href="${esc(repo)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : esc(a.name)}</strong> ${esc(a.version ?? '')}${a.description ? `<div class="hint">${esc(a.description)}</div>` : ''}</div></li>`;
+      return `<li style="display:flex;gap:.75rem;align-items:center;margin:.5rem 0">${logo ? `<img src="${esc(logo)}" alt="" width="48" height="32" style="flex:0 0 48px;width:48px;height:32px;object-fit:contain">` : (a.name === appName && b.html ? `<span class="brand" style="display:inline-flex;align-items:center;gap:.5rem">${b.html}</span>` : '')}<div style="min-width:0"><strong>${repo ? `<a href="${esc(repo)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : esc(a.name)}</strong> ${esc(a.version ?? '')}${a.description ? `<div class="hint">${esc(a.description)}</div>` : ''}</div></li>`;
     }).join('');
     const authorHtml = author?.name ? (httpsUrl(author.url) ? `<a href="${esc(httpsUrl(author.url))}" target="_blank" rel="noopener">${esc(author.name)}</a>` : esc(author.name)) : '';
     const body = `

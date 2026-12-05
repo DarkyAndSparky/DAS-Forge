@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { writeBackupArchive } from './backup-archive.js';
 import { encryptBackupFile } from './backup-crypto.js';
-import { createRemoteTarget, pruneTarget } from './backup-remote.js';
+import { createRemoteTarget, pruneTarget, REMOTE_KINDS } from './backup-remote.js';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 
@@ -203,7 +203,7 @@ export function createBackupJob({
     };
 
     for (const destination of destinations) {
-      if (destination.type === 'mount' || destination.type === 'sftp') {
+      if (destination.type === 'mount' || REMOTE_KINDS.has(destination.type)) {
         let target;
         try {
           target = targetFactory(destination, {

@@ -39,7 +39,7 @@ describe('strict configuration (audit C07)', () => {
       logLevel: 'warn',
       server: { host: '0.0.0.0', port: 8080, trustProxy: true, https: { mode: 'reverse-proxy' }, bodyLimit: '2mb', admin: { port: 9090 } },
       database: { file: 'x.db', walMode: false },
-      backup: { enabled: false, schedule: '0 2 * * *', retentionDays: 5, destinations: [{ id: 'l', type: 'local', path: 'b' }] },
+      backup: { enabled: false, schedule: '0 2 * * *', retentionDays: 5, targets: ['l'] },
       uploads: { maxTotalBytes: 0, maxFiles: 10 },
       ui: { theme: 't', title: 'T', locale: 'en' },
       modules: [{ name: 'm', enabled: true, options: { anything: 1 } }],

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 
-import { cli as cliModule, privacy, config, auth, scheduler, audit, database, certs } from '@das-forge/core';
+import { CORE_VERSION, cli as cliModule, privacy, config, auth, scheduler, audit, database, certs, logs, deviceTokens as deviceTokensModule, integrations as integrationsModule } from '@das-forge/core';
 import { buildContext } from '../src/context.js';
 import { buildDoctorCategories } from '../src/doctor-categories.js';
 import { registerAlertsCommands } from '../src/alerts-commands.js';
@@ -101,7 +101,22 @@ async function main() {
   });
   cliModule.registerTasksCommands(cli, { scheduler: taskScheduler, auditLog: (e) => audit.log(ctx.db, e) });
   cliModule.registerOpsCommands(cli, { db: ctx.db });
-  cliModule.registerAuditCommands(cli, { db: ctx.db, tailFn: audit.tail, queryFn: audit.query, verifyFn: audit.verifyChain, anchorFn: audit.anchor });
+  cliModule.registerAuditCommands(cli, { db: ctx.db, tailFn: audit.tail, queryFn: audit.query, verifyFn: audit.verifyChain, anchorFn: audit.anchor, offsite: ctx.auditOffsite });
+  cliModule.registerStorageCommands(cli, { storage: ctx.storageAdmin });
+  cliModule.registerIntegrationsCommands(cli, { integrations: integrationsModule.buildIntegrations(ctx.appConfig, { allowed: ctx.allowlist.allowed, db: ctx.db }) });
+  cliModule.registerServiceCommands(cli, { defaultName: 'workshop', defaultEntry: 'bin/app.js supervise' });
+  cliModule.registerSupervisorCommands(cli, { appConfig: ctx.appConfig });
+  cliModule.registerIntegrityCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.log(ctx.db, e) });
+  cliModule.registerAllowlistCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.log(ctx.db, e) });
+  cliModule.registerDeviceCommands(cli, { devices: deviceTokensModule.createDeviceTokens({ db: ctx.db }) });
+  cliModule.registerPasswordPolicyCommands(cli, {
+    passwordPolicy: auth.createPasswordPolicy({ db: ctx.db, config: ctx.appConfig.auth.passwordPolicy, blocklistFile: ctx.appConfig.auth.passwordBlocklistFile, appName: 'Workshop' }),
+    auditLog: (e) => audit.log(ctx.db, e),
+  });
+  cliModule.registerLogsCommands(cli, {
+    logDestination: () => (ctx.appConfig.logging.sinks.length > 0 ? logs.createLogDestination({ sinks: ctx.appConfig.logging.sinks, buffer: ctx.appConfig.logging.buffer, localFallback: ctx.appConfig.logging.localFallback, appName: 'workshop', limits: logs.createLogLimitsStore({ db: ctx.db }) }) : null),
+    auditLog: (e) => audit.log(ctx.db, e),
+  });
 
   cliModule.registerPrivacyCommands(cli, {
     findUserByUsernameFn: (username) => auth.findUserByUsername(ctx.db, username),
@@ -130,6 +145,8 @@ async function main() {
   ctx.moduleRegistry.applyCliCommands(cli);
 
   cliModule.registerVersionCommand(cli, { version: PACKAGE_VERSION });
+  // Is there a newer core release, and the commands to move to it (nothing is installed by itself).
+  cliModule.registerUpdateCommands(cli, { version: CORE_VERSION, cli: 'node bin/app.js' });
   cliModule.registerDepsCommands(cli, { lockFile: path.resolve(ctx.repoRoot, 'package-lock.json'), packageJsonPath: path.resolve(__dirname, '../package.json'), ignore: ctx.appConfig.security.dependencyAudit.ignore });
 
   cliModule.registerHealthCommand(cli, { db: ctx.db, version: PACKAGE_VERSION });

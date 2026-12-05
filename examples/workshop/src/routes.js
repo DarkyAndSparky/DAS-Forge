@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CORE_VERSION, ldap as ldapModule, accounts as accountsModule, auth, http, files, realtime, ui, qr, audit, scheduler, database, health, branding, cli as cliModule, notifications as notificationsModule, mountNotificationsPage, bellHtml } from '@das-forge/core';
+import { CORE_VERSION, sync as syncModule, ldap as ldapModule, accounts as accountsModule, auth, http, files, realtime, ui, qr, audit, scheduler, database, health, branding, cli as cliModule, notifications as notificationsModule, mountNotificationsPage, bellHtml } from '@das-forge/core';
 import { translator } from './messages.js';
 import { ROLES } from './roles.js';
 import { renderRealtimeBody, escapeHtml } from './pages.js';
@@ -83,7 +83,7 @@ const LOGO_MAX_BYTES = 2 * 1024 * 1024;
  * session handling, serialize()'d responses, SSE, validated uploads -
  * just with real data models instead of the ASSETS stand-in above.
  */
-export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, authProvider, eventBus, moduleRegistry, uploadsDir, appConfig, migrationsDir, runBackupJob, emailService = null, logger = null, logDestination = null, vendorIdentity = null }) {
+export function registerRoutes(app, { sync = null, deviceTokens = null, onLock = null, bans, ipBan = null, db, authProvider, eventBus, moduleRegistry, uploadsDir, appConfig, migrationsDir, runBackupJob, emailService = null, logger = null, logDestination = null, vendorIdentity = null }) {
   // Which fields require which permission to see - the actual
   // zero-trust enforcement point, per core/http's serialize(). This
   // used to be a hardcoded ASSET_FIELD_PERMISSIONS constant right here;
@@ -100,7 +100,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   const directory = appConfig?.ldap?.enabled ? { authenticate: ldapModule.createLdapAuthenticator(appConfig.ldap).authenticate, source: 'ldap', allowedRoles: ROLES } : null;
   const accounts = accountsModule.mountAccountRoutes(app, {
     db, authProvider, directory, appConfig, bans, ipBan, onLock, emailService, logger,
-    permissionsForRole, mfaRequiredForRole,
+    permissionsForRole, mfaRequiredForRole, deviceTokens,
     allowDuringPasswordChange: ['/ui', '/ui/account', '/ui/password'],
     appName: 'Workshop', vendorIdentity,
     // "Account" is the core's body inside this app's own page (menu, language, theme).
@@ -116,9 +116,9 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // it was trying to record (same principle as core/audit's log.js
   // doc comment) - wrapped in try/catch, errors are swallowed, not
   // surfaced to the client.
-  function logAudit(req, { actor, action, entity = null, entityId = null, result = 'success', meta = {} }) {
+  async function logAudit(req, { actor, action, entity = null, entityId = null, result = 'success', meta = {} }) {
     try {
-      audit.log(db, { actor, action, entity, entityId, result, meta, requestId: req.id, ip: req.ip });
+      await audit.logAsync(database.asyncDb(db), { actor, action, entity, entityId, result, meta, requestId: req.id, ip: req.ip });
     } catch {
       // best-effort - never let audit logging break the actual request
     }
@@ -130,14 +130,28 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // stand-in - this is where database+http+files actually meet.
   // serialize() strips fields the viewer lacks permission for on every
   // read, same fieldPermissions map the old in-memory version used ---
-  app.get('/assets', http.requireAuth(), (req, res) => {
-    res.json(http.serialize(listAssets(db), { viewerPermissions: req.user.permissions, fieldPermissions }));
+  // Offline clients: every change of an asset goes into the change feed (core/sync) and is read back as the asking person may see it.
+  const feed = (id, op = 'upsert') => { sync?.record('assets', id, op).catch(() => {}); };
+  const showAsset = (user, asset) => http.serialize(asset, { viewerPermissions: user.permissions, fieldPermissions });
+  sync?.register('assets', {
+    get: async (user, id) => { const a = await getAsset(db, Number(id)); return a ? showAsset(user, a) : null; },
+    page: async (user, { cursor, limit }) => {
+      const rows = (await listAssets(db)).filter((a) => !cursor || a.id > Number(cursor));
+      const items = rows.slice(0, limit).map((a) => showAsset(user, a));
+      return { items, next: rows.length > limit ? String(rows[limit - 1].id) : null };
+    },
   });
 
-  app.get('/assets/:id', http.requireAuth(), (req, res) => {
-    const asset = getAsset(db, Number(req.params.id));
+  app.get('/assets', http.requireAuth(), async (req, res) => {
+    res.json(http.serialize(await listAssets(db), { viewerPermissions: req.user.permissions, fieldPermissions }));
+  });
+
+  app.get('/assets/:id', http.requireAuth(), async (req, res) => {
+    const asset = await getAsset(db, Number(req.params.id));
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
-    res.json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
+    const shown = showAsset(req.user, asset);
+    if (syncModule.conditionalGet(req, res, shown)) return; // the client already has this version: 304
+    res.json(shown);
   });
 
   // core/qr (0.1.14): inventory-tag QR, the use case the user asked
@@ -150,7 +164,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // what a label-printing workflow needs - unlike the TOTP panel,
   // nothing secret is encoded here, so GET is fine.
   app.get('/assets/:id/qr.svg', http.requireAuth(), async (req, res) => {
-    const asset = getAsset(db, Number(req.params.id));
+    const asset = await getAsset(db, Number(req.params.id));
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     const svg = await qr.generateQrSvg(`/assets/${asset.id}`);
     res.type('image/svg+xml').send(svg);
@@ -161,42 +175,49 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // this schema (see CreateAssetSchema above), so creating a record
   // can never smuggle a cost value past the finance-only endpoint
   // below, even for a viewer who otherwise has read:finance too.
-  app.post('/assets', http.requireAuth(), http.validateBody(CreateAssetSchema), (req, res) => {
-    const asset = createAsset(db, req.body);
+  app.post('/assets', http.requireAuth(), http.validateBody(CreateAssetSchema), async (req, res) => {
+    const asset = await createAsset(db, req.body);
     eventBus.publish('assets', { type: 'asset-created', id: asset.id });
-    logAudit(req, { actor: req.user.username, action: 'asset.create', entity: 'asset', entityId: asset.id });
+    feed(asset.id);
+    await logAudit(req, { actor: req.user.username, action: 'asset.create', entity: 'asset', entityId: asset.id });
     res.status(201).json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
 
-  app.patch('/assets/:id', http.requireAuth(), http.validateBody(UpdateAssetSchema), (req, res) => {
-    const asset = updateAsset(db, Number(req.params.id), req.body);
+  app.patch('/assets/:id', http.requireAuth(), http.validateBody(UpdateAssetSchema), async (req, res) => {
+    // an offline edit carries If-Match: somebody else changed the record meanwhile -> 412
+    const before = await getAsset(db, Number(req.params.id));
+    if (before && !syncModule.checkIfMatch(req, res, showAsset(req.user, before))) return;
+    const asset = await updateAsset(db, Number(req.params.id), req.body);
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
-    logAudit(req, { actor: req.user.username, action: 'asset.update', entity: 'asset', entityId: asset.id });
+    feed(asset.id);
+    await logAudit(req, { actor: req.user.username, action: 'asset.update', entity: 'asset', entityId: asset.id });
     res.json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
 
   // Destructive, so admin-only (§Stage B's same mfaRequired-for-admin
   // spirit: the more an action can't be undone, the higher the bar) -
   // a non-admin gets a real 403 here, not a hidden delete button.
-  app.delete('/assets/:id', http.requireAuth(), http.requirePermission('admin:write'), (req, res) => {
-    const existed = deleteAsset(db, Number(req.params.id));
+  app.delete('/assets/:id', http.requireAuth(), http.requirePermission('admin:write'), async (req, res) => {
+    const existed = await deleteAsset(db, Number(req.params.id));
     if (!existed) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-deleted', id: Number(req.params.id) });
-    logAudit(req, { actor: req.user.username, action: 'asset.delete', entity: 'asset', entityId: Number(req.params.id) });
+    feed(Number(req.params.id), 'delete');
+    await logAudit(req, { actor: req.user.username, action: 'asset.delete', entity: 'asset', entityId: Number(req.params.id) });
     res.json({ ok: true });
   });
 
   // --- Finance-only mutation - requirePermission(), not a body flag -
-  app.post('/assets/:id/cost', http.requireAuth(), http.requirePermission('read:finance'), http.validateBody(SetCostSchema), (req, res) => {
-    const asset = setAssetCost(db, Number(req.params.id), req.body.cost);
+  app.post('/assets/:id/cost', http.requireAuth(), http.requirePermission('read:finance'), http.validateBody(SetCostSchema), async (req, res) => {
+    const asset = await setAssetCost(db, Number(req.params.id), req.body.cost);
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
+    feed(asset.id);
     // meta carries the new cost, not the viewer's permission state -
     // the audit log itself is admin-only below, so recording the
     // actual value here doesn't create a NEW leak beyond who can
     // already see it through serialize()'s own fieldPermissions gate.
-    logAudit(req, { actor: req.user.username, action: 'asset.cost_set', entity: 'asset', entityId: asset.id, meta: { cost: req.body.cost } });
+    await logAudit(req, { actor: req.user.username, action: 'asset.cost_set', entity: 'asset', entityId: asset.id, meta: { cost: req.body.cost } });
     res.json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
 
@@ -212,7 +233,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // core/audit's query()/count() - routes.js has no filtering logic of
   // its own, same "thin wiring, no business logic duplicated" rule as
   // everywhere else in this file.
-  app.get('/audit', http.requireAuth(), http.requirePermission('admin:write'), (req, res) => {
+  app.get('/audit', http.requireAuth(), http.requirePermission('admin:write'), async (req, res) => {
     const { actor, action, entity, entityId, result, since, until } = req.query;
     const limit = req.query.limit ? Math.min(Number(req.query.limit), 200) : 50;
     const offset = req.query.offset ? Number(req.query.offset) : 0;
@@ -224,8 +245,8 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
     for (const key of Object.keys(filters)) {
       if (filters[key] === undefined) delete filters[key];
     }
-    const entries = audit.query(db, { ...filters, limit, offset });
-    const total = audit.count(db, filters);
+    const entries = await audit.queryAsync(db, { ...filters, limit, offset });
+    const total = await audit.countAsync(db, filters);
     res.json({ entries, total, limit, offset });
   });
 
@@ -236,13 +257,13 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // `backup restore` is deliberately NOT exposed here - see the
   // "restore stays CLI-only" callout below GET /system/status.
   function listKnownBackups() {
-    return scheduler.listBackups(appConfig.backup.destinations);
+    return scheduler.listBackups(appConfig.backup.destinations ?? []);
   }
 
-  app.get('/system/status', http.requireAuth(), http.requirePermission('admin:write'), (req, res) => {
+  app.get('/system/status', http.requireAuth(), http.requirePermission('admin:write'), async (req, res) => {
     res.json({
-      health: health.checkHealth(db),
-      migrations: migrationsDir ? cliModule.migrationStatus(db, migrationsDir) : [],
+      health: await health.checkHealthAsync(database.asyncDb(db)),
+      migrations: migrationsDir ? await cliModule.migrationStatusAsync(database.asyncDb(db), migrationsDir) : [],
       backups: listKnownBackups(),
       retentionDays: appConfig.backup.retentionDays,
       // delivery counters of the configured log sinks (sent / dropped / queued / lastError)
@@ -253,10 +274,10 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   app.post('/system/backup/run', http.requireAuth(), http.requirePermission('admin:write'), async (req, res) => {
     try {
       const results = await runBackupJob();
-      logAudit(req, { actor: req.user.username, action: 'system.backup_run', result: 'success', meta: { destinations: results.length } });
+      await logAudit(req, { actor: req.user.username, action: 'system.backup_run', result: 'success', meta: { destinations: results.length } });
       res.json({ ok: true, results });
     } catch (err) {
-      logAudit(req, { actor: req.user.username, action: 'system.backup_run', result: 'failure', meta: { message: err.message } });
+      await logAudit(req, { actor: req.user.username, action: 'system.backup_run', result: 'failure', meta: { message: err.message } });
       res.status(500).json({ error: 'BACKUP_FAILED', message: err.message, fields: [] });
     }
   });
@@ -274,7 +295,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
       return res.status(404).json({ ok: false, message: 'Not a known backup file.' });
     }
     const result = await scheduler.verifyBackupFile(database.createSqliteAdapter, req.body.file, { encryptionKey: appConfig.backup?.encryptionKey ?? null });
-    logAudit(req, {
+    await logAudit(req, {
       actor: req.user.username,
       action: 'system.backup_verify',
       result: result.ok ? 'success' : 'failure',
@@ -297,8 +318,8 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
 
   // An open stream is re-checked every minute against the database: a revoked/expired session or a disabled
   // user stops receiving events (audit I10).
-  const streamStillAllowed = (req) => {
-    const row = db.get(
+  const streamStillAllowed = async (req) => {
+    const row = await database.asyncDb(db).get(
       `SELECT u.disabled FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ? AND s.expires_at > ?`,
       [auth.hashSessionId(req.sessionID), new Date().toISOString()]
     );
@@ -345,6 +366,17 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   /** One page in the app shell: menu, language, theme and footer are the same everywhere. */
   // The administrator's company name / logos / accent colors (admin panel -> Appearance), read per request.
 
+  // The shell is rendered synchronously. On PostgreSQL (asynchronous only) its database-backed parts are the last known values,
+  // refreshed in the background (the bell count per user); on SQLite they are read directly.
+  const shellAsync = database.isAsyncOnly(db);
+  const shellDb = database.asyncDb(db);
+  const shellCache = new Map();
+  const shellCached = (key, read, initial) => {
+    let e = shellCache.get(key);
+    if (!e) { e = { value: initial, at: 0, busy: false }; shellCache.set(key, e); }
+    if (!e.busy && Date.now() - e.at > 2000) { e.busy = true; read().then((v) => { e.value = v; }, () => {}).finally(() => { e.at = Date.now(); e.busy = false; }); }
+    return e.value;
+  };
   const appShell = (req, res, { activePath, title, bodyHtml }) => {
     const locale = req.locale === 'en' ? 'en' : 'ru';
     return ui.renderAppShell({
@@ -356,9 +388,9 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
       bannerHtml: res.locals?.banner?.(locale) ?? '',
       locale,
       extraNav: APP_NAV,
-      theme: branding.themeWithBranding(db, {}),
-      brandHtml: branding.brandBlockHtml(db, vendorIdentity),
-      bellHtml: bellHtml({ url: '/ui/notifications', count: bell.unreadCount(req.user.id), locale }),
+      theme: shellAsync ? shellCached('theme', () => branding.themeWithBrandingAsync(shellDb, {}), {}) : branding.themeWithBranding(db, {}),
+      brandHtml: shellAsync ? shellCached('brand', () => branding.brandBlockHtmlAsync(shellDb, vendorIdentity), '') : branding.brandBlockHtml(db, vendorIdentity),
+      bellHtml: bellHtml({ url: '/ui/notifications', count: shellAsync ? shellCached(`bell:${req.user.id}`, () => bell.unreadCountAsync(req.user.id), 0) : bell.unreadCount(req.user.id), locale }),
       userBadge: req.user.role,
       homeUrl: '/ui', // the application name leads home
       accountUrl: '/ui/account', // the user name leads to the account settings
@@ -369,18 +401,19 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   };
 
   /** Live figures for the start page; a missing table just leaves its tile out. */
-  const homeStats = () => {
-    const n = (sql) => { try { return db.get(sql).n; } catch { return undefined; } };
+  const homeStats = async () => {
+    const adb = database.asyncDb(db);
+    const n = async (sql) => { try { return (await adb.get(sql)).n; } catch { return undefined; } };
     return { assets: n('SELECT COUNT(*) AS n FROM assets'), users: n('SELECT COUNT(*) AS n FROM users'), sessions: n('SELECT COUNT(*) AS n FROM sessions'), version: CORE_VERSION };
   };
 
   if (moduleRegistry) {
-    app.get('/ui', http.requireAuth(), (req, res) => {
+    app.get('/ui', http.requireAuth(), async (req, res) => {
       res.type('html').send(
         appShell(req, res, {
           activePath: '/ui',
           title: 'Workshop',
-          bodyHtml: renderHomeBody(req.user, req.locale === 'en' ? 'en' : 'ru', homeStats()),
+          bodyHtml: renderHomeBody(req.user, req.locale === 'en' ? 'en' : 'ru', await homeStats()),
         })
       );
     });
@@ -391,9 +424,9 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
     });
 
     // Reports (the demo module's menu entry): a small real summary over the assets table.
-    app.get('/ui/reporting', http.requireAuth(), http.requirePermission('read:finance'), (req, res) => {
+    app.get('/ui/reporting', http.requireAuth(), http.requirePermission('read:finance'), async (req, res) => {
       let row = { n: 0, total: 0 };
-      try { row = db.get('SELECT COUNT(*) AS n, COALESCE(SUM(cost), 0) AS total FROM assets'); } catch { /* table may be empty/absent */ }
+      try { row = await database.asyncDb(db).get('SELECT COUNT(*) AS n, COALESCE(SUM(cost), 0) AS total FROM assets'); } catch { /* table may be empty/absent */ }
       res.type('html').send(
         appShell(req, res, {
           activePath: '/ui/reporting',
@@ -424,9 +457,11 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
   // form into memory under a hard size limit and sets req.upload; the client's
   // file name and mime type are informational only - files.acceptUpload below
   // determines the real type from the bytes.
+  // Where the files live: a folder of this machine, or a shared place from storage.targets (`uploads.target`) that all nodes see.
+  const uploadStore = files.createUploadStoreFromConfig(appConfig, { localDir: uploadsDir });
   const logoUpload = files.createMultipartUpload({ field: 'logo', maxBytes: LOGO_MAX_BYTES });
   app.post('/assets/:id/logo', http.requireAuth(), logoUpload, async (req, res) => {
-    const asset = getAsset(db, Number(req.params.id));
+    const asset = await getAsset(db, Number(req.params.id));
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
 
     // acceptUpload = size -> magic bytes -> SVG/zip checks -> mandatory
@@ -436,7 +471,7 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
       result = await files.acceptUpload(req.upload.buffer, {
         allowedTypes: ['png', 'jpg', 'svg'],
         maxBytes: LOGO_MAX_BYTES,
-        storageDir: uploadsDir,
+        storageDir: uploadStore,
         quota: appConfig?.uploads,
         imageOptions: { maxWidth: 1024, maxHeight: 1024 },
       });
@@ -452,16 +487,17 @@ export function registerRoutes(app, { onLock = null, bans, ipBan = null, db, aut
     const previousLogo = asset.logo_filename;
     let updated;
     try {
-      updated = setAssetLogo(db, asset.id, result.filename);
+      updated = await setAssetLogo(db, asset.id, result.filename);
     } catch {
       // The DB write failed after the file was stored: don't leave an orphan.
-      files.removeUpload(uploadsDir, result.filename);
+      await files.removeUploadFrom(uploadStore, result.filename);
       return res.status(500).json({ error: 'INTERNAL_ERROR', fields: [] });
     }
     // The row now points at the new file; the old one is garbage.
-    if (previousLogo && previousLogo !== result.filename) files.removeUpload(uploadsDir, previousLogo);
+    if (previousLogo && previousLogo !== result.filename) await files.removeUploadFrom(uploadStore, previousLogo);
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
-    logAudit(req, {
+    feed(asset.id);
+    await logAudit(req, {
       actor: req.user.username,
       action: 'asset.logo_set',
       entity: 'asset',

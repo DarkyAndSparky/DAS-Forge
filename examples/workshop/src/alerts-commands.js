@@ -74,4 +74,52 @@ export function registerAlertsCommands(cli, { ctx, getDb }) {
       return 0;
     },
   });
+
+  // The same three actions as the admin section "Alerts": acknowledge, mute a key, unmute it.
+  const needSet = () => {
+    const set = buildAlerts({ ...ctx, db: getDb() }, null);
+    if (!set) err('Alerts are switched off (alerts.enabled = false in the configuration).');
+    return set;
+  };
+  cli.command('alerts ack', {
+    description: 'Acknowledge an alert by its number from "alerts list"',
+    usage: '<id>',
+    examples: ['alerts ack 12'],
+    async handler({ positionals }) {
+      const id = Number(positionals[0]);
+      if (!Number.isInteger(id) || id < 1) { err('Usage: alerts ack <id>'); return 2; }
+      const set = needSet(); if (!set) return 1;
+      await set.alerts.ack(id, 'cli');
+      out(`Alert #${id} acknowledged.`);
+      return 0;
+    },
+  });
+  cli.command('alerts mute', {
+    description: 'Mute an alert key for 1 hour, 24 hours or 7 days (no mail while muted)',
+    usage: '<key> [--hours 1|24|168]',
+    flags: [{ name: '--hours', description: '1, 24 or 168 (7 days); default 1' }],
+    examples: ['alerts mute disk-space --hours 24'],
+    async handler({ positionals, flags }) {
+      const key = String(positionals[0] ?? '').slice(0, 120);
+      if (!key) { err('Usage: alerts mute <key> [--hours 1|24|168]'); return 2; }
+      const hours = [1, 24, 168].includes(Number(flags.hours)) ? Number(flags.hours) : 1;
+      const set = needSet(); if (!set) return 1;
+      await set.alerts.mute(key, hours * 3_600_000, 'cli');
+      out(`Alert key "${key}" muted for ${hours} h.`);
+      return 0;
+    },
+  });
+  cli.command('alerts unmute', {
+    description: 'Unmute an alert key',
+    usage: '<key>',
+    examples: ['alerts unmute disk-space'],
+    async handler({ positionals }) {
+      const key = String(positionals[0] ?? '').slice(0, 120);
+      if (!key) { err('Usage: alerts unmute <key>'); return 2; }
+      const set = needSet(); if (!set) return 1;
+      await set.alerts.unmute(key);
+      out(`Alert key "${key}" unmuted.`);
+      return 0;
+    },
+  });
 }

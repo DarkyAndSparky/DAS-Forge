@@ -3,7 +3,7 @@ import { pickTexts } from '../i18n/overrides.js';
 import { brandingUploadDir } from '../branding/appearance.js';
 import { createMultipartUpload } from '../files/multipart.js';
 import { acceptUpload } from '../files/accept-upload.js';
-import { removeUpload } from '../files/upload-storage.js';
+import { removeUploadFrom } from '../files/upload-store.js';
 import { THEME_TOKENS } from '../ui/theme.js';
 import { logAsync } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
@@ -47,7 +47,8 @@ const MAX_LOGO_BYTES = 2 * 1024 * 1024;
  */
 export function mountAppearanceSection({ app, db, guard, page: render, basePath, localeOf, texts = {}, stepUp = [], appearance }) {
   const path = `${basePath}/appearance`;
-  const dir = brandingUploadDir(appearance.uploadsDir);
+  // A folder of this machine (default) or a shared place (`appearance.uploadStore`, see files.createUploadStoreFromConfig).
+  const dir = appearance.uploadStore ?? brandingUploadDir(appearance.uploadsDir);
   const maxBytes = appearance.maxBytes ?? MAX_LOGO_BYTES;
   const defaultName = appearance.fallbackName ?? '';
   const upload = createMultipartUpload({ field: 'logo', maxBytes, multer: appearance.multer });
@@ -173,10 +174,10 @@ all('input[type=file][data-pv-file]').forEach(function(i){i.addEventListener('ch
     try {
       await setCompanyBrandingAsync(db, { [key]: stored.filename }, { actor: req.user?.username });
     } catch {
-      removeUpload(dir, stored.filename);
+      await removeUploadFrom(dir, stored.filename);
       return back(res, 'bad');
     }
-    if (previous && previous !== stored.filename) removeUpload(dir, previous);
+    if (previous && previous !== stored.filename) await removeUploadFrom(dir, previous);
     await audit(req, 'logo', { theme: req.params.theme, type: stored.type });
     return back(res, 'ok');
   });
@@ -188,7 +189,7 @@ all('input[type=file][data-pv-file]').forEach(function(i){i.addEventListener('ch
     try {
       await setCompanyBrandingAsync(db, { [key]: null }, { actor: req.user?.username });
     } catch { return back(res, 'bad'); }
-    if (previous) removeUpload(dir, previous);
+    if (previous) await removeUploadFrom(dir, previous);
     await audit(req, 'logo_removed', { theme: req.params.theme });
     return back(res, 'ok');
   });

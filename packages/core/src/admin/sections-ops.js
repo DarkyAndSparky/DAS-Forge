@@ -8,7 +8,9 @@ import path from 'node:path';
 import { logAsync } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm, emptyRow } from './sections.js';
+import { LogLimitsError } from '../logs/limits-store.js';
 import { pageParams, pagerFor } from './paging.js';
+import { checkForUpdate, updatePlan } from '../updates/index.js';
 
 const CORE_VERSION = (() => { try { return JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version; } catch { return null; } })();
 
@@ -21,15 +23,23 @@ const L = {
     mEnable: 'Включить режим обслуживания', mDisable: 'Выключить', mHint: 'Пока режим включён, все, кроме администраторов, видят страницу «Ведутся технические работы» (код 503). Вход, проверка состояния и логотип остаются доступными. Время окончания только показывается посетителям, само режим не выключается.', mSince: 'Включён', mBy: 'Кем',
     announcement: 'Объявление', aMessage: 'Текст объявления (до 300 символов)', aLevel: 'Важность', aInfo: 'Информация', aWarning: 'Предупреждение', aCritical: 'Важно (нельзя скрыть)', aUntil: 'Показывать до, UTC (необязательно)', aPublish: 'Опубликовать', aClear: 'Снять объявление', aNone: 'Объявления нет', aOn: 'показывается', aExpired: 'срок вышел', aHint: 'Короткая строка вверху страниц приложения: например, о плановых работах. Читатель может скрыть её крестиком (кроме «Важно»); после смены текста она появится снова. По окончании срока пропадает сама.', aPreview: 'Сейчас', a_MESSAGE_REQUIRED: 'Введите текст объявления', a_MESSAGE_TOO_LONG: 'Текст длиннее 300 символов', a_CONFLICT: 'Объявление уже изменил другой администратор. Страница обновлена, повторите правку', a_LEVEL_INVALID: 'Неизвестная важность', a_UNTIL_INVALID: 'Некорректная дата окончания',
     e_MESSAGE_TOO_LONG: 'Сообщение длиннее 500 символов', e_UNTIL_INVALID: 'Некорректная дата окончания',
+    storage: 'Хранилища', stFlows: 'Куда что уходит', stPlaces: 'Места хранения', stOffsite: 'Журнал аудита на других серверах', stIssues: 'Ошибки настройки',
+    stStream: 'Поток', stPlacesCol: 'Места', stOffHost: 'Копия вне сервера', stYes: 'есть', stNo: 'нет: только этот сервер', stKind: 'Тип', stWhere: 'Адрес', stUsedBy: 'Кем используется',
+    stRemote: 'другой сервер', stLocal: 'этот сервер', stNever: 'никогда', stTest: 'Проверить связь', stTesting: 'Результат проверки', stNoPlaces: 'Места не заданы: добавьте их в storage.targets.',
+    stToolsTitle: 'Что нужно установить отдельно', stRcloneHint: 'Тип rclone запускает программу rclone: она не входит в состав, её ставят на сервер отдельно.', stRcloneInstall: 'Установка', stRcloneRepo: 'Исходный код', stRcloneDocs: 'Как настроить remote (rclone config)', stRcloneUse: 'После установки выполните «rclone config» от имени пользователя, под которым работает сервис, затем проверьте место кнопкой «Проверить связь».',
+    stNoOffsite: 'Копирование журнала на другие серверы выключено (audit.offsite).', stUpTo: 'Дошло до записи №', stBehind: 'Отстаёт на', stPassed: 'успешно', stFailed: 'сбой', stEditHint: 'Места меняются в файле настроек (storage.targets): изменение адреса или пароля из веб-интерфейса дало бы тому, кто взломает вход в админку, возможность перенаправить копии.',
+    stBackup: 'Резервные копии', stAuditArchive: 'Архив аудита (папка)', stAuditOffsite: 'Аудит на другие серверы', stLogs: 'Логи', stNone: 'не настроено', stOff: 'выключено',
+    stepConnect: 'Подключение', stepWrite: 'Запись файла', stepList: 'Файл виден в списке', stepRead: 'Чтение и сравнение', stepDelete: 'Удаление проверочного файла', stepFind: 'Поиск места',
     users: 'Пользователи', backups: 'Резервные копии', logs: 'Логи', about: 'О системе', username: 'Логин', email: 'E-mail', role: 'Роль',
     status: 'Статус', active: 'активен', disabled: 'отключён', mfa: 'MFA', disable: 'Отключить', enable: 'Включить', search: 'Поиск',
     find: 'Найти', total: 'Всего', created: 'Создан', done: 'Готово', bad: 'Не удалось', file: 'Файл', size: 'Размер', dest: 'Хранилище',
     date: 'Дата', run: 'Запустить копию сейчас', none: 'нет данных', sink: 'Приёмник', sent: 'Отправлено', dropped: 'Потеряно',
     spilled: 'В резервный файл', queued: 'В очереди', failures: 'Сбоев', lastError: 'Последняя ошибка', lastOk: 'Последний успех',
     target: 'Куда пишет', filter: 'Что принимает', state: 'Состояние', stOk: 'работает', stFailing: 'сбой, копится очередь', stLosing: 'теряет строки', allStreams: 'все потоки', testRun: 'Проверить приёмники', testHint: 'Тестовая строка уйдёт в каждый приёмник напрямую, в обход фильтров; результат покажем здесь. Адреса и ключи приёмников задаются в конфигурации (logs.sinks), из интерфейса они не меняются.', testResult: 'Результат проверки', testOk: 'доставлено', testFail: 'не доставлено', sinksHint: 'Приёмники и их фильтры задаются в конфигурации (logs.sinks); изменение требует перезапуска.',
+    limTitle: 'Пределы файловых журналов', limHint: 'Размер, глубина и срок хранения журналов, которые пишутся в файл. Изменения действуют без перезапуска (в течение получаса); 0 выключает предел. Значения из файла настроек остаются запасными: «Вернуть» убирает правку.', limFile: 'Файл', limMb: 'Размер файла, МБ', limKeep: 'Старых файлов', limRotate: 'Заменять каждые, дн.', limAge: 'Хранить не дольше, дн.', limSave: 'Сохранить', limReset: 'Вернуть из настроек', limChanged: 'изменено в админке', limDefault: 'из файла настроек', limSaved: 'Пределы сохранены.', limRestored: 'Пределы возвращены к значениям из файла настроек.', limBad: 'Значения не приняты: нужны целые числа (размер до 1 000 000 МБ, файлов до 100, дней до 3650).',
     noSinks: 'Приёмники логов не настроены (вывод идёт только в stdout).', app: 'Приложение', core: 'Ядро', node: 'Node.js',
     platform: 'Платформа', deps: 'Зависимости', pkg: 'Пакет', range: 'Требуется', installed: 'Установлена', depState: 'Состояние', latest: 'Последняя',
-    groupApp: 'Зависимости приложения', groupCore: 'Зависимости ядра (@das-forge/core)', purpose: 'Назначение', peerTag: 'peer', optTag: 'необязательна', notInstalled: 'не установлена', coreUpdHint: 'Зависимости ядра обновляются вместе с ним: обновите @das-forge/core.',
+    groupApp: 'Зависимости приложения', groupCore: 'Зависимости ядра (@das-forge/core)', purpose: 'Назначение', peerTag: 'peer', optTag: 'необязательна', notInstalled: 'не установлена', coreUpdHint: 'Эти пакеты входят в ядро. Новые версии в пределах разрешённого диапазона ядра ставит команда ниже (выполняется вручную на сервере, затем перезапуск); версию за пределами диапазона принесёт только новый выпуск @das-forge/core.',
     schedEvery: 'Запускать автоматически каждый день', schedAt: 'в', schedSave: 'Сохранить расписание', schedNext: 'Следующий запуск', schedOffNow: 'автоматический запуск выключен', schedCron: 'расписание из настроек', schedTz: 'время сервера', e_TIME_INVALID: 'Время нужно указать как ЧЧ:ММ',
     verify: 'Проверить', verified: 'Копия цела: архив открывается, база проходит проверку', e_VERIFY_FAILED: 'Проверка не пройдена: копия повреждена или ключ шифрования не подходит', eb_NOT_FOUND: 'Такой копии в списке нет',
     backupAuto: 'Автоматическое резервное копирование', backupRetention: 'Хранить копии, дней', backupDest: 'Места хранения', backupAutoHint: 'Копия делается по расписанию; пропущенная из-за остановки сервера копия наверстывается при запуске. Срок хранения и места хранения задаются в настройках приложения.',
@@ -55,7 +65,7 @@ const L = {
     e_ACCOUNT_DISABLED: 'Учётная запись отключена', e_CONFIRM: 'Нужно подтверждение', e_FORBIDDEN: 'Действие отключено',
     health: 'Состояние', hStatus: 'Статус', hDb: 'База данных', hUptime: 'Работает', hOk: 'исправно', hBad: 'есть проблема', doctor: 'Диагностика (doctor)',
     runDoctor: 'Запустить диагностику', doctorNever: 'Диагностика ещё не запускалась: проверяет окружение, базу, хранилища, безопасность, сертификат и почту.', doctorAt: 'Запущена',
-    sOk: 'норма', sWarn: 'предупреждение', sFail: 'ошибка', category: 'Раздел', check1: 'Проверка', result: 'Результат', updCount: 'Можно обновить пакетов', updHint: 'Команда для обновления (выполняется вручную на сервере, затем перезапуск):', updNone: 'Все пакеты актуальны.', copy: 'Копировать',
+    sOk: 'норма', sWarn: 'предупреждение', sFail: 'ошибка', category: 'Раздел', check1: 'Проверка', result: 'Результат', updCount: 'Можно обновить пакетов', updHint: 'Команда для обновления (выполняется вручную на сервере, затем перезапуск):', updNone: 'Все пакеты актуальны.', coreUpd: 'Версия ядра', coreUpdAvail: 'Вышла новая версия ядра', coreUpdCur: 'Установлена последняя версия ядра.', coreUpdAhead: 'Установленная сборка новее опубликованной (сборка для разработки).', coreUpdUnknown: 'Не удалось проверить', coreUpdPlan: 'Порядок обновления (ничего не ставится само: команды выполняет человек)', copy: 'Копировать',
   },
   en: {
     emptyBackups: 'No backups yet. Press “Run a backup now”.', emptyUsers: 'No one found. Change the search or create a user above.',
@@ -63,15 +73,23 @@ const L = {
     mEnable: 'Switch maintenance mode on', mDisable: 'Switch off', mHint: 'While it is on, everyone except administrators sees the "Maintenance in progress" page (status 503). Sign-in, the health check and the logo stay available. The end time is only shown to visitors; it does not switch the mode off.', mSince: 'Switched on', mBy: 'By',
     announcement: 'Announcement', aMessage: 'Announcement text (up to 300 characters)', aLevel: 'Level', aInfo: 'Information', aWarning: 'Warning', aCritical: 'Important (cannot be dismissed)', aUntil: 'Show until, UTC (optional)', aPublish: 'Publish', aClear: 'Remove the announcement', aNone: 'No announcement', aOn: 'shown', aExpired: 'expired', aHint: 'A short line at the top of the application pages, e.g. about planned work. Readers can dismiss it with the cross (except "Important"); it comes back when the text changes. It disappears by itself when the time is up.', aPreview: 'Now', a_MESSAGE_REQUIRED: 'Enter the announcement text', a_MESSAGE_TOO_LONG: 'The text is longer than 300 characters', a_CONFLICT: 'Another administrator has changed the announcement. The page is reloaded, please repeat the change', a_LEVEL_INVALID: 'Unknown level', a_UNTIL_INVALID: 'Not a valid end date',
     e_MESSAGE_TOO_LONG: 'The message is longer than 500 characters', e_UNTIL_INVALID: 'Not a valid end date',
+    storage: 'Storage', stFlows: 'Where everything goes', stPlaces: 'Storage places', stOffsite: 'Audit trail on other hosts', stIssues: 'Configuration problems',
+    stStream: 'Stream', stPlacesCol: 'Places', stOffHost: 'Copy off this host', stYes: 'yes', stNo: 'no: this host only', stKind: 'Type', stWhere: 'Address', stUsedBy: 'Used by',
+    stRemote: 'another host', stLocal: 'this host', stNever: 'never', stTest: 'Check the connection', stTesting: 'Check result', stNoPlaces: 'No places yet: add them to storage.targets.',
+    stToolsTitle: 'What has to be installed separately', stRcloneHint: 'The rclone type runs the rclone program: it is not part of the package and must be installed on the server separately.', stRcloneInstall: 'Installation', stRcloneRepo: 'Source code', stRcloneDocs: 'How to set up a remote (rclone config)', stRcloneUse: 'After installing, run "rclone config" as the user the service runs as, then check the place with the "Check the connection" button.',
+    stNoOffsite: 'Copying the audit trail to other hosts is off (audit.offsite).', stUpTo: 'Reached entry #', stBehind: 'Behind by', stPassed: 'ok', stFailed: 'failed', stEditHint: 'Places are changed in the configuration file (storage.targets): editing an address or a password from the web page would let whoever breaks into the admin login redirect the copies.',
+    stBackup: 'Backups', stAuditArchive: 'Audit archive (folder)', stAuditOffsite: 'Audit trail on other hosts', stLogs: 'Logs', stNone: 'not set up', stOff: 'off',
+    stepConnect: 'Connect', stepWrite: 'Write a file', stepList: 'File shows in the listing', stepRead: 'Read back and compare', stepDelete: 'Delete the test file', stepFind: 'Find the place',
     users: 'Users', backups: 'Backups', logs: 'Logs', about: 'About', username: 'Username', email: 'E-mail', role: 'Role',
     status: 'Status', active: 'active', disabled: 'disabled', mfa: 'MFA', disable: 'Disable', enable: 'Enable', search: 'Search',
     find: 'Find', total: 'Total', created: 'Created', done: 'Done', bad: 'Failed', file: 'File', size: 'Size', dest: 'Destination',
     date: 'Date', run: 'Run a backup now', none: 'no data', sink: 'Sink', sent: 'Sent', dropped: 'Dropped', spilled: 'Spilled to file',
     queued: 'Queued', failures: 'Failures', lastError: 'Last error', lastOk: 'Last success',
     target: 'Writes to', filter: 'Accepts', state: 'State', stOk: 'working', stFailing: 'failing, queue growing', stLosing: 'losing lines', allStreams: 'all streams', testRun: 'Test the sinks', testHint: 'A test line goes straight into every sink, bypassing the filters; the result is shown here. Addresses and keys are set in the configuration (logs.sinks) and are not changed from the interface.', testResult: 'Test result', testOk: 'delivered', testFail: 'not delivered', sinksHint: 'Sinks and their filters are set in the configuration (logs.sinks); a change needs a restart.',
+    limTitle: 'File log limits', limHint: 'Size, depth and age of the logs written to a file. Changes apply without a restart (within half a minute); 0 switches a limit off. The values from the configuration file remain the fallback: "Restore" removes the change.', limFile: 'File', limMb: 'File size, MB', limKeep: 'Old files kept', limRotate: 'Replace every, days', limAge: 'Keep no longer than, days', limSave: 'Save', limReset: 'Restore from configuration', limChanged: 'changed in the admin', limDefault: 'from the configuration file', limSaved: 'Limits saved.', limRestored: 'Limits restored to the values from the configuration file.', limBad: 'Values rejected: whole numbers are required (size up to 1 000 000 MB, files up to 100, days up to 3650).',
     noSinks: 'No log sinks configured (output goes to stdout only).', app: 'Application', core: 'Core', node: 'Node.js',
     platform: 'Platform', deps: 'Dependencies', pkg: 'Package', range: 'Required', installed: 'Installed', depState: 'Status', latest: 'Latest',
-    groupApp: 'Application dependencies', groupCore: 'Core dependencies (@das-forge/core)', purpose: 'Purpose', peerTag: 'peer', optTag: 'optional', notInstalled: 'not installed', coreUpdHint: 'Core dependencies are updated with the core: update @das-forge/core.',
+    groupApp: 'Application dependencies', groupCore: 'Core dependencies (@das-forge/core)', purpose: 'Purpose', peerTag: 'peer', optTag: 'optional', notInstalled: 'not installed', coreUpdHint: 'These packages belong to the core. Newer versions inside the range the core allows are installed by the command below (run it by hand on the server, then restart); a version outside the range only comes with a new @das-forge/core release.',
     schedEvery: 'Run automatically every day', schedAt: 'at', schedSave: 'Save schedule', schedNext: 'Next run', schedOffNow: 'automatic run is off', schedCron: 'schedule from the configuration', schedTz: 'server time', e_TIME_INVALID: 'Enter the time as HH:MM',
     verify: 'Verify', verified: 'The backup is intact: the archive opens and the database passes the check', e_VERIFY_FAILED: 'Verification failed: the backup is damaged or the encryption key does not match', eb_NOT_FOUND: 'No such backup in the list',
     backupAuto: 'Automatic backups', backupRetention: 'Keep backups, days', backupDest: 'Destinations', backupAutoHint: 'A backup is made on schedule; one missed while the server was down is made up at start. Retention and destinations are set in the application configuration.',
@@ -97,7 +115,7 @@ const L = {
     e_ACCOUNT_DISABLED: 'The account is disabled', e_CONFIRM: 'Confirmation required', e_FORBIDDEN: 'This action is switched off',
     health: 'Health', hStatus: 'Status', hDb: 'Database', hUptime: 'Uptime', hOk: 'ok', hBad: 'problem', doctor: 'Diagnostics (doctor)',
     runDoctor: 'Run diagnostics', doctorNever: 'Diagnostics have not run yet: they check the environment, database, storage, security, certificate and mail.', doctorAt: 'Ran at',
-    sOk: 'ok', sWarn: 'warning', sFail: 'failed', category: 'Section', check1: 'Check', result: 'Result', updCount: 'Packages that can be updated', updHint: 'Update command (run it by hand on the server, then restart):', updNone: 'All packages are up to date.', copy: 'Copy',
+    sOk: 'ok', sWarn: 'warning', sFail: 'failed', category: 'Section', check1: 'Check', result: 'Result', updCount: 'Packages that can be updated', updHint: 'Update command (run it by hand on the server, then restart):', updNone: 'All packages are up to date.', coreUpd: 'Core version', coreUpdAvail: 'A new core version is out', coreUpdCur: 'The latest core version is installed.', coreUpdAhead: 'The installed build is newer than the published one (a development build).', coreUpdUnknown: 'Could not check', coreUpdPlan: 'How to update (nothing is installed by itself: a person runs the commands)', copy: 'Copy',
   },
 };
 
@@ -150,6 +168,53 @@ export function scheduleFormHtml({ l, st, action, locale }) {
   const cron = st.schedule && !st.time ? ` <span class="adm-muted">(${esc(l.schedCron)}: <code>${esc(st.schedule)}</code>)</span>` : '';
   const next = st.nextRun ? `<p class="adm-muted">${esc(l.schedNext)}: ${timeHtml(st.nextRun, locale)}</p>` : `<p class="adm-muted">${esc(l.schedOffNow)}</p>`;
   return `<form method="post" action="${action}" style="display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .75rem;margin:.75rem 0"><label><input type="checkbox" name="enabled" value="1"${st.enabled ? ' checked' : ''}> ${esc(l.schedEvery)}</label><label>${esc(l.schedAt)} <input class="adm-input" type="time" name="time" value="${esc(st.time ?? '')}" style="height:2.2rem;box-sizing:border-box"></label><span class="adm-muted">${esc(l.schedTz)}</span>${cron}<button class="adm-btn" type="submit">${esc(l.schedSave)}</button></form>${next}`;
+}
+
+/**
+ * "Storage" page: where backups, the audit trail and logs go, which place is another host, how far the audit copy is behind,
+ * configuration mistakes, and a "check the connection" button per place. Viewing and checking only: the places themselves are
+ * changed in the configuration file (an admin page that could redirect the copies would be a gift to whoever takes the login).
+ */
+export function mountStorageSection({ app, db, guard, page: render, basePath, localeOf, texts = {}, storage, stepUp = [] }) {
+  const p = `${basePath}/storage`;
+  const yesNo = (l, v) => esc(v ? l.stYes : l.stNo);
+  const streamName = (l, s) => ({ backup: l.stBackup, 'audit-archive': l.stAuditArchive, 'audit-offsite': l.stAuditOffsite, logs: l.stLogs }[s] ?? s);
+  async function body(req, result = null, testedId = '') {
+    const l = pickTexts(L, texts['admin-ops'], localeOf(req), 'admin-ops');
+    const reg = storage.registry();
+    const flows = `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.stFlows)}</h2><table class="adm-table"><thead><tr><th>${esc(l.stStream)}</th><th>${esc(l.stPlacesCol)}</th><th>${esc(l.stOffHost)}</th></tr></thead><tbody>${
+      reg.flows.map((f) => `<tr><td>${esc(streamName(l, f.stream))}</td><td>${f.places.length ? f.places.map(esc).join(', ') : `<span class="adm-muted">${esc(f.note === 'switched off' ? l.stOff : l.stNone)}</span>`}</td><td>${f.places.length ? yesNo(l, f.offHost) : '—'}</td></tr>`).join('')}</tbody></table></div>`;
+    const places = `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.stPlaces)}</h2>${reg.targets.length === 0 ? `<p class="adm-muted">${esc(l.stNoPlaces)}</p>` : `<table class="adm-table"><thead><tr><th>ID</th><th>${esc(l.stKind)}</th><th>${esc(l.stWhere)}</th><th></th><th>${esc(l.stUsedBy)}</th><th></th></tr></thead><tbody>${
+      reg.targets.map((t) => `<tr><td>${esc(t.id)}</td><td>${esc(t.type)}</td><td>${esc(t.where)}</td><td>${esc(t.remote ? l.stRemote : l.stLocal)}</td><td>${t.usedBy.map((s) => esc(streamName(l, s))).join(', ') || '—'}</td><td><form method="post" action="${p}/test"><input type="hidden" name="id" value="${esc(t.id)}"><button class="adm-btn" type="submit">${esc(l.stTest)}</button></form></td></tr>`).join('')}</tbody></table>`}<p class="adm-muted">${esc(l.stEditHint)}</p></div>`;
+    let off;
+    if (storage.offsite) {
+      let st; try { st = await storage.offsite.status(); } catch { st = null; }
+      off = `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.stOffsite)}</h2>${st && st.targets.length ? `<table class="adm-table"><thead><tr><th>ID</th><th>${esc(l.stUpTo)}</th><th>${esc(l.stBehind)}</th><th>${esc(l.lastOk)}</th><th>${esc(l.lastError)}</th></tr></thead><tbody>${
+        st.targets.map((t) => `<tr><td>${esc(t.id)}</td><td>${esc(t.lastId)}</td><td>${esc(t.behind)}</td><td>${t.lastOkAt ? timeHtml(t.lastOkAt, localeOf(req)) : esc(l.stNever)}</td><td>${esc(t.lastError ?? '')}</td></tr>`).join('')}</tbody></table>` : `<p class="adm-muted">${esc(l.stNoOffsite)}</p>`}</div>`;
+    } else off = `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.stOffsite)}</h2><p class="adm-muted">${esc(l.stNoOffsite)}</p></div>`;
+    const issues = reg.issues.length ? `<div class="adm-card" role="alert" style="margin-bottom:1rem;border-left:4px solid var(--adm-danger,#b42318)"><h2>${esc(l.stIssues)}</h2><ul>${reg.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>` : '';
+    const stepName = (s) => ({ connect: l.stepConnect, write: l.stepWrite, list: l.stepList, read: l.stepRead, delete: l.stepDelete, find: l.stepFind }[s] ?? s);
+    const res = result ? `<div class="adm-card" role="status" style="margin-bottom:1rem"><h2>${esc(l.stTesting)}: ${esc(testedId)} — ${esc(result.ok ? l.stPassed : l.stFailed)}</h2><table class="adm-table"><tbody>${result.steps.map((s) => `<tr><td>${esc(stepName(s.name))}</td><td>${esc(s.ok ? l.stPassed : l.stFailed)}</td><td>${esc(s.ms)} ms</td><td>${esc(s.error ?? '')}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const link = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>`;
+    const kinds = new Set(reg.targets.map((t) => t.type));
+    const tools = kinds.has('rclone') ? `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.stToolsTitle)}</h2>${kinds.has('rclone') ? `<p>${esc(l.stRcloneHint)}</p><ul><li>${link('https://rclone.org/install/', l.stRcloneInstall)}</li><li>${link('https://github.com/rclone/rclone', l.stRcloneRepo)}</li><li>${link('https://rclone.org/commands/rclone_config/', l.stRcloneDocs)}</li></ul><p class="adm-muted">${esc(l.stRcloneUse)}</p>` : ''}</div>` : '';
+    return { l, html: `${res}${issues}${flows}${places}${tools}${off}` };
+  }
+  app.get(p, ...guard, async (req, res) => {
+    const { l, html } = await body(req);
+    await render(req, res, { active: p, title: l.storage, bodyHtml: html });
+  });
+  app.post(`${p}/test`, ...guard, ...stepUp, async (req, res, next) => {
+    try {
+      const form = await readForm(req);
+      const id = String(form.id ?? '');
+      let result;
+      try { result = await storage.test(id); } catch (err) { result = { ok: false, steps: [{ name: 'connect', ok: false, ms: 0, error: String(err?.message ?? err).slice(0, 300) }] }; }
+      await logAsync(db, { ...contextFromRequest(req), action: 'admin.storage.test', entity: 'storage', meta: { target: id.slice(0, 64), ok: result.ok }, result: result.ok ? 'success' : 'failure' });
+      const { l, html } = await body(req, result, id);
+      await render(req, res, { active: p, title: l.storage, bodyHtml: html });
+    } catch (err) { next(err); }
+  });
 }
 
 export function mountBackupsSection({ app, db, guard, page: render, basePath, localeOf, texts = {}, backups, stepUp = [] }) {
@@ -219,9 +284,52 @@ export function mountLogsSection({ app, db, guard, page: render, basePath, local
       ? `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.testResult)}</h2><table class="adm-table"><tbody>${results.map((r) => `<tr><td>${esc(r.type)}</td><td>${esc(r.target)}</td><td><span class="adm-badge ${r.ok ? 'ok' : 'danger'}">${esc(r.ok ? l.testOk : l.testFail)}</span></td><td>${esc(r.error ?? '')}</td></tr>`).join('')}</tbody></table></div>`
       : '';
     const testForm = logDestination?.test ? `<div class="adm-card" style="margin-bottom:1rem"><p class="adm-muted">${esc(l.testHint)}</p><form method="post" action="${p}/test"><button class="adm-btn" type="submit">${esc(l.testRun)}</button></form></div>` : '';
-    await render(req, res, { active: p, title: l.logs, bodyHtml: stats.length ? `${resultCard}${testForm}${table}<p class="adm-muted">${esc(l.sinksHint)}</p>` : `<div class="adm-card"><p class="adm-muted">${esc(l.noSinks)}</p></div>` });
+    const store = logDestination?.limits;
+    const files = info.filter((d) => d.file);
+    let limitsCard = '';
+    if (store && files.length > 0) {
+      const over = await store.all();
+      const note = req.query?.msg === 'saved' ? l.limSaved : req.query?.msg === 'restored' ? l.limRestored : req.query?.msg === 'bad' ? l.limBad : '';
+      const num = (name, value) => `<input class="adm-input" style="width:6rem" type="number" min="0" name="${name}" value="${esc(value)}" required>`;
+      const forms = files.map((d) => {
+        const o = over[d.file.path] ?? {};
+        const eff = { ...d.file, ...o };
+        const changed = Object.keys(o).length > 0;
+        return `<tr><td>${esc(d.file.path)}<br><span class="adm-muted">${esc(changed ? l.limChanged : l.limDefault)}</span></td><td colspan="5"><form method="post" action="${p}/limits" style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:end"><input type="hidden" name="file" value="${esc(d.file.path)}"><label>${esc(l.limMb)} ${num('maxMb', Math.round(eff.maxBytes / 1048576))}</label><label>${esc(l.limKeep)} ${num('keep', eff.keep)}</label><label>${esc(l.limRotate)} ${num('rotateDays', eff.rotateDays)}</label><label>${esc(l.limAge)} ${num('maxAgeDays', eff.maxAgeDays)}</label><button class="adm-btn" type="submit">${esc(l.limSave)}</button></form>${changed ? `<form method="post" action="${p}/limits/reset" style="margin-top:.5rem"><input type="hidden" name="file" value="${esc(d.file.path)}"><button class="adm-btn secondary" type="submit">${esc(l.limReset)}</button></form>` : ''}</td></tr>`;
+      }).join('');
+      limitsCard = `<div class="adm-card" style="margin-bottom:1rem"><h2>${esc(l.limTitle)}</h2>${note ? `<div class="adm-toast">${esc(note)}</div>` : ''}<p class="adm-muted">${esc(l.limHint)}</p><table class="adm-table"><tbody>${forms}</tbody></table></div>`;
+    }
+    await render(req, res, { active: p, title: l.logs, bodyHtml: stats.length ? `${resultCard}${testForm}${limitsCard}${table}<p class="adm-muted">${esc(l.sinksHint)}</p>` : `<div class="adm-card"><p class="adm-muted">${esc(l.noSinks)}</p></div>` });
   };
   app.get(p, ...guard, async (req, res) => await view(req, res));
+
+  if (logDestination?.limits) {
+    const known = (file) => logDestination.describe().some((d) => d.file && d.file.path === file); // only files the configuration names
+    app.post(`${p}/limits`, ...guard, ...stepUp, async (req, res) => {
+      const form = await readForm(req);
+      const file = String(form.file ?? '');
+      if (!known(file)) return res.redirect(303, `${p}?msg=bad`);
+      try {
+        const input = { maxBytes: Number(form.maxMb) * 1048576, keep: form.keep, rotateDays: form.rotateDays, maxAgeDays: form.maxAgeDays };
+        if (![form.maxMb, form.keep, form.rotateDays, form.maxAgeDays].every((v) => v !== undefined && String(v).trim() !== '')) throw new LogLimitsError('BAD_VALUE');
+        const before = (await logDestination.limits.all())[file] ?? null;
+        const after = await logDestination.limits.set(file, input);
+        if (db) await logAsync(db, { ...contextFromRequest(req), action: 'admin.logs.limits', entity: 'logs', entityId: file, meta: { file, before, after } });
+        res.redirect(303, `${p}?msg=saved`);
+      } catch (err) {
+        if (!(err instanceof LogLimitsError)) throw err;
+        res.redirect(303, `${p}?msg=bad`);
+      }
+    });
+    app.post(`${p}/limits/reset`, ...guard, ...stepUp, async (req, res) => {
+      const form = await readForm(req);
+      const file = String(form.file ?? '');
+      if (!known(file)) return res.redirect(303, `${p}?msg=bad`);
+      await logDestination.limits.reset(file);
+      if (db) await logAsync(db, { ...contextFromRequest(req), action: 'admin.logs.limits.reset', entity: 'logs', entityId: file, meta: { file } });
+      res.redirect(303, `${p}?msg=restored`);
+    });
+  }
 
   if (logDestination?.test) {
     app.post(`${p}/test`, ...guard, ...stepUp, async (req, res) => {
@@ -240,6 +348,7 @@ export function mountAboutSection({ app, db, guard, page: render, basePath, loca
     try { deps = deps.concat(readCoreDependencies({ nodeModulesDir: about.nodeModulesDir })); } catch { /* the core's own package.json is optional here */ }
   }
   let latest = null; // { at, versions, errors }
+  let coreUpdate = null; // the answer of `checkForUpdate` for the core itself, from the last "check" press
   let doctorReport = null; // { at, report }
   const fetchFn = about.fetchFn;
 
@@ -270,11 +379,12 @@ export function mountAboutSection({ app, db, guard, page: render, basePath, loca
     const l = pickTexts(L, texts['admin-ops'], localeOf(req), 'admin-ops');
     const outdated = [];
     let coreOutdated = 0;
+    const coreNames = [];
     const rowOf = (d) => {
       const lv = latest?.versions?.[d.name];
       const newer = lv && d.installed && compareVersions(lv, d.installed) > 0;
       if (newer && d.group === 'app') outdated.push(`${d.name}@${lv}`);
-      if (newer && d.group === 'core') coreOutdated += 1;
+      if (newer && d.group === 'core') { coreOutdated += 1; coreNames.push(d.name); }
       const badge = lv === undefined ? '' : (lv === null && /^(file|link|workspace):/.test(String(d.range ?? d.required ?? ''))) ? `<span class="adm-badge">${esc(l.localPkg)}</span>` : lv === null ? `<span class="adm-badge warn" title="${esc(latest?.errors?.[d.name] ?? '')}">${esc(l.offline)}</span>` : newer ? `<span class="adm-badge warn">${esc(l.upd)}</span>` : `<span class="adm-badge ok">${esc(l.ok)}</span>`;
       const tags = `${d.peer ? ` <span class="adm-muted">${esc(l.peerTag)}</span>` : ''}${d.optional ? ` <span class="adm-muted">${esc(l.optTag)}</span>` : ''}`;
       const inst = d.installed ?? (d.optional ? l.unknown : `<span class="adm-badge warn">${esc(l.notInstalled)}</span>`);
@@ -291,19 +401,30 @@ export function mountAboutSection({ app, db, guard, page: render, basePath, loca
     const tables = `${table('app', l.groupApp)}${table('core', l.groupCore)}`;
     const upd = latest
       ? ((outdated.length || coreOutdated)
-        ? `${outdated.length ? `<p>${esc(l.updCount)}: <strong>${outdated.length}</strong></p><p class="adm-muted">${esc(l.updHint)}</p><pre>npm install ${esc(outdated.join(' '))}</pre>` : ''}${coreOutdated ? `<p>${esc(l.updCount)} (${esc(l.groupCore)}): <strong>${coreOutdated}</strong></p><p class="adm-muted">${esc(l.coreUpdHint)}</p>` : ''}`
+        ? `${outdated.length ? `<p>${esc(l.updCount)}: <strong>${outdated.length}</strong></p><p class="adm-muted">${esc(l.updHint)}</p><pre>npm install ${esc(outdated.join(' '))}</pre>` : ''}${coreOutdated ? `<p>${esc(l.updCount)} (${esc(l.groupCore)}): <strong>${coreOutdated}</strong></p><p class="adm-muted">${esc(l.coreUpdHint)}</p><pre>npm update ${esc(coreNames.join(' '))}</pre>` : ''}`
         : `<p class="adm-muted">${esc(l.updNone)}</p>`)
       : '';
+    const coreCard = (() => {
+      if (!coreUpdate) return '';
+      const u = coreUpdate;
+      if (u.status === 'unknown') return `<p class="adm-muted">${esc(l.coreUpd)}: ${esc(l.coreUpdUnknown)} (${esc(u.error ?? '')})</p>`;
+      if (u.status === 'current') return `<p class="adm-muted">${esc(l.coreUpd)} ${esc(u.current)}: ${esc(l.coreUpdCur)}</p>`;
+      if (u.status === 'ahead') return `<p class="adm-muted">${esc(l.coreUpd)} ${esc(u.current)}: ${esc(l.coreUpdAhead)}</p>`;
+      const steps = updatePlan(u, { cli: about.cliPrefix ?? 'npm run cli --', lang: String(localeOf(req)).startsWith('en') ? 'en' : 'ru' })
+        .map((st) => `<li>${esc(st.title)}${st.command ? `<br><code>${esc(st.command)}</code>` : ''}${st.note ? `<br><span class="adm-muted">${esc(st.note)}</span>` : ''}</li>`).join('');
+      return `<p><strong>${esc(l.coreUpdAvail)}: ${esc(u.current)} &rarr; ${esc(u.latest)}</strong> (${esc(u.kind)}) <a href="${esc(u.url)}" rel="noopener noreferrer" target="_blank">${esc(u.url)}</a></p><p class="adm-muted">${esc(l.coreUpdPlan)}</p><ol>${steps}</ol>`;
+    })();
     const info = [[l.app, `${about.appName ?? ''} ${about.appVersion ?? ''}`.trim() || l.unknown], [l.core, about.coreVersion ?? CORE_VERSION ?? l.unknown], [l.node, process.version], [l.platform, `${process.platform} ${process.arch}`]]
       .map(([k, v]) => `<div class="adm-card"><h2>${esc(k)}</h2><div class="adm-stat" style="font-size:1.2rem">${esc(v)}</div></div>`).join('');
     const toast = req.query?.msg === 'ok' ? `<div class="adm-toast">${esc(l.done)}</div>` : req.query?.msg === 'bad' ? `<div class="adm-toast" style="border-left-color:var(--adm-danger)">${esc(l[`e_${String(req.query.e ?? '')}`] ?? l.bad)}</div>` : '';
-    await render(req, res, { active: p, title: l.about, bodyHtml: `${toast}<div class="adm-grid">${info}</div>${healthCard(l)}${doctorCard(l, localeOf(req))}<div class="adm-card" style="margin-top:1rem"><h2>${esc(l.deps)}</h2><form method="post" action="${p}/check" style="margin-bottom:.75rem"><button class="adm-btn primary" type="submit">${esc(l.check)}</button>${latest ? ` <span class="adm-muted">${esc(l.checked)}: ${timeHtml(latest.at, localeOf(req))}</span>` : ''}</form>${upd}${tables}</div>` });
+    await render(req, res, { active: p, title: l.about, bodyHtml: `${toast}<div class="adm-grid">${info}</div>${healthCard(l)}${doctorCard(l, localeOf(req))}<div class="adm-card" style="margin-top:1rem"><h2>${esc(l.deps)}</h2><form method="post" action="${p}/check" style="margin-bottom:.75rem"><button class="adm-btn primary" type="submit">${esc(l.check)}</button>${latest ? ` <span class="adm-muted">${esc(l.checked)}: ${timeHtml(latest.at, localeOf(req))}</span>` : ''}</form>${coreCard}${upd}${tables}</div>` });
   });
 
   app.post(`${p}/check`, ...guard, ...stepUp, async (req, res) => {
     await readForm(req); // drain
     const errors = {};
     latest = { at: new Date().toISOString(), versions: await checkLatest([...new Set(deps.map((d) => d.name))], { fetchFn, errors }), errors };
+    coreUpdate = await checkForUpdate({ name: '@das-forge/core', current: about.coreVersion ?? CORE_VERSION ?? '', fetchFn });
     await logAsync(db, { ...contextFromRequest(req), action: 'admin.about.check-updates', entity: 'system' });
     res.redirect(303, p);
   });

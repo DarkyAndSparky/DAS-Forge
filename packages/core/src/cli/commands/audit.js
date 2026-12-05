@@ -15,7 +15,7 @@ import { EXIT } from '../exit-codes.js';
  * @param {(db, opts:object) => Array|Promise<Array>} opts.tailFn - core/audit's tail()
  * @param {(db, opts:object) => Array|Promise<Array>} opts.queryFn - core/audit's query()
  */
-export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anchorFn }) {
+export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anchorFn, offsite = null }) {
   cli.command('audit tail', {
     description: 'Show the most recent audit log entries (app audit tail [--limit n])',
     async handler({ flags }) {
@@ -84,7 +84,7 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
 
   if (verifyFn) {
     cli.command('audit verify', {
-      description: 'Check the audit hash chain (app audit verify [--anchor-id <n> --anchor-hash <hash>])',
+      description: 'Check the audit hash chain (app audit verify [--anchor-id <n> --anchor-hash <hash>] [--offsite])',
       async handler({ flags }) {
         const id = flagInt(flags, 'anchor-id', { min: 1 });
         const hash = flagString(flags, 'anchor-hash');
@@ -104,7 +104,21 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
           // eslint-disable-next-line no-console
           console.error(`✗ audit chain BROKEN at entry ${result.brokenAtId}: ${result.reason}`);
         }
-        return result.ok ? EXIT.OK : EXIT.CHECK_FAILED;
+        let offsiteOk = true;
+        if (flags.offsite) {
+          if (!offsite) {
+            // eslint-disable-next-line no-console
+            console.error('--offsite: no off-site copy is configured (audit.offsite)');
+            return EXIT.USAGE;
+          }
+          const r = await offsite.verify();
+          offsiteOk = r.ok;
+          for (const t of r.targets) {
+            // eslint-disable-next-line no-console
+            console.log(`${t.ok ? '✓' : '✗'} off-site ${t.id}: ${t.segments} segment(s), ${t.rows} row(s)${t.problems.length ? `: ${t.problems.join('; ')}` : ''}`);
+          }
+        }
+        return result.ok && offsiteOk ? EXIT.OK : EXIT.CHECK_FAILED;
       },
     });
   }
@@ -122,6 +136,50 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
         // eslint-disable-next-line no-console
         console.log(flags.json ? JSON.stringify(a) : `anchor-id=${a.id} anchor-hash=${a.hash} entries=${a.count} at=${a.at}`);
         return EXIT.OK;
+      },
+    });
+  }
+
+  if (offsite) {
+    cli.command('audit offsite status', {
+      description: 'Where the audit trail is copied and how far each target is behind (app audit offsite status)',
+      async handler() {
+        const st = await offsite.status();
+        // eslint-disable-next-line no-console
+        console.log(`database head: #${st.head}`);
+        for (const t of st.targets) {
+          // eslint-disable-next-line no-console
+          console.log(`${t.id} (${t.type}): up to #${t.lastId}, ${t.behind} behind, last ok ${t.lastOkAt ?? 'never'}${t.lastError ? `, last error: ${t.lastError}` : ''}`);
+        }
+        return st.targets.length === 0 || st.targets.some((t) => t.lastError) ? EXIT.CHECK_FAILED : 0;
+      },
+    });
+    cli.command('audit offsite run', {
+      description: 'Copy the new audit rows to every off-site target now (app audit offsite run)',
+      async handler() {
+        const results = await offsite.run();
+        let bad = 0;
+        for (const r of results) {
+          bad += r.ok ? 0 : 1;
+          // eslint-disable-next-line no-console
+          console.log(`${r.ok ? '✓' : '✗'} ${r.id}: ${r.ok ? `${r.rows} row(s) in ${r.segments} segment(s), now up to #${r.lastId}` : r.error}`);
+        }
+        return bad > 0 ? EXIT.FAILURE : 0;
+      },
+    });
+    cli.command('audit offsite verify', {
+      description: 'Read the audit segments back from the targets and check them (app audit offsite verify [--target id])',
+      async handler({ flags }) {
+        const r = await offsite.verify({ only: flagString(flags, 'target') ?? null });
+        for (const t of r.targets) {
+          // eslint-disable-next-line no-console
+          console.log(`${t.ok ? '✓' : '✗'} ${t.id}: ${t.segments} segment(s), ${t.rows} row(s)${t.lastId ? `, #${t.firstId}..#${t.lastId}` : ''}`);
+          for (const p of t.problems) {
+            // eslint-disable-next-line no-console
+            console.log(`    - ${p}`);
+          }
+        }
+        return r.ok ? 0 : EXIT.CHECK_FAILED;
       },
     });
   }

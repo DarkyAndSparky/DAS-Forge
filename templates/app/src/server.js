@@ -40,14 +40,26 @@ export function createApp(ctx) {
   const { server: serverConfig, security } = appConfig;
 
   const app = express();
+  let migrationsCache = [];
   http.applyServerSettings(app, serverConfig);
 
   app.use(http.requestId());
+  if (serverConfig.role === 'web' || serverConfig.role === 'worker') app.use(http.adminOff()); // this process does not serve the panel
   // With server.admin.port set, the administration panel is served only on its own listener; elsewhere it answers 404.
   const adminListener = http.resolveAdminListener(serverConfig);
   if (adminListener) app.use(http.adminGate({ port: adminListener.port }));
   // The brand block (the administrator's name and logo, else the app's own) shown on every page, read per request.
-  const brand = () => branding.brandBlockHtml(db, vendorIdentity);
+  // Page templates read the brand synchronously: SQLite reads it directly; on PostgreSQL (asynchronous only) it is the last
+  // known value, refreshed in the background at most every 2 s.
+  const snapshot = (read, initial) => {
+    let value = initial, at = 0, busy = false;
+    return () => {
+      if (!busy && Date.now() - at > 2000) { busy = true; read().then((v) => { value = v; }, () => {}).finally(() => { at = Date.now(); busy = false; }); }
+      return value;
+    };
+  };
+  const dbAsyncOnly = databaseModule.isAsyncOnly(db);
+  const brand = dbAsyncOnly ? snapshot(() => branding.brandBlockHtmlAsync(databaseModule.asyncDb(db), vendorIdentity), branding.brandBlockHtml(null, vendorIdentity)) : () => branding.brandBlockHtml(db, vendorIdentity);
   app.use(uiModule.localeMiddleware());
   // Policy pages and the cookie notice (texts editable in /admin/policy); inserted into pages via res.locals.pageEnd.
   const policy = policyModule.createPolicy({
@@ -60,13 +72,21 @@ export function createApp(ctx) {
   app.use((req, res, next) => { res.locals.pageEnd = (locale) => policy.pageEnd(req, res, locale); next(); });
   // The announcement banner (admin panel -> Announcement) is put above the page header by the shell below via res.locals.banner.
   const announcement = announcementModule.createAnnouncement({ db });
-  app.use((req, res, next) => { res.locals.banner = (locale) => announcement.bannerHtml(locale, { nonce: res.locals?.cspNonce }); next(); });
+  const bannerNow = dbAsyncOnly ? snapshot(async () => (await announcement.activeAsync()) ?? null, null) : null;
+  app.use((req, res, next) => {
+    res.locals.banner = (locale) => {
+      if (!bannerNow) return announcement.bannerHtml(locale, { nonce: res.locals?.cspNonce });
+      const st = bannerNow();
+      return st ? announcementModule.renderBanner(st, locale, { nonce: res.locals?.cspNonce }) : '';
+    };
+    next();
+  });
   app.use(http.errorResponder(vendorIdentity, { loginUrl: '/login', brand, bodyEnd: (req, res, locale) => policy.pageEnd(req, res, locale) }));
   // Host-name check (audit S-08): an unknown Host gets 421 (server.hostCheck; 'auto' = enforce once a name is configured).
   const hostPolicy = http.hostPolicyFromConfig(appConfig);
   app.use(http.hostGuard({
     mode: hostPolicy.mode, allowedHosts: hostPolicy.names, trustProxy: Boolean(appConfig.server.trustProxy),
-    onViolation: (v) => { try { audit.log(db, { actor: null, action: 'security.host_rejected', entity: 'host', result: 'denied', meta: { host: v.host, path: v.path, mode: v.mode }, ip: v.ip }); } catch { /* a failing log must not break the answer */ } },
+    onViolation: (v) => { try { audit.logAsync(databaseModule.asyncDb(db), { actor: null, action: 'security.host_rejected', entity: 'host', result: 'denied', meta: { host: v.host, path: v.path, mode: v.mode }, ip: v.ip }).catch(() => {}); } catch { /* a failing log must not break the answer */ } },
   }));
   // Hourly request and error counters for the admin charts, flushed to the database in batches.
   // Prometheus metrics (observability.metrics.enabled): needs the package "@prometheus-io/client"; off by default.
@@ -89,13 +109,13 @@ export function createApp(ctx) {
   if (security.csrf) app.use(http.csrfProtection({ trustProxy: serverConfig.trustProxy, trustedOrigins: security.cors.origins, exemptPaths: [(security.csp?.reportPath ?? '/csp-report')], strictPaths: ['/login'], sessionCookieName: http.sessionCookieName({ hostPrefix: appConfig.auth.hostCookiePrefix }) }));
   // Violation reports of the report-only policy (security.csp?.reportOnly): answered before any body parsing, written to the audit log.
   if (security.csp?.reportOnly) {
-    app.post((security.csp?.reportPath ?? '/csp-report'), http.cspReports({ onReport: (r, req) => { try { audit.log(db, { actor: null, action: 'security.csp_violation', entity: 'csp', result: 'failure', meta: r, requestId: req.id, ip: req.ip }); } catch { /* a failing log must not break the report */ } } }));
+    app.post((security.csp?.reportPath ?? '/csp-report'), http.cspReports({ onReport: (r, req) => { try { audit.logAsync(databaseModule.asyncDb(db), { actor: null, action: 'security.csp_violation', entity: 'csp', result: 'failure', meta: r, requestId: req.id, ip: req.ip }).catch(() => {}); } catch { /* a failing log must not break the report */ } } }));
   }
   // The scrape endpoint answers before sessions and body parsing; 404 for anyone who is not allowed (token or address).
   if (prom) app.get(promConfig.path, prom.handler({ token: promConfig.token, allowIps: promConfig.allowIps }));
   app.use(express.json({ limit: serverConfig.bodyLimit }));
 
-  const sessionStore = ctx.sessionStore ?? auth.createSessionStore({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
+  const sessionStore = ctx.sessionStore ?? (dbAsyncOnly ? auth.createSessionStoreAsync : auth.createSessionStore)({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
   app.use(http.createSessionMiddleware({
     store: sessionStore,
     // previous secrets only verify, so rotating the secret does not sign everyone out
@@ -105,23 +125,24 @@ export function createApp(ctx) {
   }));
   // The role and the disabled flag are re-read (cached 30 s), so a missed revocation cannot keep old rights alive.
   app.use(http.attachUser({
-    revalidate: (id, snapshot) => {
-      const u = auth.findUserById(db, id);
+    revalidate: async (id, snapshot) => {
+      const u = await auth.findUserByIdAsync(databaseModule.asyncDb(db), id);
       if (!u || u.disabled) return null;
       return u.role === snapshot.role ? snapshot : { ...snapshot, role: u.role, permissions: permissionsForRole(u.role) };
     },
   }));
-  const bans = ctx.bans ?? securityModule.createBans(db);
+  const bans = ctx.bans ?? securityModule.createBansAsync(db);
   app.use(bans.middleware());
   // Maintenance mode (admin panel -> Maintenance): visitors get the 503 page, administrators and sign-in pass.
   const maintenance = maintenanceModule.createMaintenance({ db });
-  app.use(maintenance.middleware({ vendorIdentity, brand, bodyEnd: (req, res, locale) => policy.pageEnd(req, res, locale) }));
+  app.use((dbAsyncOnly ? maintenance.middlewareAsync : maintenance.middleware)({ vendorIdentity, brand, bodyEnd: (req, res, locale) => policy.pageEnd(req, res, locale) }));
 
   // Unauthenticated on purpose: a load balancer has no session, and this must answer even when authentication is
   // the thing that is broken. `isShuttingDown` flips the probe to 503 as soon as the shutdown starts.
   app.use(http.securityTxt(security.securityTxt)); // public; nothing is served until a contact is configured
   app.get('/health', health.healthHandler(db, { version: PACKAGE.version, minimal: true, isShuttingDown: ctx.isShuttingDown }));
-  app.use(http.createRateLimiter(security.rateLimit));
+  const rateStore = security.rateLimit.store === 'database' ? http.createDbRateStore({ db }) : null;
+  app.use(http.createRateLimiter({ ...security.rateLimit, store: rateStore ?? undefined }));
 
   const appRoutes = registerRoutes(app, { db, authProvider, bans, appConfig, moduleRegistry, onLock: ctx.onLock ?? null, vendorIdentity, emailService: ctx.emailService, logger });
   policy.mount(app);
@@ -142,10 +163,13 @@ export function createApp(ctx) {
     managedTasks: { backup: 'backups', 'alerts-doctor': 'about' },
     mail: ctx.emailQueue ? { queue: ctx.emailQueue, service: ctx.emailService } : null,
     config: appConfig,
-    migrations: ctx.migrationsDir ? () => cliModule.migrationStatus(db, ctx.migrationsDir) : null,
+    migrations: ctx.migrationsDir ? () => { cliModule.migrationStatusAsync(db, ctx.migrationsDir).then((r) => { migrationsCache = r; }, () => {}); return migrationsCache; } : null, // the overview tile is synchronous: last known status, refreshed in the background
     alerts: ctx.alerts ?? null, alertsMail: ctx.alertsMail ?? false,
     appearance: { uploadsDir: ctx.uploadsDir, fallbackName: APP_NAME },
     logDestination: ctx.logDestination,
+    // "Storage" page: where backups, the audit trail and logs go, and a connection check per place.
+    storage: ctx.storageAdmin,
+    protection: securityModule.createProtectionAdmin({ appConfig: ctx.appConfig, rootDir: ctx.repoRoot }),
     backups: {
       list: () => schedulerModule.listBackups(appConfig.backup.destinations ?? []),
       run: runBackupJob,
@@ -157,7 +181,7 @@ export function createApp(ctx) {
       packageJsonPath: path.resolve(__dirname, '../package.json'),
       nodeModulesDir: [path.resolve(__dirname, '../node_modules')],
       appName: PACKAGE.name, appVersion: PACKAGE.version,
-      health: () => health.checkHealth(db, { version: PACKAGE.version }),
+      health: dbAsyncOnly ? snapshot(() => health.checkHealthAsync(databaseModule.asyncDb(db), { version: PACKAGE.version }), null) : () => health.checkHealth(db, { version: PACKAGE.version }), // the admin overview reads it synchronously
       doctor: () => health.runDoctor(buildDoctorCategories(ctx, () => db, { inProcess: true, logger })),
       doctorSchedule: { get: () => ctx.schedulerHolder?.doctorSchedule?.get() ?? { enabled: false, schedule: null, time: null, nextRun: null }, set: (v) => ctx.schedulerHolder.doctorSchedule.set(v) },
     },
@@ -168,12 +192,13 @@ export function createApp(ctx) {
   app.use(http.notFoundHandler(vendorIdentity, { loginUrl: '/login', brand, bodyEnd: (req, res, locale) => policy.pageEnd(req, res, locale) }));
   app.use(http.errorPageHandler(vendorIdentity, { logger, loginUrl: '/login', brand, bodyEnd: (req, res, locale) => policy.pageEnd(req, res, locale) }));
 
-  return { app, metrics, closeLockouts: appRoutes.closeLockouts };
+  return { app, metrics, rateStore, closeLockouts: appRoutes.closeLockouts };
 }
 
 async function main() {
   const ctx = await buildContext();
   const { appConfig, db, runBackupJob, migrationsDir, certDir } = ctx;
+  const dbAsyncOnly = databaseModule.isAsyncOnly(db);
 
   // One server per database; `backup restore` refuses while it runs. A crashed server's lock is recognised as dead.
   const releaseServerLock = ctx.serverLockFile ? schedulerModule.acquireFileLock(ctx.serverLockFile, { staleMs: Infinity, takeOverSelf: true }) : null;
@@ -183,12 +208,12 @@ async function main() {
   }
 
   // Migrate on boot: a fresh database must not answer 500 for a table that only exists after `migrate`.
-  const migrationResult = await cliModule.runMigrations(db, migrationsDir);
+  const migrationResult = await cliModule.runMigrationsAsync(db, migrationsDir);
   if (migrationResult.applied.length > 0) console.log(`[app] applied ${migrationResult.applied.length} migration(s): ${migrationResult.applied.map((m) => m.name).join(', ')}`); // eslint-disable-line no-console
 
   // logging.sinks: where log lines go (stdout, a file on another disk, syslog, HTTP). Point one sink off this machine.
   const logDestination = appConfig.logging.sinks.length > 0
-    ? logs.createLogDestination({ sinks: appConfig.logging.sinks, buffer: appConfig.logging.buffer, localFallback: appConfig.logging.localFallback, appName: PACKAGE.name })
+    ? logs.createLogDestination({ sinks: appConfig.logging.sinks, buffer: appConfig.logging.buffer, localFallback: appConfig.logging.localFallback, appName: PACKAGE.name, limits: logs.createLogLimitsStore({ db: ctx.db }) })
     : null;
   const logger = logs.createLogger({
     level: appConfig.logLevel ?? 'info',
@@ -207,7 +232,7 @@ async function main() {
   const schedulerHolder = { current: null }; // the scheduler is created after the app; the admin "Tasks" section reads it through this
   const promSettings = appConfig.observability?.metrics;
   const prom = promSettings?.enabled ? await observability.createPrometheusMetrics({ defaultMetrics: promSettings.defaultMetrics }) : null;
-  const { app, metrics, closeLockouts } = createApp({
+  const { app, metrics, closeLockouts, rateStore } = createApp({
     prom,
     ...ctx, schedulerHolder, logger, logDestination,
     alerts: alertSet?.alerts ?? null, alertsMail: alertSet?.mailConfigured ?? false, onLock: alertSet?.onLock ?? null,
@@ -218,10 +243,11 @@ async function main() {
   // server.https.certPath/keyPath; 'reverse-proxy' stays plain HTTP behind your TLS proxy (needs server.trustProxy).
   const tls = await http.loadOrCreateTls({ serverConfig: appConfig.server, certDir, certs });
   const server = http.createHttpServer(app, { serverConfig: appConfig.server, tls });
-  const { host, port } = appConfig.server;
+  // A worker serves nobody: it listens on the loopback only, on a free port (for the health probe of its own host).
+  const { host, port } = appConfig.server.role === 'worker' ? { host: '127.0.0.1', port: 0 } : appConfig.server;
   await http.listenServer(server, { host, port });
   // The administration panel's own listener (server.admin.port): the same application and certificate on another address and port.
-  const adminAddress = http.resolveAdminListener(appConfig.server);
+  const adminAddress = ['web', 'worker'].includes(appConfig.server.role) ? null : http.resolveAdminListener(appConfig.server);
   let adminListeners = null;
   if (adminAddress) {
     adminListeners = await http.listenAdmin({
@@ -266,7 +292,7 @@ async function main() {
   });
   schedulerHolder.backupSchedule.apply();
   if (appConfig.logging.auditAnchorSchedule && appConfig.logging.auditMirror !== 'off') {
-    jobScheduler.registerJob('audit-anchor', appConfig.logging.auditAnchorSchedule, () => { logs.logAuditAnchor(audit.anchor, db, logger); });
+    jobScheduler.registerJob('audit-anchor', appConfig.logging.auditAnchorSchedule, async () => { await logs.logAuditAnchor(dbAsyncOnly ? audit.anchorAsync : audit.anchor, db, logger); });
   }
   // Periodic diagnostics (failed checks) and audit-chain verification raise alerts; old alerts are purged.
   const doctorRun = () => health.runDoctor(buildDoctorCategories(ctx, () => db, { inProcess: true, logger }));
@@ -285,15 +311,21 @@ async function main() {
   }
   // Standard housekeeping in one call: sessions, audit rows, bans, metrics, spent tokens, finished mail.
   schedulerModule.registerStandardJobs(jobScheduler, {
-    db, logger, sessionStore: ctx.sessionStore, bans: ctx.bans, metrics, emailQueue: ctx.emailQueue,
+    db, logger, rateStore, sessionStore: ctx.sessionStore, bans: ctx.bans, metrics, emailQueue: ctx.emailQueue,
     auditRetentionDays: appConfig.audit.retentionDays, auditPersonalDataDays: appConfig.audit.personalDataDays, auditPurgeBatchSize: appConfig.audit.purgeBatchSize,
+    auditOffsite: ctx.auditOffsite, auditOffsiteSchedule: appConfig.audit.offsite.schedule, auditOffsiteRequired: appConfig.audit.offsite.required,
     mailKeepFinishedDays: appConfig.email.queue.keepFinishedDays,
   });
-  ctx.emailQueue?.start({ intervalMs: appConfig.email.queue.intervalMs });
   // Schedules the administrator changed in the "Tasks" section; after every job is registered, before the start.
   schedulerHolder.taskSchedules = schedulerModule.createTaskSchedules({ db, scheduler: jobScheduler });
-  schedulerHolder.taskSchedules.apply();
-  jobScheduler.start();
+  if (dbAsyncOnly) await schedulerHolder.taskSchedules.applyAsync(); else schedulerHolder.taskSchedules.apply();
+  // Several processes may share one database (PostgreSQL): only the leader runs the periodic jobs and the mail queue.
+  const leadership = schedulerModule.createLeadership({
+    db, lockFile: null, log: (m) => logger.info(`[leadership] ${m}`),
+    onGain: () => { if (dbAsyncOnly) void jobScheduler.startAsync(); else jobScheduler.start(); (dbAsyncOnly ? ctx.emailQueue?.startAsync : ctx.emailQueue?.start)?.({ intervalMs: appConfig.email.queue.intervalMs }); },
+    onLose: () => { ctx.emailQueue?.stop(); void jobScheduler.stop(); },
+  });
+  if (appConfig.server.role !== 'admin') await leadership.start(); // the panel-only process never runs the jobs
 
   lifecycle = http.registerGracefulShutdown(server, {
     drainTimeoutMs: appConfig.server.shutdownDrainTimeoutMs,
@@ -301,6 +333,7 @@ async function main() {
     onShutdown: async () => {
       await new Promise((resolve) => (redirectServer ? redirectServer.close(() => resolve()) : resolve()));
       await new Promise((resolve) => (adminListeners ? adminListeners.close().then(resolve) : resolve()));
+      await leadership.stop();
       ctx.emailQueue?.stop();
       await jobScheduler.stop(); // waits for a running backup before the database goes away
       stopAuditMirror();

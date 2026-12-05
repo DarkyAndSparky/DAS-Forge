@@ -46,7 +46,7 @@ describe('separate retention of personal details (G-13)', () => {
     for (const d of [0, -1, 'x', NaN]) expect(() => purgePersonalData(db, d)).toThrow(/days must be/);
   });
 
-  it('the scheduled job exists only when the period is set', () => {
+  it('the scheduled job exists only when the period is set', async () => {
     const jobs = new Map();
     const scheduler = { registerJob: (name, cron, fn) => jobs.set(name, { cron, fn }) };
     const db = seeded();
@@ -56,7 +56,7 @@ describe('separate retention of personal details (G-13)', () => {
     registerStandardJobs(s2, { db, auditPersonalDataDays: 90 });
     expect(jobs.has('audit-personal-gc')).toBe(true);
     db.run(`UPDATE audit_subjects SET last_seen_day = ?`, [daysAgo(400)]);
-    jobs.get('audit-personal-gc').fn();
+    await jobs.get('audit-personal-gc').fn();
     expect(query(db, { action: 'auth.login' }).every((e) => e.actor === ERASED)).toBe(true);
   });
 });

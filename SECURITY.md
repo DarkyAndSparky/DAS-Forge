@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-DAS-Forge core is developed in small steps; only the **latest published release** of `@das-forge/core` receives security fixes. Before the first release (0.2.0) the current development build is the only supported one.
+DAS-Forge core is developed in small steps; only the **latest published release** of `@das-forge/core` receives security fixes. Before the first release (0.2.0) the current development build is the only supported one. This is an open-source project kept by a maintainer: fixes are made as long as the project has one, on a best-effort basis and without a response-time promise. If the project loses its maintainer, the README says so, and then the latest release is the last one that was supported.
 
 ## Reporting a vulnerability
 

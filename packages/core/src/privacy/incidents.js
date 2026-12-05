@@ -1,7 +1,7 @@
 import { atomic } from '../database/atomic.js';
 import { log } from '../audit/log.js';
 import { logAsync } from '../audit/async.js';
-import { asyncDb } from '../database/async.js';
+import { asyncDb, isAsyncOnly } from '../database/async.js';
 import { addColumnIfMissing } from '../database/helpers.js';
 import { addColumnIfMissingAsync } from '../database/helpers-async.js';
 
@@ -133,9 +133,11 @@ export async function ensureIncidentTableAsync(db) {
  * @param {() => number} [o.now]
  */
 export function createIncidentRegister(db, { firstNoticeHours = 24, detailsHours = 72, regimes: custom = {}, now = () => Date.now() } = {}) {
-  db.exec(INCIDENTS_DDL);
-  addColumnIfMissing(db, 'security_incidents', 'final_notice_at', 'TEXT'); // tables made before 0.1.394
-  addColumnIfMissing(db, 'security_incidents', 'regimes', "TEXT NOT NULL DEFAULT ''");
+  if (!isAsyncOnly(db)) { // over PostgreSQL the application calls ensureIncidentTableAsync once at start-up
+    db.exec(INCIDENTS_DDL);
+    addColumnIfMissing(db, 'security_incidents', 'final_notice_at', 'TEXT'); // tables made before 0.1.394
+    addColumnIfMissing(db, 'security_incidents', 'regimes', "TEXT NOT NULL DEFAULT ''");
+  }
   const table = { ...INCIDENT_REGIMES, ...custom, pd: { first: firstNoticeHours, details: detailsHours, ...custom.pd } };
 
   const view = (r) => {

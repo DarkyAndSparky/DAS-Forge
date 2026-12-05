@@ -4,7 +4,7 @@ import { registerAlertsCommands } from '../src/alerts-commands.js';
 
 function fakeCli() {
   const commands = new Map();
-  return { command: (name, spec) => commands.set(name, spec), run: (name, flags = {}) => commands.get(name).handler({ positionals: [], flags }), commands };
+  return { command: (name, spec) => commands.set(name, spec), run: (name, flags = {}, positionals = []) => commands.get(name).handler({ positionals, flags }), commands };
 }
 
 function setup({ enabled = true, mail = true } = {}) {
@@ -30,6 +30,23 @@ const logs = () => {
   return lines;
 };
 afterEach(() => vi.restoreAllMocks());
+
+describe('alerts ack / mute / unmute (the admin section buttons)', () => {
+  it('acknowledges an alert, mutes and unmutes a key, and refuses bad input', async () => {
+    const { cli, db } = setup();
+    logs();
+    await cli.run('alerts test', { key: 'k1' });
+    const id = db.get('SELECT id FROM alerts ORDER BY id DESC LIMIT 1').id;
+    expect(await cli.run('alerts ack', {}, [String(id)])).toBe(0);
+    expect(db.get('SELECT acked_at, acked_by FROM alerts WHERE id = ?', [id])).toMatchObject({ acked_by: 'cli' });
+    expect(await cli.run('alerts mute', { hours: '24' }, ['k1'])).toBe(0);
+    expect(await cli.run('alerts unmute', {}, ['k1'])).toBe(0);
+    expect(await cli.run('alerts ack', {}, ['x'])).toBe(2);
+    expect(await cli.run('alerts mute', {}, [])).toBe(2);
+    expect(await setup({ enabled: false }).cli.run('alerts unmute', {}, ['k'])).toBe(1);
+    for (const name of ['alerts ack', 'alerts mute', 'alerts unmute']) expect(cli.commands.get(name).examples.length).toBeGreaterThan(0);
+  });
+});
 
 describe('alerts test / alerts list', () => {
   it('registers both commands with help text', () => {

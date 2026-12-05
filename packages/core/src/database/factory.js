@@ -31,7 +31,7 @@ export async function createDatabase(dbConfig, { rootDir = process.cwd(), env = 
   try {
     mod = await (importDriver ? importDriver() : import('@das-forge/db-postgres'));
   } catch (cause) {
-    throw new Error('database.driver "postgres" needs the package @das-forge/db-postgres (npm install @das-forge/db-postgres pg)', { cause });
+    throw new Error('database.driver "postgres" needs the package @das-forge/db-postgres (run "npm install @das-forge/db-postgres pg"; the PostgreSQL server itself: https://www.postgresql.org/download/)', { cause });
   }
   return mod.createPostgresDatabase({
     connectionString,

@@ -12,3 +12,4 @@ export { createScheduleSetting, dailyCron, timeOfDaily, ScheduleSettingError } f
 export { createTaskSchedules, TaskScheduleError } from './task-schedules.js';
 export { describeCron } from './cron-describe.js';
 export { registerStandardJobs, standardJobsChecks } from './standard-jobs.js';
+export { createLeadership } from './leadership.js';

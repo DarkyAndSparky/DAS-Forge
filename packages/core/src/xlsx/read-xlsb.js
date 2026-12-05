@@ -2,7 +2,7 @@ import { XlsxError } from './errors.js';
 import { defaultZip } from './zip-backend.js';
 import { assertSafeXml, tokens } from './xml.js';
 import { createFormatter, errorText, showCell } from './numfmt.js';
-import { refuseHiddenColumns, checkDates, DEFAULT_LIMITS, capText, tick, fillMerged, squareUp, normName, resolveTarget, BUILTIN_DATE_FORMATS, isElapsed, isDateCode, serialToDate } from './read.js';
+import { refuseHiddenColumns, checkDates, DEFAULT_LIMITS, capText, tick, fillMerged, squareUp, plainCell, normName, resolveTarget, BUILTIN_DATE_FORMATS, isElapsed, isDateCode, serialToDate } from './read.js';
 
 /** Only the parts that hold cells, and never the macro project or printer data. */
 const WANTED = /^(\[Content_Types\]\.xml|_rels\/\.rels|xl\/_rels\/[^/]+\.rels|xl\/(?!vbaProject|calcChain|metadata)[^/]+\.bin|xl\/(?!(?:drawings|charts|theme|diagrams|externalLinks|media|printerSettings|tables|activeX|embeddings|ctrlProps|slicers|pivotTables|pivotCache|persons|threadedComments|richData)\/)[^/]+\/(?!binaryIndex)[^/]+\.bin)$/i;
@@ -81,7 +81,7 @@ function parseSharedStrings(buf, limits) {
 
 async function parseSheet(buf, ctx, counters) {
   const { shared, xfDate, xfCode, fmt, date1904, limits, signal, skipHiddenRows } = ctx;
-  const rows = []; const merges = []; const shown = fmt ? [] : null;
+  const rows = []; const merges = []; const shown = fmt ? [] : null; const cellsOut = ctx.cells ? [] : null;
   let row = -1; let hidden = false; let n = 0;
   for (const r of records(buf)) {
     if ((++n & 8191) === 0) { signal?.throwIfAborted(); await tick(); }
@@ -111,6 +111,7 @@ async function parseSheet(buf, ctx, counters) {
         case 7: need(4); value = shared[buf.readUInt32LE(at)] ?? null; break;
         default: break;
       }
+      if (cellsOut && cellsOut.length < limits.maxCells && (value !== null || r.id === 3 || r.id === 11 || r.id >= 8)) cellsOut.push(plainCell(row, col, value, { error: r.id === 3 || r.id === 11 ? errorText(buf[at]) : undefined, hasFormula: r.id >= 8, format: xfCode[style] }));
       if (value !== null) {
         counters.cells += 1;
         if (counters.cells > limits.maxCells) throw new XlsxError('TOO_MANY_CELLS', 'the sheet has too many cells');
@@ -120,7 +121,7 @@ async function parseSheet(buf, ctx, counters) {
     }
   }
   const out = squareUp(rows);
-  return { rows: out, shown: shown ? squareUp(shown, out.length) : null, merges };
+  return { rows: out, shown: shown ? squareUp(shown, out.length) : null, merges, cells: cellsOut };
 }
 
 /**
@@ -128,7 +129,7 @@ async function parseSheet(buf, ctx, counters) {
  * parts are unpacked; macros, linked workbooks and encrypted files are refused; every record is bounds-checked; sizes
  * and counts are limited; formulas are never evaluated (the stored result is used and counted in `warnings`).
  */
-export async function readXlsb(buffer, { limits: custom = {}, sheets: only, zip = defaultZip, fillMergedCells = false, macros = 'refuse', externalLinks = 'refuse', skipHiddenRows = false, display = false, locale = 'en', dates = 'date', skipHiddenColumns = false, signal } = {}) {
+export async function readXlsb(buffer, { cells = false, limits: custom = {}, sheets: only, zip = defaultZip, fillMergedCells = false, macros = 'refuse', externalLinks = 'refuse', skipHiddenRows = false, display = false, locale = 'en', dates = 'date', skipHiddenColumns = false, signal } = {}) {
   refuseHiddenColumns(skipHiddenColumns, '.xlsb files');
   checkDates(dates);
   const limits = { ...DEFAULT_LIMITS, ...custom };
@@ -186,9 +187,9 @@ export async function readXlsb(buffer, { limits: custom = {}, sheets: only, zip 
     const path = rel ? resolveTarget(rel.target, wbDir) : null;
     const buf = path && WANTED.test(normName(path)) ? get(path) : null;
     if (buf === null) throw new XlsxError('NOT_A_WORKBOOK', `the sheet "${sh.name}" has no data part`);
-    const parsed = await parseSheet(buf, { shared, xfDate: dates === 'serial' ? [] : xfDate, xfCode, fmt, date1904, limits, signal, skipHiddenRows }, counters);
+    const parsed = await parseSheet(buf, { shared, xfDate: dates === 'serial' ? [] : xfDate, xfCode, fmt, date1904, limits, signal, skipHiddenRows, cells }, counters);
     if (fillMergedCells) { fillMerged(parsed.rows, parsed.merges, limits); if (parsed.shown) fillMerged(parsed.shown, parsed.merges, limits); }
-    out.push({ name: sh.name, hidden: sh.hidden, rows: parsed.rows, ...(parsed.shown ? { shown: parsed.shown } : {}), merges: parsed.merges });
+    out.push({ name: sh.name, hidden: sh.hidden, rows: parsed.rows, ...(parsed.shown ? { shown: parsed.shown } : {}), merges: parsed.merges, ...(parsed.cells ? { cells: parsed.cells } : {}) });
   }
   const warnings = [];
   if (counters.formulas) warnings.push({ code: 'FORMULAS_NOT_EVALUATED', count: counters.formulas });

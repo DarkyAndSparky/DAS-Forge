@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { health, certs, email, scheduler } from '@das-forge/core';
+import { CORE_VERSION, health, certs, email, scheduler, updates } from '@das-forge/core';
 
 /**
  * The `doctor` checks of THIS application. Built here, not in the core: the core knows how to check a generic
@@ -25,6 +25,7 @@ export function buildDoctorCategories(ctx, getDb, { inProcess = false, logger = 
         const dbFile = path.resolve(ctx.repoRoot, ctx.appConfig.database.file);
         return health.hardeningChecks({
           appConfig: ctx.appConfig,
+          rootDir: ctx.repoRoot,
           db: getDb(),
           lastBackupAt: () => {
             const t = scheduler.listBackups(ctx.appConfig.backup.destinations ?? []).map((b) => Date.parse(b.createdAt)).filter(Number.isFinite).sort((a, b) => b - a)[0];
@@ -42,6 +43,7 @@ export function buildDoctorCategories(ctx, getDb, { inProcess = false, logger = 
           run: async () => [
             ...(await health.dependencyChecks({ lockFile: path.resolve(ctx.repoRoot, 'package-lock.json'), db: getDb(), ignore: ctx.appConfig.security.dependencyAudit.ignore, logger })),
             ...(ctx.appConfig.security.dependencyAudit.checkNode ? await health.nodeVersionChecks({ logger }) : []),
+            ...(ctx.appConfig.security.dependencyAudit.checkCoreUpdate ? await updates.updateChecks({ name: '@das-forge/core', current: CORE_VERSION, logger }) : []),
           ],
         }]
       : []),

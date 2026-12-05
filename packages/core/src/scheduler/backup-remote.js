@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, readdirSync, statSync, unlinkSync, renameSync, chmodSync, fsyncSync, openSync, closeSync } from 'node:fs';
+import { mkdirSync, createReadStream, createWriteStream, existsSync, readdirSync, statSync, unlinkSync, renameSync, chmodSync, fsyncSync, openSync, closeSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { SftpDestinationConfigSchema, MountDestinationConfigSchema } from '../config/schema.js';
 import { resolveEnvRef } from '../logs/sinks.js';
 import { trimTrailingSlashes } from '../util/trim-slashes.js';
+import { createS3Target, createWebdavTarget, createRcloneTarget } from './backup-cloud.js';
 
 /**
  * Backup targets other than a plain local directory (audit L01): a mounted network share and SFTP.
@@ -69,10 +70,23 @@ export function selectExpired(files, retentionDays, minKeep, now = Date.now()) {
 
 // ---------------------------------------------------------------- mounted path
 
-export function createMountTarget(destination, { localCheckPath = null, platform = process.platform } = {}) {
+/** A sub-folder name inside a destination (for other kinds of files than backups): one plain segment. */
+export function assertSubdir(name) {
+  if (name === undefined || name === null || name === '') return '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(String(name)) || String(name).includes('..')) throw new Error(`unsafe sub-folder name: ${JSON.stringify(String(name)).slice(0, 80)}`);
+  return String(name);
+}
+
+/**
+ * `subdir` keeps another kind of files (audit segments) in its own folder inside the same destination; `filter` says which file
+ * names `list()` shows (backups by default). The share root itself is still checked (mounted, marker, other device).
+ */
+export function createMountTarget(destination, { localCheckPath = null, platform = process.platform, subdir = '', filter = isBackupFileName } = {}) {
   if (!destination.path) throw new Error(`backup destination "${destination.id}" (mount) needs "path"`);
   const cfg = MountDestinationConfigSchema.parse(destination.config ?? {});
-  const root = destination.path;
+  const base = destination.path;
+  const sub = assertSubdir(subdir);
+  const root = sub ? path.join(base, sub) : base;
 
   return {
     id: destination.id,
@@ -81,22 +95,24 @@ export function createMountTarget(destination, { localCheckPath = null, platform
     preflight() {
       let st;
       try {
-        st = statSync(root);
+        st = statSync(base);
       } catch {
-        throw new Error(`mount path ${root} does not exist - is the share mounted? (the directory is deliberately not created)`);
+        throw new Error(`mount path ${base} does not exist - is the share mounted? (the directory is deliberately not created)`);
       }
-      if (!st.isDirectory()) throw new Error(`mount path ${root} is not a directory`);
-      if (cfg.markerFile && !existsSync(path.join(root, cfg.markerFile))) {
-        throw new Error(`marker file "${cfg.markerFile}" not found in ${root} - the share is probably not mounted`);
+      if (!st.isDirectory()) throw new Error(`mount path ${base} is not a directory`);
+      if (cfg.markerFile && !existsSync(path.join(base, cfg.markerFile))) {
+        throw new Error(`marker file "${cfg.markerFile}" not found in ${base} - the share is probably not mounted`);
       }
       if (!cfg.allowSameDevice && localCheckPath && platform !== 'win32') {
         const local = statSync(localCheckPath);
         if (local.dev === st.dev) {
           throw new Error(
-            `${root} is on the same device as ${localCheckPath} - that is not a remote copy (an unmounted share? set config.allowSameDevice=true only for tests)`
+            `${base} is on the same device as ${localCheckPath} - that is not a remote copy (an unmounted share? set config.allowSameDevice=true only for tests)`
           );
         }
       }
+      // Only after the share itself proved to be there: the sub-folder (one level) may be created.
+      if (sub && !existsSync(root)) mkdirSync(root, { mode: 0o700 });
     },
     async put(localFile, name) {
       const finalPath = path.join(root, assertPlainName(name));
@@ -131,7 +147,7 @@ export function createMountTarget(destination, { localCheckPath = null, platform
     },
     async list() {
       return readdirSync(root)
-        .filter(isBackupFileName)
+        .filter(filter)
         .map((name) => {
           const st = statSync(path.join(root, name));
           return { name, size: st.size, mtimeMs: st.mtimeMs };
@@ -139,6 +155,9 @@ export function createMountTarget(destination, { localCheckPath = null, platform
     },
     async remove(name) {
       unlinkSync(path.join(root, assertPlainName(name)));
+    },
+    async fetch(name, localFile) {
+      await pipeline(createReadStream(path.join(root, assertPlainName(name))), createWriteStream(localFile, { mode: 0o600 }));
     },
     async close() {},
   };
@@ -151,7 +170,7 @@ async function loadSsh2() {
     const mod = await import('ssh2');
     return mod.Client ? mod : mod.default;
   } catch (err) {
-    if (err?.code === 'ERR_MODULE_NOT_FOUND') throw new Error('SFTP backups need the "ssh2" package (npm install ssh2)', { cause: err });
+    if (err?.code === 'ERR_MODULE_NOT_FOUND') throw new Error('SFTP backups need the "ssh2" package, which is installed together with the core: run "npm ci" again (https://www.npmjs.com/package/ssh2)', { cause: err });
     throw err;
   }
 }
@@ -164,12 +183,14 @@ const call = (fn) => new Promise((resolve, reject) => fn((err, value) => (err ? 
  * @param {object} [o.ssh2] - injected module (tests); default: the real `ssh2` package, loaded on demand
  * @param {object} [o.env]
  */
-export function createSftpTarget(destination, { ssh2 = null, env = process.env } = {}) {
+export function createSftpTarget(destination, { ssh2 = null, env = process.env, subdir = '', filter = isBackupFileName } = {}) {
   const cfg = SftpDestinationConfigSchema.parse(destination.config ?? {});
+  const sub = assertSubdir(subdir);
+  const dir = sub ? `${trimTrailingSlashes(cfg.remotePath)}/${sub}` : cfg.remotePath;
   let client = null;
   let sftp = null;
 
-  const remote = (name) => `${trimTrailingSlashes(cfg.remotePath)}/${assertPlainName(name)}`;
+  const remote = (name) => `${trimTrailingSlashes(dir)}/${assertPlainName(name)}`;
 
   async function connect() {
     if (sftp) return;
@@ -213,6 +234,13 @@ export function createSftpTarget(destination, { ssh2 = null, env = process.env }
         throw new Error(`remote directory ${cfg.remotePath} does not exist on ${cfg.host} (create it first; the job only writes inside it)`);
       }
       if (typeof st.isDirectory === 'function' && !st.isDirectory()) throw new Error(`${cfg.remotePath} on ${cfg.host} is not a directory`);
+      if (sub) {
+        try {
+          await stat(dir);
+        } catch {
+          await call((cb) => sftp.mkdir(dir, { mode: 0o700 }, cb));
+        }
+      }
     },
     async put(localFile, name) {
       await connect();
@@ -240,14 +268,18 @@ export function createSftpTarget(destination, { ssh2 = null, env = process.env }
     },
     async list() {
       await connect();
-      const items = await call((cb) => sftp.readdir(cfg.remotePath, cb));
+      const items = await call((cb) => sftp.readdir(dir, cb));
       return items
-        .filter((i) => isBackupFileName(i.filename))
+        .filter((i) => filter(i.filename))
         .map((i) => ({ name: i.filename, size: Number(i.attrs?.size ?? 0), mtimeMs: Number(i.attrs?.mtime ?? 0) * 1000 }));
     },
     async remove(name) {
       await connect();
       await call((cb) => sftp.unlink(remote(name), cb));
+    },
+    async fetch(name, localFile) {
+      await connect();
+      await call((cb) => sftp.fastGet(remote(name), localFile, { concurrency: 8, chunkSize: 32768 }, cb));
     },
     async close() {
       try {
@@ -261,9 +293,15 @@ export function createSftpTarget(destination, { ssh2 = null, env = process.env }
   };
 }
 
+/** Destination types that live on another host and are reached through createRemoteTarget. */
+export const REMOTE_KINDS = new Set(['sftp', 's3', 'webdav', 'rclone']);
+
 export function createRemoteTarget(destination, opts = {}) {
   if (destination.type === 'mount') return createMountTarget(destination, opts);
   if (destination.type === 'sftp') return createSftpTarget(destination, opts);
+  if (destination.type === 's3') return createS3Target(destination, opts);
+  if (destination.type === 'webdav') return createWebdavTarget(destination, opts);
+  if (destination.type === 'rclone') return createRcloneTarget(destination, opts);
   throw new Error(`no remote target for destination type "${destination.type}"`);
 }
 
@@ -295,16 +333,18 @@ function parseTime(name) {
 /** Lists backups of sftp destinations (the mount ones are plain directories: listBackups handles them). */
 export async function listRemoteBackups(destinations, { ssh2 = null, env = process.env } = {}) {
   const out = [];
-  for (const d of destinations.filter((x) => x.type === 'sftp')) {
-    const target = createSftpTarget(d, { ssh2, env });
+  for (const d of destinations.filter((x) => REMOTE_KINDS.has(x.type))) {
+    let target = null;
     try {
+      target = createRemoteTarget(d, { ssh2, env });
+      const where = d.type === 'sftp' ? `sftp://${target.options.host}/${target.options.remotePath.replace(/^\/+/, '')}` : target.describe();
       for (const f of await target.list()) {
-        out.push({ destinationId: d.id, file: f.name, path: `sftp://${target.options.host}/${target.options.remotePath.replace(/^\/+/, '')}/${f.name}`, sizeBytes: f.size, encrypted: f.name.endsWith('.enc'), createdAt: new Date(parseTime(f.name) ?? f.mtimeMs).toISOString(), remote: true });
+        out.push({ destinationId: d.id, file: f.name, path: `${trimTrailingSlashes(where)}/${f.name}`, sizeBytes: f.size, encrypted: f.name.endsWith('.enc'), createdAt: new Date(parseTime(f.name) ?? f.mtimeMs).toISOString(), remote: true });
       }
     } catch (err) {
-      out.push({ destinationId: d.id, type: 'sftp', error: err.message });
+      out.push({ destinationId: d.id, type: d.type, error: err.message });
     } finally {
-      await target.close();
+      await target?.close();
     }
   }
   return out;

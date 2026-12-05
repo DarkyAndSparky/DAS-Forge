@@ -11,6 +11,7 @@ export { reencodeImageIsolated, checkZipSafetyIsolated, verifyZipDataIsolated, p
 export { validateUpload } from './validate-upload.js';
 export { reencodeImage, decodeHeic, configureImageConcurrency, withImageSlot, imageConcurrencyStats, ImageBusyError } from './image-pipeline.js';
 export { getUploadUsage, invalidateUploadUsage, noteUploadStored, assertUploadQuota, findOrphanUploads, removeOrphanUploads } from './upload-quota.js';
+export { createLocalUploadStore, createTargetUploadStore, createUploadStoreFromConfig, asUploadStore, removeUploadFrom, removeOrphanUploadsFrom } from './upload-store.js';
 export { acceptUpload } from './accept-upload.js';
 export { createMultipartUpload, loadMulter } from './multipart.js';
 export { buildDocx } from './docx-report.js';

@@ -14,3 +14,10 @@ Thumbs.db
 *.zip
 *.tmp
 secrets/
+# Build output and logs of the check scripts (scripts/*.ps1 work in other folders, but just in case)
+target/
+logs/
+test-results/
+playwright-report/
+templates/client/src-tauri/gen/
+templates/client/app-icon.png

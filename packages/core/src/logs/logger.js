@@ -195,7 +195,7 @@ export function accessLog(logger, { skip, ipMode = 'full' } = {}) {
     customAttributeKeys: { reqId: 'requestId' },
     // The status comes from the raw response here: pino's standard `res`
     // serialisation reports null for it, so that key is dropped below.
-    customProps: (_req, res) => ({ status: res.statusCode }),
+    customProps: (req, res) => ({ status: res.statusCode, ...(req.trace ? { traceId: req.trace.traceId } : {}) }),
     quietReqLogger: true,
     autoLogging: { ignore: (req) => skip?.(req) === true },
     // Works whether pino-http hands over the raw request or its default serialisation of it.

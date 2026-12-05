@@ -14,6 +14,7 @@
  * Redirects are not followed (a redirect would be a new, unchecked address). The response is read up to `maxBytes`.
  * No third-party package: node:dns, node:net, node:http(s).
  */
+import { outboundTraceHeaders } from './trace-context.js';
 import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
@@ -118,6 +119,7 @@ export function createSafeFetch({ allowPrivate = true, allowHosts = [], maxBytes
     const doRequest = requestImpl ?? lib.request;
     const body = init.body == null ? null : Buffer.from(init.body);
     const headers = { ...(init.headers ?? {}), host: u.host };
+    if (!Object.keys(headers).some((k) => k.toLowerCase() === 'traceparent')) Object.assign(headers, outboundTraceHeaders());
     if (body && !Object.keys(headers).some((k) => k.toLowerCase() === 'content-length')) headers['content-length'] = body.length;
 
     return await new Promise((resolvePromise, reject) => {

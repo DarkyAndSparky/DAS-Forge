@@ -182,13 +182,28 @@ export function createStdoutSink() {
 }
 
 /**
- * Appends lines to a file (a mounted network share, another disk). Mode 0600;
- * `maxBytes` > 0 rotates to `<file>.1 ... <file>.<keep>` before growing past it.
+ * Appends lines to a file (a mounted network share, another disk). Mode 0600. Three independent limits, all adjustable:
+ *   - size:  `maxBytes` > 0 rotates to `<file>.1 ... <file>.<keep>` before the file grows past it;
+ *   - depth: `keep` is how many rotated files stay (the disk never holds more than (keep + 1) x maxBytes);
+ *   - time:  `rotateDays` > 0 also rotates when the active file is older than that, and `maxAgeDays` > 0 deletes rotated files
+ *            whose last line is older than that (checked at the first write, after each rotation and at most once an hour).
+ * 0 switches a limit off. `limits` (optional, async) returns overrides `{ maxBytes?, keep?, rotateDays?, maxAgeDays? }` that win over the
+ * values given here: an administrator's changes (logs/limits-store.js), read before every write.
  */
-export function createFileSink({ file, maxBytes = 0, keep = 5, ...bufferOptions }) {
+export function createFileSink({ file, maxBytes: baseMaxBytes = 0, keep: baseKeep = 5, rotateDays: baseRotateDays = 0, maxAgeDays: baseMaxAgeDays = 0, limits = null, now = () => Date.now(), ...bufferOptions }) {
   if (!file) throw new TypeError('file sink: "path" is required');
   const target = path.resolve(file);
+  const DAY = 86_400_000;
   let prepared = false;
+  let activeSince = null;
+  let lastPrune = 0;
+
+  let maxBytes = baseMaxBytes; let keep = baseKeep; let rotateDays = baseRotateDays; let maxAgeDays = baseMaxAgeDays;
+  async function refreshLimits() {
+    let o;
+    try { o = (await limits?.(target)) ?? {}; } catch { o = {}; } // the settings database must never stop the log from being written
+    maxBytes = o.maxBytes ?? baseMaxBytes; keep = o.keep ?? baseKeep; rotateDays = o.rotateDays ?? baseRotateDays; maxAgeDays = o.maxAgeDays ?? baseMaxAgeDays;
+  }
 
   async function rotate() {
     for (let i = keep; i >= 1; i--) {
@@ -196,6 +211,18 @@ export function createFileSink({ file, maxBytes = 0, keep = 5, ...bufferOptions 
       await rename(from, `${target}.${i}`).catch((e) => {
         if (e.code !== 'ENOENT') throw e;
       });
+    }
+    activeSince = now();
+  }
+
+  async function prune() {
+    lastPrune = now();
+    // Files beyond `keep` (the limit was lowered) and files older than maxAgeDays go. 100 is the largest `keep` the configuration allows.
+    for (let i = 1; i <= 100; i++) {
+      const f = `${target}.${i}`;
+      const st = await stat(f).catch(() => null);
+      if (!st) { if (i > keep) break; continue; }
+      if (i > keep || (maxAgeDays > 0 && now() - st.mtimeMs > maxAgeDays * DAY)) await rm(f, { force: true });
     }
   }
 
@@ -207,14 +234,18 @@ export function createFileSink({ file, maxBytes = 0, keep = 5, ...bufferOptions 
         await mkdir(path.dirname(target), { recursive: true });
         prepared = true;
       }
+      await refreshLimits();
       const data = lines.map((l) => (l.endsWith('\n') ? l : `${l}\n`)).join('');
-      if (maxBytes > 0) {
-        const size = await stat(target).then((s) => s.size, () => 0);
-        if (size > 0 && size + Buffer.byteLength(data) > maxBytes) {
-          if (keep > 0) await rotate();
-          else await rm(target, { force: true });
-        }
-      }
+      const st = await stat(target).catch(() => null);
+      if (activeSince === null) activeSince = st && st.birthtimeMs > 0 && st.birthtimeMs <= now() ? st.birthtimeMs : now();
+      const size = st?.size ?? 0;
+      const tooBig = maxBytes > 0 && size > 0 && size + Buffer.byteLength(data) > maxBytes;
+      const tooOld = rotateDays > 0 && size > 0 && now() - activeSince > rotateDays * DAY;
+      if (tooBig || tooOld) {
+        if (keep > 0) await rotate();
+        else { await rm(target, { force: true }); activeSince = now(); }
+        await prune();
+      } else if (now() - lastPrune > 3_600_000) await prune();
       await appendFile(target, data, { mode: 0o600 });
     },
   });

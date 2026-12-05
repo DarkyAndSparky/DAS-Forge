@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { config, ldap, database, branding, auth, scheduler, modules, audit, privacy, certs, email, security, alerts as alertsModule, notifications as notificationsModule } from '@das-forge/core';
+import { config, ldap, database, branding, auth, scheduler, storage, modules, audit, privacy, certs, email, security, alerts as alertsModule, notifications as notificationsModule } from '@das-forge/core';
 import { createReportingModule } from './modules/reporting-module.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -18,10 +18,10 @@ export function buildAlerts(ctx, logger) {
   if (!cfg.enabled) return null;
   const contacts = ctx.appConfig.security.incidentContacts;
   // every new alert also reaches the administrators' bell (each can tune it: account -> notifications)
-  const bell = notificationsModule.createNotifications({ db: ctx.db });
+  const bell = database.asyncView(notificationsModule.createNotifications({ db: ctx.db }));
   const alerts = alertsModule.createAlerts({
     db: ctx.db,
-    onRaised: (a) => bell.notifyRole('admin', { title: a.title, body: a.message, severity: a.severity, link: '/admin/alerts', category: /lock|ban|auth|login|security/i.test(a.key) ? 'security' : 'system' }),
+    onRaised: (a) => Promise.resolve(bell.notifyRole('admin', { title: a.title, body: a.message, severity: a.severity, link: '/admin/alerts', category: /lock|ban|auth|login|security/i.test(a.key) ? 'security' : 'system' })).catch(() => {}),
     email: ctx.emailService,
     contacts,
     logger,
@@ -46,25 +46,31 @@ export function buildAlerts(ctx, logger) {
  * DAS-Forge: config → database → branding → auth, in that order,
  * because each later step needs the config/db the earlier ones produced.
  */
-export async function buildContext() {
+/**
+ * @param {{database?: object, importDriver?: () => Promise<object>}} [o] - `database`: an already opened database (tests); `importDriver`: how to load
+ *   the PostgreSQL package (tests). Normally nothing: the database comes from `database.driver` in the settings (SQLite or PostgreSQL).
+ */
+export async function buildContext({ database: injectedDb, importDriver } = {}) {
   // `ldap` is the workshop's own optional setting (the core's LdapConfigSchema); absent = local passwords only.
   const configSources = {};
   const appConfig = await config.loadConfig({ cwd: REPO_ROOT, report: configSources, schema: config.ApplicationConfigSchema.extend({ ldap: ldap.LdapConfigSchema.optional() }) });
+  // Allow-list of modules and integrations: with mode "enforce" a configuration that switches on more than the signed manifest allows stops the start.
+  const allowlist = security.assertAllowlist(appConfig, { rootDir: REPO_ROOT, log: (p) => console.warn(`[allow-list] ${p}`) }); // eslint-disable-line no-console
+  security.assertIntegrity(appConfig, { rootDir: REPO_ROOT, log: (p) => console.warn(`[integrity] ${p}`) }); // eslint-disable-line no-console
   // Seal the audit chain with a key kept outside the database (audit R-01); the CLI builds this context too, so it seals as well.
   audit.setSealKeys([appConfig.audit.sealKey, ...appConfig.audit.previousSealKeys].filter(Boolean));
   // Browser tests open dozens of pages from one address within seconds; the general request limit would answer 429.
   // Only the throw-away e2e server sets this (e2e/start.js), never a real run.
-  if (process.env.DAS_E2E === '1') appConfig.security.rateLimit.max = 100_000;
+  // The sign-in budget (a few attempts a minute per address) is lifted too: the tests sign in as the administrator dozens of times.
+  if (process.env.DAS_E2E === '1') { appConfig.security.rateLimit.max = 100_000; appConfig.security.loginRateLimit.max = 100_000; }
   // Resolve local backup paths against the app root ONCE, here, so every
   // consumer (server, scheduler, CLI list/restore, doctor) sees the same
   // absolute path no matter which directory the process was started from.
-  appConfig.backup.destinations = scheduler.resolveDestinations(appConfig.backup.destinations, REPO_ROOT);
+  // Every place that keeps backups, the audit trail and logs, read into one register (backup.destinations keep working).
+  const storageRegistry = storage.applyStorageRegistry(appConfig, REPO_ROOT);
 
-  const db = database.createSqliteAdapter({
-    file: path.resolve(REPO_ROOT, appConfig.database.file),
-    walMode: appConfig.database.walMode,
-    normalizeValues: appConfig.database.normalizeValues,
-  });
+  // SQLite (the default) or PostgreSQL, by `database.driver`; every call below works on both (async variants).
+  const db = injectedDb ?? await database.createDatabase(appConfig.database, { rootDir: REPO_ROOT, env: process.env, importDriver });
 
   const vendorIdentity = branding.defineVendorIdentity({
     name: appConfig.appName,
@@ -91,13 +97,15 @@ export async function buildContext() {
   // The credentials file goes away by itself once the temporary password has been changed (also after a restart).
   auth.watchBootstrapCredentials(db, credentialsFile, { username: bootstrapResult.username ?? 'admin' });
 
-  const sessionStore = auth.createSessionStore({
+  if (database.isAsyncOnly(db)) await notificationsModule.ensureNotificationsTableAsync(database.asyncDb(db));
+  await auth.ensureAuthTablesAsync(db); // the async store cannot create its tables itself
+  const sessionStore = auth.createSessionStoreAsync({
     db,
     ttlMs: appConfig.auth.sessionTtlMs,
     idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs,
     // K04: a request still in flight cannot re-create the session of a deleted/disabled user
-    isUserActive: (id) => {
-      const u = auth.findUserById(db, id);
+    isUserActive: async (id) => {
+      const u = await auth.findUserByIdAsync(db, id);
       return Boolean(u) && !u.disabled;
     },
   });
@@ -122,13 +130,19 @@ export async function buildContext() {
     encryptionKey: appConfig.backup.encryptionKey ?? null,
   });
 
+  // The audit trail on other hosts (audit.offsite): null while it is switched off.
+  const localCheckPath = appConfig.database.file === ':memory:' ? null : path.dirname(path.resolve(REPO_ROOT, appConfig.database.file));
+  const auditOffsite = audit.auditOffsiteFromConfig({ db, appConfig, localCheckPath });
+  // The admin "Storage" page: the register, the audit copy, and a connection check per place.
+  const storageAdmin = storage.createStorageAdmin({ registry: () => storage.buildStorageRegistry(appConfig), offsite: auditOffsite, localCheckPath });
+
   // The Module contract (§1/§7.5, see core/modules): this is the ONE
   // place in the app that knows both "core" and "which modules this
   // app uses" at once - core/http and core/cli never import
   // reportingModule directly, they only see what the registry exposes
   // after registerModule() runs.
   const moduleRegistry = modules.createModuleRegistry();
-  moduleRegistry.registerModule(createReportingModule({ db, findUserByIdFn: auth.findUserById, auditQueryFn: audit.query }));
+  moduleRegistry.registerModule(createReportingModule({ db, findUserByIdFn: (d, id) => auth.findUserByIdAsync(database.asyncDb(d), id), auditQueryFn: audit.queryAsync }));
 
   // core/privacy (§4.5k): pre-bound to this app's db/moduleRegistry/
   // audit so bin/app.js's CLI commands don't need to know any of that
@@ -167,6 +181,7 @@ export async function buildContext() {
   let emailService;
   let emailQueue = null;
   if (appConfig.email.enabled && appConfig.email.queue.enabled) {
+    if (database.isAsyncOnly(db)) await email.ensureEmailQueueTableAsync(database.asyncDb(db));
     emailQueue = email.createEmailQueue({
       db,
       send: (mail) => emailService.sendRaw(mail),
@@ -193,8 +208,8 @@ export async function buildContext() {
   // example has no other reason yet to ask the operator to configure
   // storage locations independently.
 
-  const bans = security.createBans(db);
-  const ipBan = security.createIpBanPolicy({ db, bans, config: appConfig.security?.ipBan });
+  const bans = security.createBansAsync(db);
+  const ipBan = security.createIpBanPolicyAsync({ db, bans, config: appConfig.security?.ipBan });
 
   return {
     appConfig,
@@ -209,6 +224,9 @@ export async function buildContext() {
     authProvider,
     sessionStore,
     runBackupJob,
+    auditOffsite,
+    storageRegistry,
+    storageAdmin,
     moduleRegistry,
     exportUserData,
     eraseUserData,
@@ -224,5 +242,6 @@ export async function buildContext() {
     // A consistent copy of the database is made here before pending migrations run (null for an in-memory database).
     preMigrateDir: appConfig.database.file === ':memory:' ? null : path.join(path.dirname(path.resolve(REPO_ROOT, appConfig.database.file)), 'pre-migrate'),
     repoRoot: REPO_ROOT,
+    allowlist,
   };
 }

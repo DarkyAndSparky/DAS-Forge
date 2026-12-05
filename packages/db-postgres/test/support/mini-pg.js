@@ -21,24 +21,34 @@ function parseValue(oid, text) {
 }
 
 class Connection {
-  constructor(options) { this.options = options; this.buf = Buffer.alloc(0); this.waiters = []; }
+  constructor(options) { this.options = options; this.buf = Buffer.alloc(0); this.waiters = []; this.listeners = {}; }
   async open() {
     const path = `${this.options.dir}/.s.PGSQL.${this.options.port}`;
     this.socket = net.connect(path);
     this.socket.on('data', (d) => { this.buf = Buffer.concat([this.buf, d]); this.pump(); });
+    this.socket.on('close', () => { for (const h of this.listeners.end ?? []) h(); });
+    this.socket.on('error', (e) => { for (const h of this.listeners.error ?? []) h(e); });
     await new Promise((resolve, reject) => { this.socket.once('connect', resolve); this.socket.once('error', reject); });
     const params = Buffer.concat([cstr('user'), cstr(this.options.user ?? 'postgres'), cstr('database'), cstr(this.options.database ?? 'postgres'), Buffer.from([0])]);
     this.socket.write(Buffer.concat([i32(params.length + 8), i32(196608), params]));
     await this.readUntilReady();
   }
-  pump() { while (this.waiters.length > 0 && this.take()) { /* each waiter consumes messages */ } }
+  pump() { while (this.take()) { /* each waiter consumes messages; notifications are handled at once */ } }
   take() {
     if (this.buf.length < 5) return false;
     const len = this.buf.readInt32BE(1);
     if (this.buf.length < len + 1) return false;
-    const m = { type: String.fromCharCode(this.buf[0]), body: this.buf.subarray(5, len + 1) };
+    const type = String.fromCharCode(this.buf[0]);
+    const async = type === 'A' || type === 'N' || type === 'S';
+    if (!async && this.waiters.length === 0) return false;
+    const m = { type, body: this.buf.subarray(5, len + 1) };
     this.buf = this.buf.subarray(len + 1);
-    this.waiters[0](m);
+    if (type === 'A') { // NotificationResponse: pid, channel, payload
+      const ch = m.body.indexOf(0, 4);
+      const channel = m.body.toString('utf8', 4, ch);
+      const payload = m.body.toString('utf8', ch + 1, m.body.indexOf(0, ch + 1));
+      for (const h of this.listeners.notification ?? []) h({ channel, payload });
+    } else if (!async) this.waiters[0](m);
     return true;
   }
   next() { return new Promise((resolve) => { this.waiters.push((m) => { this.waiters.shift(); resolve(m); }); this.pump(); }); }
@@ -100,7 +110,11 @@ export class Pool {
   async connect() {
     const c = this.free.pop() ?? new Connection(this.options);
     if (!c.socket) await c.open();
-    return { query: (t, v) => c.query(t, v), release: (err) => { if (err) c.close(); else this.free.push(c); } };
+    return {
+      query: (t, v) => c.query(t, v),
+      on: (ev, h) => { (c.listeners[ev] ??= []).push(h); },
+      release: (err) => { c.listeners = {}; if (err) c.close(); else this.free.push(c); },
+    };
   }
   async query(text, values) {
     const client = await this.connect();

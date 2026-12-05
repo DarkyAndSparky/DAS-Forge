@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { config, database, branding, auth, scheduler, modules, audit, privacy, certs, email, security, alerts as alertsModule } from '@das-forge/core';
+import { config, database, branding, auth, scheduler, storage, modules, audit, privacy, certs, email, security, alerts as alertsModule } from '@das-forge/core';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const APP_ROOT = path.resolve(__dirname, '..');
@@ -37,23 +37,27 @@ export function buildAlerts(ctx, logger) {
  * application wire up the core" has exactly one answer. The order matters: each step needs the result of the one
  * before it (configuration -> database -> branding -> authentication -> backups -> modules -> privacy -> mail).
  */
-export async function buildContext() {
+/**
+ * @param {{database?: object, importDriver?: () => Promise<object>}} [o] - `database`: an already opened database (tests); `importDriver`: how to load the PostgreSQL driver (tests)
+ */
+export async function buildContext({ database: injectedDb, importDriver } = {}) {
   const appConfig = await config.loadConfig({ cwd: APP_ROOT });
+  // Allow-list of modules and integrations: with mode "enforce" a configuration that switches on more than the signed manifest allows stops the start.
+  const allowlist = security.assertAllowlist(appConfig, { rootDir: APP_ROOT, log: (p) => console.warn(`[allow-list] ${p}`) }); // eslint-disable-line no-console
+  security.assertIntegrity(appConfig, { rootDir: APP_ROOT, log: (p) => console.warn(`[integrity] ${p}`) }); // eslint-disable-line no-console
   // Seal the audit chain with a key kept outside the database (audit R-01).
   audit.setSealKeys([appConfig.audit.sealKey, ...appConfig.audit.previousSealKeys].filter(Boolean));
   // Local backup paths are resolved against the application root ONCE, so the server, the scheduler, the CLI and
   // `doctor` see the same absolute path whatever directory the process was started from.
-  appConfig.backup.destinations = scheduler.resolveDestinations(appConfig.backup.destinations, APP_ROOT);
+  // Every place that keeps backups, the audit trail and logs, read into one register (backup.destinations keep working).
+  const storageRegistry = storage.applyStorageRegistry(appConfig, APP_ROOT);
 
   const dbFile = path.resolve(APP_ROOT, appConfig.database.file);
   const dataDir = path.dirname(dbFile);
   const inMemory = appConfig.database.file === ':memory:';
 
-  const db = database.createSqliteAdapter({
-    file: dbFile,
-    walMode: appConfig.database.walMode,
-    normalizeValues: appConfig.database.normalizeValues,
-  });
+  // SQLite (the default) or PostgreSQL, by `database.driver`; every call below works on both (async variants).
+  const db = injectedDb ?? await database.createDatabase(appConfig.database, { rootDir: APP_ROOT, env: process.env, importDriver });
 
   // The immutable identity of the application: name and logos from assets/brand (the administrator's own company
   // branding is a separate layer, edited in the admin panel under "Appearance").
@@ -80,13 +84,14 @@ export async function buildContext() {
   // The credentials file goes away by itself once the temporary password has been changed (also after a restart).
   auth.watchBootstrapCredentials(db, credentialsFile, { username: bootstrap.username ?? 'admin' });
 
-  const sessionStore = auth.createSessionStore({
+  await auth.ensureAuthTablesAsync(db); // the async store cannot create its tables itself
+  const sessionStore = auth.createSessionStoreAsync({
     db,
     ttlMs: appConfig.auth.sessionTtlMs,
     idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs,
     // a request still in flight must not re-create the session of a deleted or disabled user
-    isUserActive: (id) => {
-      const u = auth.findUserById(db, id);
+    isUserActive: async (id) => {
+      const u = await auth.findUserByIdAsync(db, id);
       return Boolean(u) && !u.disabled;
     },
   });
@@ -97,6 +102,10 @@ export async function buildContext() {
   const uploadsDir = path.join(dataDir, 'uploads');
   // Held by the running server; `backup restore` refuses while it is held. None for an in-memory database.
   const serverLockFile = inMemory ? null : path.join(dataDir, '.server.lock');
+  // The audit trail on other hosts (audit.offsite): null while it is switched off.
+  const auditOffsite = audit.auditOffsiteFromConfig({ db, appConfig, localCheckPath: inMemory ? null : dataDir });
+  // The admin "Storage" page: the register, the audit copy, and a connection check per place.
+  const storageAdmin = storage.createStorageAdmin({ registry: () => storage.buildStorageRegistry(appConfig), offsite: auditOffsite, localCheckPath: inMemory ? null : dataDir });
   const runBackupJob = scheduler.createBackupJob({
     db,
     uploadsDir,
@@ -140,6 +149,7 @@ export async function buildContext() {
   // persistent queue (stored first, sent in the background, retried, survives a restart); server.js runs the loop.
   let emailService;
   if (appConfig.email.enabled && appConfig.email.queue.enabled) {
+    if (database.isAsyncOnly(db)) await email.ensureEmailQueueTableAsync(database.asyncDb(db));
     emailQueue = email.createEmailQueue({
       db,
       send: (mail) => emailService.sendRaw(mail),
@@ -163,12 +173,15 @@ export async function buildContext() {
     db,
     bootstrap,
     credentialsFile: credentialsFileWritten || (!bootstrap.created && fs.existsSync(credentialsFile)) ? credentialsFile : null,
-    bans: security.createBans(db),
+    bans: security.createBansAsync(db),
     dbFilePath: inMemory ? null : dbFile,
     vendorIdentity,
     authProvider,
     sessionStore,
     runBackupJob,
+    auditOffsite,
+    storageRegistry,
+    storageAdmin,
     moduleRegistry,
     exportUserData,
     eraseUserData,
@@ -184,5 +197,6 @@ export async function buildContext() {
     // A consistent copy of the database is made here before pending migrations run (null for an in-memory database).
     preMigrateDir: appConfig.database.file === ':memory:' ? null : path.join(path.dirname(path.resolve(APP_ROOT, appConfig.database.file)), 'pre-migrate'),
     repoRoot: APP_ROOT,
+    allowlist,
   };
 }

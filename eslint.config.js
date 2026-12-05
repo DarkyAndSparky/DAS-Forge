@@ -58,6 +58,11 @@ export default [
     rules: { 'no-new-func': 'off', 'no-console': 'off' }, // tests spy on console
   },
   {
+    // the client template's interface runs in a webview, not in Node
+    files: ['templates/client/ui/**/*.js'],
+    languageOptions: { globals: Object.fromEntries(['document', 'navigator', 'localStorage', 'window', 'fetch', 'URL', 'setTimeout'].map((n) => [n, 'readonly'])) },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     rules: { 'no-console': 'off' }, // command-line scripts print by design
   },

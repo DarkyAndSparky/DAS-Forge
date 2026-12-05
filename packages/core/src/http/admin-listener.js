@@ -99,3 +99,17 @@ export function adminNets({ nets = [], prefixes = ['/admin'] } = {}) {
     return next();
   };
 }
+
+/**
+ * The process does not serve the administration panel (`server.role` "web" or "worker"): the panel's paths answer 404 as
+ * if they did not exist. Mount it first.
+ * @param {{prefixes?: string[]}} [o]
+ */
+export function adminOff({ prefixes = ['/admin'] } = {}) {
+  const hit = (p) => prefixes.some((x) => p === x || p.startsWith(`${x}/`));
+  return (req, res, next) => {
+    const path = String(req.path ?? req.url ?? '').split('?')[0];
+    if (hit(path)) return sendError(req, res, 404, { error: 'NOT_FOUND', fields: [] });
+    return next();
+  };
+}

@@ -223,7 +223,7 @@ describe('createBackupJob', () => {
     const runBackup = createBackupJob({
       db,
       dbFilePath: dbPath,
-      destinations: [{ id: 's3-1', type: 's3', config: {} }],
+      destinations: [{ id: 'f-1', type: 'ftp', config: {} }],
       retentionDays: 30,
     });
 

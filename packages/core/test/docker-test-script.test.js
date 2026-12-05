@@ -12,7 +12,8 @@ describe('docker:test script', () => {
     expect(args[5]).toBe('node:26-bookworm-slim');
     const sh = args.at(-1);
     expect(sh).toContain('tar --exclude=node_modules -C /src -cf - . | tar -C /app -xf -');
-    expect(sh).toContain('npm rebuild argon2');
+    expect(sh).not.toContain('argon2');
+    expect(sh).not.toContain('install-scripts');
     expect(sh.endsWith('npm test')).toBe(true);
   });
 
@@ -22,6 +23,22 @@ describe('docker:test script', () => {
     expect(args).not.toContain('-it');
     expect(args).toContain('node:current-bookworm-slim');
     expect(args.at(-1).endsWith('npm run test:core')).toBe(true);
+  });
+
+  it('--postgres plans a throwaway PostgreSQL next to the test container', () => {
+    expect(mod.parseArgs(['--postgres']).postgres).toBe(true);
+    const plan = mod.buildPostgresPlan({ cwd: '/x' });
+    expect(plan.start).toContain(mod.PG_IMAGE);
+    expect(plan.start).toContain('--rm');
+    expect(plan.test).toContain(`DAS_TEST_POSTGRES_URL=${mod.PG_URL}`);
+    expect(plan.test.at(-1)).toContain('npm install pg --no-save && npm test --workspace @das-forge/db-postgres');
+    expect(mod.PG_URL).toContain(`@${mod.PG_NAME}:5432`);
+    expect(plan.stop).toEqual(['rm', '-f', mod.PG_NAME]);
+  });
+
+  it('pulls an image with `docker pull`, and wants a name', () => {
+    expect(mod.buildPullArgs('node:26-bookworm-slim')).toEqual(['pull', 'node:26-bookworm-slim']);
+    expect(() => mod.buildPullArgs('')).toThrow(TypeError);
   });
 
   it('refuses unknown arguments with exit code 2 and does not start docker', () => {

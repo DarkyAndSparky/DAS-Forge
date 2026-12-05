@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import dgram from 'node:dgram';
 import http from 'node:http';
 import net from 'node:net';
-import { mkdtempSync, rmSync, readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync, utimesSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -20,7 +20,7 @@ import { createSqliteAdapter } from '../src/database/index.js';
 import { log as auditLog, onEntry, anchor, verifyChain } from '../src/audit/index.js';
 import { createCli } from '../src/cli/index.js';
 import { registerAuditCommands } from '../src/cli/commands/audit.js';
-import { ApplicationConfigSchema } from '../src/config/schema.js';
+import { ApplicationConfigSchema, LogSinkSchema } from '../src/config/schema.js';
 
 /** Audit 0.1.81: log sinks (syslog UDP/TCP, HTTP formats, file), buffering, routing, audit mirror, `audit verify`. */
 
@@ -129,6 +129,31 @@ describe('file sink', () => {
     expect(files).toEqual(['app.log', 'app.log.1', 'app.log.2']);
     if (process.platform !== 'win32') expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, 'utf8')).toContain('-11');
+  });
+
+  it('time limits: rotates an old active file (rotateDays) and deletes old rotated files (maxAgeDays)', async () => {
+    const dir = tmp();
+    const file = path.join(dir, 'app.log');
+    const DAY = 86_400_000;
+    let clock = Date.parse('2026-11-01T00:00:00Z');
+    const s = createFileSink({ file, keep: 3, rotateDays: 1, maxAgeDays: 10, now: () => clock, ...fast });
+    s.write('day1-a\n'); await s.flush();
+    clock += DAY / 2; s.write('day1-b\n'); await s.flush();
+    expect(readdirSync(dir)).toEqual(['app.log']); // younger than a day: no rotation
+    clock += DAY; s.write('day2\n'); await s.flush();
+    expect(readdirSync(dir).sort()).toEqual(['app.log', 'app.log.1']);
+    expect(readFileSync(file, 'utf8')).toBe('day2\n');
+    // an old rotated file is removed by age, a recent one stays
+    writeFileSync(`${file}.2`, 'ancient\n'); const old = (clock - 11 * DAY) / 1000; utimesSync(`${file}.2`, old, old);
+    clock += 2 * 3_600_000; s.write('later\n'); await s.flush(); // more than an hour since the last check
+    expect(existsSync(`${file}.2`)).toBe(false);
+    await s.close();
+  });
+
+  it('configuration accepts the limits and the destination passes them on', () => {
+    const r = LogSinkSchema.safeParse({ type: 'file', path: '/x/a.log', maxBytes: 1000, keep: 7, rotateDays: 1, maxAgeDays: 30 });
+    expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
+    expect(LogSinkSchema.safeParse({ type: 'file', path: '/x/a.log', rotateDays: -1 }).success).toBe(false);
   });
 });
 

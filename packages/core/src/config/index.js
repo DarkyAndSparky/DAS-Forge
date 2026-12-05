@@ -7,6 +7,8 @@ export {
   DatabaseConfigSchema,
   BackupConfigSchema,
   BackupDestinationSchema,
+  StorageTargetSchema,
+  StorageConfigSchema,
   UiConfigSchema,
   ModuleEntrySchema,
   SecurityConfigSchema,

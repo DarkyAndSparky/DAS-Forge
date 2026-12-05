@@ -1,7 +1,7 @@
 import { tokenCss, THEME_SCRIPT, THEME_BUTTON_CSS, CREATED_BY_CSS, LOGO_CSS, themeToggleHtml } from '../ui/theme.js';
 import { poweredByHtml } from '../ui/powered-by.js';
 import { brandBlockHtml } from '../branding/appearance.js';
-import { langSwitchHtml } from '../ui/lang-switch.js';
+import { toolsRowHtml } from '../ui/lang-switch.js';
 import { catalogFor, errorText, resolveLocale } from './error-catalog.js';
 import { helpBlockHtml, HELP_CSS, kindOf, kindText } from './error-help.js';
 
@@ -77,7 +77,7 @@ ${refreshSec > 0 ? `<meta http-equiv="refresh" content="${Math.floor(refreshSec)
 <script${nonce ? ` nonce="${escapeHtml(nonce)}"` : ''}>${THEME_SCRIPT}</script>
 </head>
 <body>
-  <div class="lang-wrap">${langSwitchHtml(locale)}${themeToggleHtml(locale)}</div>
+  <div class="lang-wrap">${toolsRowHtml(locale, themeToggleHtml(locale))}</div>
   <div class="brand-head">${brand}</div>
   <p class="code">${statusCode}</p>
   <h1>${escapeHtml(title)}</h1>

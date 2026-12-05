@@ -30,7 +30,7 @@ const INT8 = 20;
  * error is given the same message; the original text stays in `detail`, the SQLSTATE in `code`, the original error in `cause`.
  */
 export function mapError(err) {
-  const keyColumns = /^Key \(([^)]+)\)=/.exec(String(err?.detail ?? ''))?.[1]?.split(/,\s*/);
+  const keyColumns = /^[^(]*\(([^)]+)\)"?=/.exec(String(err?.detail ?? ''))?.[1]?.split(/,\s*/);
   const columns = keyColumns ?? [err?.column].filter(Boolean);
   const where = columns.length > 0 && err?.table ? columns.map((c) => `${err.table}.${c}`).join(', ') : err?.table || err?.constraint || '';
   const wording = {

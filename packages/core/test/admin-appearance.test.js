@@ -88,6 +88,31 @@ describe('admin appearance section', () => {
     expect(res.body).toContain('ACME &lt;b&gt;');
   });
 
+  it('the logo can live in a shared place (uploadStore): written, replaced and removed there, not in the local folder', async () => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const place = mkdtempSync(path.join(os.tmpdir(), 'share-'));
+    const { createTargetUploadStore } = await import('../src/files/upload-store.js');
+    const { copyFileSync, unlinkSync } = await import('node:fs');
+    const store = createTargetUploadStore({
+      put: async (f, n) => copyFileSync(f, path.join(place, n)),
+      fetch: async (n, f) => copyFileSync(path.join(place, n), f),
+      remove: async (n) => unlinkSync(path.join(place, n)),
+      list: async () => [],
+    });
+    routes = mk(db, dir, { uploadStore: store, acceptOptions: { reencode: async (b) => ({ buffer: b, format: 'png' }) } });
+    const handlers = routes['POST /admin/appearance/logo/:theme'];
+    const last = handlers[handlers.length - 1];
+    await call([last], { params: { theme: 'light' }, upload: { buffer: png } });
+    const first = getCompanyBranding(db).logoFile;
+    expect(readdirSync(place)).toEqual([first]);
+    expect(existsSync(path.join(dir, 'branding', first))).toBe(false);
+    await call([last], { params: { theme: 'light' }, upload: { buffer: png } });
+    const second = getCompanyBranding(db).logoFile;
+    expect(readdirSync(place)).toEqual([second]);
+    await call(routes['POST /admin/appearance/logo/:theme/remove'], { params: { theme: 'light' } });
+    expect(readdirSync(place)).toEqual([]);
+  });
+
   it('logo upload goes through acceptUpload into branding/, replaces the old file, and can be removed', async () => {
     // a real 1x1 PNG; the image re-encode (sharp) is replaced by a pass-through so the test needs no native binary
     const svg = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

@@ -8,5 +8,7 @@ export { databaseChecks, databaseChecksAsync } from './checks/database.js';
 export { storageChecks } from './checks/storage.js';
 export { securityChecks } from './checks/security.js';
 export { hardeningChecks } from './checks/hardening.js';
+export { placementChecks } from './checks/placement.js';
+export { externalToolChecks } from './checks/external.js';
 export { applicationChecks } from './checks/application.js';
 export { dependencyChecks, nodeVersionChecks, lockPackages, findVulnerabilities, findLockFile, fetchErrorText } from './checks/dependencies.js';

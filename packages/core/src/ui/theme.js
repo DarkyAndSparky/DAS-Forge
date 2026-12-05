@@ -21,8 +21,8 @@ import { uiTexts } from './texts.js';
 export const THEME_TOKENS = {
   light: {
     bg: '#f4f5f7', surface: '#ffffff', 'surface-2': '#f8f9fb', border: '#dfe2e8', text: '#1b1f27', 'text-dim': '#5a6372',
-    accent: '#2f6fdd', 'accent-text': '#ffffff', ok: '#1a8f4c', warn: '#b7791f', danger: '#c62f3b', info: '#1f7fa8',
-    nav: '#ffffff', 'nav-text': '#3a4252', 'nav-active': '#2f6fdd',
+    accent: '#2a63c4', 'accent-text': '#ffffff', ok: '#157a40', warn: '#92400e', danger: '#c62f3b', info: '#1f7fa8',
+    nav: '#ffffff', 'nav-text': '#3a4252', 'nav-active': '#2a63c4',
   },
   dark: {
     bg: '#101216', surface: '#181b21', 'surface-2': '#1e222a', border: '#2c313b', text: '#e7e9ee', 'text-dim': '#9aa2b0',

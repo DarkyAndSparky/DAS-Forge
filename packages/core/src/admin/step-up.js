@@ -3,6 +3,8 @@ import { pageShell } from '../accounts/pages.js';
 import { logAsync } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm } from './sections.js';
+import { createFailureTracker } from '../http/rate-limit.js';
+import { createFailureStore } from '../security/failure-store.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -29,13 +31,26 @@ export function safeNext(v, fallback = '/') {
  * @param {string|string[]|null} [o.totpKey] - the key(s) the authenticators are sealed with (`auth.totpEncryptionKey`)
  * @param {number} [o.maxAgeMs=600000]
  * @param {string} [o.path='/admin/confirm']
+ * @param {() => number} [o.now]
+ * @param {number} [o.lockMs=300000] - how long five failed confirmations lock the form
+ * @param {number} [o.maxFailures=5]
+ * @param {boolean} [o.persist=true] - keep the failure counters in the database (shared by all processes, survive a restart)
+ * @param {number} [o.syncMs=5000] - how often locks made by other processes are read
  */
-export function createStepUp({ db, authProvider, totpKey = null, maxAgeMs = 600_000, path = '/admin/confirm', now = () => Date.now(), lockMs = 300_000, maxFailures = 5 } = {}) {
+export function createStepUp({ db, authProvider, totpKey = null, maxAgeMs = 600_000, path = '/admin/confirm', now = () => Date.now(), lockMs = 300_000, maxFailures = 5, persist = true, syncMs = 5000 } = {}) {
   if (!db || !authProvider) throw new TypeError('createStepUp: db and authProvider are required');
-  const failures = new Map(); // userId -> { n, first }
+  // Failed confirmations per user. Kept in the database (`persist`, on by default) so that several processes share one count
+  // and a restart does not clear a lock; the in-memory copy keeps working if the database is unavailable.
+  const failures = createFailureTracker({ maxFailures, baseLockMs: lockMs, maxLockMs: lockMs, resetAfterMs: lockMs, now, store: persist ? createFailureStore(db, { scope: 'stepup' }) : null });
+  if (persist) {
+    const quiet = (p) => p.catch(() => { /* the database may not be ready yet: the next round tries again */ });
+    quiet(failures.hydrate());
+    const timer = setInterval(() => quiet(failures.refresh()), syncMs);
+    timer.unref?.();
+  }
   const lang = (req) => (req.query?.lang === 'en' ? 'en' : req.query?.lang === 'ru' ? 'ru' : (req.locale === 'en' ? 'en' : 'ru'));
   const isFresh = (req) => Number.isFinite(req.session?.stepUpAt) && now() - req.session.stepUpAt < maxAgeMs && req.session.stepUpUser === req.user?.id;
-  const locked = (id) => { const f = failures.get(id); return Boolean(f && f.n >= maxFailures && now() - f.first < lockMs); };
+  const locked = (id) => failures.check(String(id)).locked;
 
   function middleware(req, res, next) {
     if (isFresh(req)) return next();
@@ -81,12 +96,11 @@ export function createStepUp({ db, authProvider, totpKey = null, maxAgeMs = 600_
         if (ok && hasTotp) ok = Boolean(await verifyTotpLoginAsync(db, id, String(form.code ?? '').replace(/\s/g, '').slice(0, 12), { encryptionKey: totpKey }));
       }
       if (!ok) {
-        const f = failures.get(id);
-        failures.set(id, !f || now() - f.first >= lockMs ? { n: 1, first: now() } : { n: f.n + 1, first: f.first });
+        failures.recordFailure(String(id));
         await logAsync(db, { ...contextFromRequest(req), action: 'admin.stepup', entity: 'user', entityId: String(id), result: 'failure' });
         return render(req, res, { error: 'bad', next: nx });
       }
-      failures.delete(id);
+      failures.reset(String(id));
       req.session.stepUpAt = now();
       req.session.stepUpUser = id;
       await logAsync(db, { ...contextFromRequest(req), action: 'admin.stepup', entity: 'user', entityId: String(id), result: 'success' });

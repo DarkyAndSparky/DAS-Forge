@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { createLogDestination } from '../src/logs/destination.js';
+import { createLogLimitsStore } from '../src/logs/limits-store.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
 import { createUser } from '../src/auth/users.js';
@@ -420,6 +421,32 @@ describe('backups, logs, about sections', () => {
     await logDestination.close({ timeoutMs: 50 });
   });
 
+  it('logs: file limits are shown, changed (step-up, audit), applied by the sink, refused when wrong, and restored', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'loglim-'));
+    const file = path.join(dir, 'app.log');
+    const limits = createLogLimitsStore({ db: createSqliteAdapter({ file: ':memory:' }) });
+    const logDestination = createLogDestination({ sinks: [{ type: 'file', path: file, maxBytes: 5 * 1048576, keep: 3 }], limits, warn: () => {} });
+    const a = build({ logDestination });
+    const page = await call(a.routes['GET /admin/logs'], { user: admin, query: { lang: 'en' } });
+    expect(page.body).toContain('File log limits'); expect(page.body).toContain('from the configuration file'); expect(page.body).toContain('value="5"');
+    const ok = await call(a.routes['POST /admin/logs/limits'], { user: admin, body: { file, maxMb: '20', keep: '10', rotateDays: '1', maxAgeDays: '90' } });
+    expect(ok.location).toContain('msg=saved');
+    expect(await limits.overridesFor(file)).toEqual({ maxBytes: 20 * 1048576, keep: 10, rotateDays: 1, maxAgeDays: 90 });
+    const entry = query(a.db, { action: 'admin.logs.limits' })[0];
+    expect(entry.meta.after).toMatchObject({ keep: 10, maxAgeDays: 90 });
+    const again = await call(a.routes['GET /admin/logs'], { user: admin, query: { lang: 'en' } });
+    expect(again.body).toContain('changed in the admin'); expect(again.body).toContain('value="20"');
+    for (const bad of [{ file, maxMb: '-1', keep: '1', rotateDays: '0', maxAgeDays: '0' }, { file, maxMb: 'x', keep: '1', rotateDays: '0', maxAgeDays: '0' }, { file, maxMb: '1', keep: '1', rotateDays: '0' }, { file: '/etc/passwd', maxMb: '1', keep: '1', rotateDays: '0', maxAgeDays: '0' }]) {
+      expect((await call(a.routes['POST /admin/logs/limits'], { user: admin, body: bad })).location).toContain('msg=bad');
+    }
+    expect((await limits.overridesFor(file)).keep).toBe(10); // refused input changed nothing
+    const back = await call(a.routes['POST /admin/logs/limits/reset'], { user: admin, body: { file } });
+    expect(back.location).toContain('msg=restored');
+    expect(await limits.overridesFor(file)).toEqual({});
+    expect(query(a.db, { action: 'admin.logs.limits.reset' })).toHaveLength(1);
+    await logDestination.close({ timeoutMs: 50 });
+  });
+
   it('about reads dependencies/licenses and checks npm with a fake fetch', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'about-'));
     writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ dependencies: { foo: '^1.0.0', bar: '^2.0.0' } }));
@@ -539,6 +566,18 @@ describe('app overrides of core admin texts', () => {
     const ru = await call(routes['GET /admin'], { user: admin, query: {} });
     expect(ru.body).toContain('Обзор');
     expect(ru.body).not.toContain('Dashboard');
+  });
+});
+
+describe('overview: devices that sign in by token', () => {
+  it('counts live device tokens on their own tile, apart from browser sessions; no tile without the table', async () => {
+    const none = build({});
+    expect((await call(none.routes['GET /admin'], { user: admin, query: {} })).body).not.toContain('Устройства (по токену)');
+    const { db, routes } = build({});
+    db.exec(`CREATE TABLE device_tokens (id INTEGER PRIMARY KEY, user_id INTEGER, revoked_at INTEGER, expires_at INTEGER NOT NULL)`);
+    db.run('INSERT INTO device_tokens (user_id, revoked_at, expires_at) VALUES (1, NULL, ?), (1, NULL, ?), (1, 5, ?)', [Date.now() + 1e6, Date.now() - 1, Date.now() + 1e6]);
+    const page = await call(routes['GET /admin'], { user: admin, query: {} });
+    expect(page.body).toMatch(/Устройства \(по токену\)[\s\S]{0,120}>1</); // one live: the revoked and the expired are not counted
   });
 });
 

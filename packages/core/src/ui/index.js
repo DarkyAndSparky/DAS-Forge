@@ -4,7 +4,7 @@ export { localeMiddleware } from './locale.js';
 export { MODAL_SCRIPT, modalScript } from './modal.js';
 export { sessionWatchScript, MIN_WARN_MS } from './session-watch.js';
 export { UI_TEXTS, uiTexts } from './texts.js';
-export { langSwitchHtml } from './lang-switch.js';
+export { langSwitchHtml, toolsRowHtml } from './lang-switch.js';
 export { searchModules } from './search.js';
 export { poweredByHtml } from './powered-by.js';
 export { THEME_TOKENS, BASE_CSS, CREATED_BY_CSS, LOGO_CSS, THEME_SCRIPT, THEME_BUTTON_CSS, tokenCss, themeHead, themeToggleHtml } from './theme.js';
