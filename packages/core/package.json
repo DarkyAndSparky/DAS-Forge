@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/core",
-  "version": "0.1.484",
+  "version": "0.1.486",
   "description": "DAS-Forge shared platform core",
   "license": "MIT",
   "repository": {
@@ -68,19 +68,19 @@
   "dependencies": {
     "zod": "^4.6.7",
     "argon2": "^0.45.2",
-    "sharp": "^0.35.5",
-    "dompurify": "^3.4.17",
-    "jsdom": "^31.0.0",
+    "sharp": "^0.35.6",
+    "dompurify": "^3.5.1",
+    "jsdom": "^31.0.1",
     "selfsigned": "^5.5.0",
     "semver": "^7.8.6",
     "ssh2": "^1.17.0",
-    "ldapts": "^9.2.0",
+    "ldapts": "^9.3.6",
     "qrcode": "^1.5.4",
     "helmet": "^8.3.0",
-    "express-rate-limit": "^8.7.3",
+    "express-rate-limit": "^8.7.5",
     "cors": "^2.8.6",
     "compression": "^1.8.2",
-    "nodemailer": "^10.4.0",
+    "nodemailer": "^10.6.3",
     "@prometheus-io/client": "0.16.1",
     "otplib": "^13.6.0",
     "pino": "^10.4.0",
@@ -90,8 +90,8 @@
     "multer": "^2.5.0",
     "uuid": "^14.0.3",
     "libheif-js": "^1.23.5",
-    "docx": "^9.15.3",
-    "i18next": "^27.0.1"
+    "docx": "^9.16.2",
+    "i18next": "^27.2.10"
   },
   "peerDependencies": {
     "express": "^5.3.0",
@@ -114,7 +114,7 @@
     }
   },
   "devDependencies": {
-    "vitest": "^5.1.0",
+    "vitest": "^5.1.2",
     "pino-pretty": "^13.2.0",
     "jsqr": "^1.4.0"
   }

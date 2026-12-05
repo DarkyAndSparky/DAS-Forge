@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>История изменений — DAS-Forge 0.1.484</title>
+<title>История изменений — DAS-Forge 0.1.486</title>
 <style>
 :root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#8a8f99;--accent:#f0975c;--line:rgba(217,123,63,.22);--mono:ui-monospace,Consolas,monospace;--ui:system-ui,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ec;--bg1:#eae5da;--bg2:#ddd5c4;--fg:#201d18;--dim:#6b6456;--accent:#a35420;--line:rgba(163,84,32,.28)}}
@@ -44,12 +44,16 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
   <text x="32" y="40" font-family="monospace" font-size="24" font-weight="700"
         fill="#0d0f12" text-anchor="middle">WS</text>
 </svg></div>
-<div><h1>История изменений</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.484 · <code>packages/core/CHANGELOG.md</code></p></div>
+<div><h1>История изменений</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.486 · <code>packages/core/CHANGELOG.md</code></p></div>
 </header>
 <main class="page">
 <h1 id="changelog-das-forge-core">Changelog — @das-forge/core</h1>
 <p>Формат по <a href="https://keepachangelog.com/">Keep a Changelog</a>, версии — <a href="https://semver.org/">SemVer</a>. Правило бампа и полная шкала версий — <a href="roadmap.html"><code>docs/archive/roadmap.md</code></a> §0.4 (архив; живой список незавершённого — <a href="open-work.html"><code>docs/internal/open-work.md</code></a>).</p>
 <h2 id="unreleased">[Unreleased]</h2>
+<h2 id="0-1-486-2026-12-05">[0.1.486] — 2026-12-05</h2>
+<ul><li><code>scripts/build-linux.ps1</code>: упаковка больше не выбрасывает вложенные папки <code>logs</code> (раньше пропадал <code>packages/core/src/logs</code>, и тесты в Linux-сборке падали); исключается только <code>logs</code> в корне проекта. <code>package-lock.json</code> взят из установки на Windows (npm install + audit fix: cross-spawn 7.1.2, 0 уязвимостей). Проверено на Linux: ядро 264 файла / 2281 тест.</li></ul>
+<h2 id="0-1-485-2026-12-05">[0.1.485] — 2026-12-05</h2>
+<ul><li>Зависимости: нижние границы версий подняты до последних (dompurify 3.5.1, docx 9.16.2, i18next 27.2.10, nodemailer 10.6.3, ldapts 9.3.6, pg 8.23.1, jsdom 31.0.1, sharp 0.35.6, express-rate-limit 8.7.5, eslint 10.16.0, vitest 5.1.2, @playwright/test 1.65.2, @types/node 26.6.11, unpdf 2.2.3). Мажорных обновлений нет. <strong><code>package-lock.json</code> не пересобран</strong> (реестр npm недоступен из среды сборки): перед коммитом выполните <code>npm install</code>, затем <code>node scripts/check-lock.mjs</code>.</li></ul>
 <h2 id="0-1-484-2026-12-04">[0.1.484] — 2026-12-04</h2>
 <ul><li>Общее место для загрузок до конца (C3б): логотипы раздела «Оформление» (<code>appearance.uploadStore</code>, подпапка <code>branding</code>) и недельная чистка <code>uploads-gc</code> работают через общее хранилище; новая <code>files.removeOrphanUploadsFrom</code>, у хранилищ загрузок появился <code>list()</code>.</li></ul>
 <h2 id="0-1-483-2026-12-04">[0.1.483] — 2026-12-04</h2>

@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/db-postgres",
-  "version": "0.1.484",
+  "version": "0.1.486",
   "description": "PostgreSQL driver for DAS-Forge (ADR-0010): the asynchronous database contract over a `pg` pool.",
   "type": "module",
   "license": "MIT",
@@ -19,11 +19,11 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@das-forge/core": ">=0.1.324",
-    "pg": "^8.13.0"
+    "pg": "^8.23.1"
   },
   "peerDependenciesMeta": {
     "pg": {

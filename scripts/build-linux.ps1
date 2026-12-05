@@ -32,7 +32,7 @@ $name = "das-linux-$version.tar.gz"
 $inner = @(
   'set -e',
   'mkdir /app',
-  'tar --exclude=node_modules --exclude=logs -C /src -cf - . | tar -C /app -xf -',
+  'tar --exclude=node_modules --anchored --exclude=./logs -C /src -cf - . | tar -C /app -xf -',
   'cd /app',
   'npm ci',
   'npm install --no-save @axe-core/playwright',

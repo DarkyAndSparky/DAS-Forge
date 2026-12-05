@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/documents-pdf",
-  "version": "0.1.484",
+  "version": "0.1.486",
   "description": "PDF reader for the DAS-Forge `documents` module: text, properties and a report of what else the file carries (scripts, attachments, hidden text), over unpdf.",
   "type": "module",
   "license": "MIT",
@@ -19,11 +19,11 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "@das-forge/core": ">=0.1.406",
-    "unpdf": "^2.2.2"
+    "unpdf": "^2.2.3"
   },
   "peerDependenciesMeta": {
     "unpdf": {

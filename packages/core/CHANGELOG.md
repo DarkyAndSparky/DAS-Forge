@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [0.1.486] — 2026-12-05
+- `scripts/build-linux.ps1`: упаковка больше не выбрасывает вложенные папки `logs` (раньше пропадал `packages/core/src/logs`, и тесты в Linux-сборке падали); исключается только `logs` в корне проекта. `package-lock.json` взят из установки на Windows (npm install + audit fix: cross-spawn 7.1.2, 0 уязвимостей). Проверено на Linux: ядро 264 файла / 2281 тест.
+
+## [0.1.485] — 2026-12-05
+- Зависимости: нижние границы версий подняты до последних (dompurify 3.5.1, docx 9.16.2, i18next 27.2.10, nodemailer 10.6.3, ldapts 9.3.6, pg 8.23.1, jsdom 31.0.1, sharp 0.35.6, express-rate-limit 8.7.5, eslint 10.16.0, vitest 5.1.2, @playwright/test 1.65.2, @types/node 26.6.11, unpdf 2.2.3). Мажорных обновлений нет. **`package-lock.json` не пересобран** (реестр npm недоступен из среды сборки): перед коммитом выполните `npm install`, затем `node scripts/check-lock.mjs`.
+
 ## [0.1.484] — 2026-12-04
 - Общее место для загрузок до конца (C3б): логотипы раздела «Оформление» (`appearance.uploadStore`, подпапка `branding`) и недельная чистка `uploads-gc` работают через общее хранилище; новая `files.removeOrphanUploadsFrom`, у хранилищ загрузок появился `list()`.
 
