@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Документация — DAS-Forge 0.1.487</title>
+<title>Документация — DAS-Forge 0.1.488</title>
 <style>
 :root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#8a8f99;--accent:#f0975c;--line:rgba(217,123,63,.22);--mono:ui-monospace,Consolas,monospace;--ui:system-ui,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ec;--bg1:#eae5da;--bg2:#ddd5c4;--fg:#201d18;--dim:#6b6456;--accent:#a35420;--line:rgba(163,84,32,.28)}}
@@ -46,9 +46,9 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
 </svg></div>
 <div>
 <h1>DAS-Forge — документация</h1>
-<p>Версия ядра <strong><!--core-version-->0.1.487<!--/core-version--></strong></p>
+<p>Версия ядра <strong><!--core-version-->0.1.488<!--/core-version--></strong></p>
 <div class="badges">
-<img alt="core" src="https://img.shields.io/badge/core-0.1.487-f0975c?style=flat-square">
+<img alt="core" src="https://img.shields.io/badge/core-0.1.488-f0975c?style=flat-square">
 <img alt="node" src="https://img.shields.io/badge/node-%3E%3D26-5fa06a?style=flat-square">
 <img alt="express" src="https://img.shields.io/badge/express-5-444?style=flat-square">
 <img alt="zod" src="https://img.shields.io/badge/zod-4-3068b7?style=flat-square">
@@ -1059,7 +1059,7 @@ node bin/app.js alerts list                                            # пос�
 <pre><code class="lang-bash">npm run version:get
 npm run version:set -- 0.1.111    # package.json, package-lock.json, метки в документации
 npm run version:check             # всё согласовано?</code></pre>
-<p>Метки <code>&lt;!--core-version--&gt;0.1.487&lt;!--/core-version--&gt;</code> в документации расставляет и обновляет <code>version:set</code> (команда <code>stamp</code>). Приложения берут версию из <code>CORE_VERSION</code>, а не копируют число.</p>
+<p>Метки <code>&lt;!--core-version--&gt;0.1.488&lt;!--/core-version--&gt;</code> в документации расставляет и обновляет <code>version:set</code> (команда <code>stamp</code>). Приложения берут версию из <code>CORE_VERSION</code>, а не копируют число.</p>
 <h3 id="development-документация">Документация</h3>
 <ul><li><code>docs/guide/*.md</code> — источник; <code>docs/index.html</code> собирается командой <code>npm run docs</code> (<code>scripts/build-docs.mjs</code>), руками не правится.</li><li>Документация описывает версию ядра из шапки, а не историю: «когда добавлено» — только в <code>CHANGELOG.md</code>.</li><li>Шаблон раздела: Назначение, Требования, По умолчанию, API, Пример (из workshop, с путём к файлу), Настройки, Внимание, Тесты.</li><li><a href="pages/doc-audit.html"><code>docs/archive/doc-audit.md</code></a> — что не покрыто и на что смотреть; <a href="pages/roadmap.html"><code>docs/archive/roadmap.md</code></a> — исторический, удаляется по исчерпании.</li></ul>
 <h3 id="development-зависимости">Зависимости</h3>

@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/db-postgres",
-  "version": "0.1.487",
+  "version": "0.1.488",
   "description": "PostgreSQL driver for DAS-Forge (ADR-0010): the asynchronous database contract over a `pg` pool.",
   "type": "module",
   "license": "MIT",

@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.1.488] — 2026-12-05
+### Fixed
+- Browser tests (`examples/workshop/e2e/start.js`) ran the synchronous migrator on the workshop's async migrations and could not start; now `runMigrationsAsync`.
+
 ## [0.1.487] — 2026-12-05
 
 ### Fixed

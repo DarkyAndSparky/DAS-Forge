@@ -23,7 +23,7 @@ const { buildContext } = await import('../src/context.js');
 const { cli, auth } = await import('@das-forge/core');
 
 const ctx = await buildContext(); // first-run bootstrap creates the initial admin
-await cli.runMigrations(ctx.db, ctx.migrationsDir);
+await cli.runMigrationsAsync(ctx.db, ctx.migrationsDir);
 const hash = await auth.hashPassword(E2E_ADMIN.password, ctx.appConfig.auth.argon2);
 ctx.db.run(`UPDATE users SET username = ?, password_hash = ?, must_change_password = 0, role = 'admin'`, [E2E_ADMIN.username, hash]);
 ctx.db.close();
