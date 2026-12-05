@@ -66,3 +66,16 @@ export function clusterChecks({ appConfig = {}, cwd = process.cwd(), mounts, pla
   }
   return out;
 }
+
+/**
+ * The site is reached by NAME (F2): a link, a certificate and a Host check bound to an IP address break on every move.
+ * @param {Record<string, any>} [appConfig]
+ */
+export function siteAddressCheck(appConfig = {}) {
+  let host = '';
+  try { host = new URL(appConfig?.email?.baseUrl ?? '').hostname; } catch { /* no base URL */ }
+  if (host && (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('['))) {
+    return { name: 'Site address', status: 'warn', message: `email.baseUrl uses the IP address ${host}: links in mails, the certificate and the Host check break when the server moves - use a domain name (a move is then a restore and a new DNS record)` };
+  }
+  return null;
+}

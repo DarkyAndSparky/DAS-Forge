@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+## [0.1.487] — 2026-12-05
+
+### Fixed
+- CI: the Docker image now runs `apt-get upgrade` so the Trivy gate does not fail on Debian security fixes published after the Node image was built (libpam, zlib, libzstd).
+- CI: the typecheck baseline was recorded on a copy of the packages instead of linked workspaces; rebased on the layout CI uses (the extra findings were already there, hidden by missing types).
+
+### Added
+- `migrate-host plan` / `migrate-host verify`: what to take to another machine and a check that everything arrived (read-only, secret values never printed).
+
 ## [0.1.486] — 2026-12-05
 - `scripts/build-linux.ps1`: упаковка больше не выбрасывает вложенные папки `logs` (раньше пропадал `packages/core/src/logs`, и тесты в Linux-сборке падали); исключается только `logs` в корне проекта. `package-lock.json` взят из установки на Windows (npm install + audit fix: cross-spawn 7.1.2, 0 уязвимостей). Проверено на Linux: ядро 264 файла / 2281 тест.
 

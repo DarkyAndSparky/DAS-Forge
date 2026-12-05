@@ -10,7 +10,7 @@ import { statSync } from 'node:fs';
 import v8 from 'node:v8';
 import { hostPolicyFromConfig } from '../../http/host-guard.js';
 import { placementChecks } from './placement.js';
-import { clusterChecks } from './cluster.js';
+import { clusterChecks, siteAddressCheck } from './cluster.js';
 import { externalToolChecks } from './external.js';
 import { supervisorCheck, supervisorFilesCheck } from './supervisor.js';
 import { allowlistCheck } from './allowlist.js';
@@ -144,14 +144,8 @@ export async function hardeningChecks({ appConfig = {}, db = null, secretFiles =
   }
 
   const server = appConfig?.server;
-  {
-    // The site is reached by NAME (F2): a link, a certificate and a Host check bound to an IP address break on every move.
-    let host = '';
-    try { host = new URL(/** @type {any} */ (appConfig)?.email?.baseUrl ?? '').hostname; } catch { /* no base URL */ }
-    if (host && (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.startsWith('['))) {
-      out.push({ name: 'Site address', status: 'warn', message: `email.baseUrl uses the IP address ${host}: links in mails, the certificate and the Host check break when the server moves - use a domain name (a move is then a restore and a new DNS record)` });
-    }
-  }
+  const siteAddress = siteAddressCheck(appConfig);
+  if (siteAddress) out.push(siteAddress);
 
   if (server) {
     const trust = server.trustProxy;

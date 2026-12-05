@@ -106,6 +106,7 @@ async function main() {
   cliModule.registerIntegrationsCommands(cli, { integrations: integrationsModule.buildIntegrations(ctx.appConfig, { allowed: ctx.allowlist.allowed, db: ctx.db }) });
   cliModule.registerServiceCommands(cli, { defaultName: 'workshop', defaultEntry: 'bin/app.js supervise' });
   cliModule.registerSupervisorCommands(cli, { appConfig: ctx.appConfig });
+  cliModule.registerMigrateHostCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, uploadsDir: ctx.uploadsDir, certDir: ctx.certDir });
   cliModule.registerIntegrityCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.log(ctx.db, e) });
   cliModule.registerAllowlistCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.log(ctx.db, e) });
   cliModule.registerDeviceCommands(cli, { devices: deviceTokensModule.createDeviceTokens({ db: ctx.db }) });

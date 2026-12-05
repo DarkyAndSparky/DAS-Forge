@@ -1,5 +1,5 @@
 {
-  "examples/workshop": 4,
+  "examples/workshop": 48,
   "packages/core/src/about": 7,
   "packages/core/src/accounts": 131,
   "packages/core/src/admin": 101,
@@ -36,5 +36,6 @@
   "packages/core/src/security": 28,
   "packages/core/src/sync": 1,
   "packages/core/src/ui": 13,
-  "packages/core/src/xlsx": 44
+  "packages/core/src/xlsx": 44,
+  "packages/db-postgres/src": 5
 }

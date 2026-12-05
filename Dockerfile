@@ -35,9 +35,11 @@ ENV NODE_ENV=production \
     DAS_TRUST_PROXY=true \
     DAS_DB_FILE=data/workshop.db
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends tini \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/lib/node_modules/corepack
+# `apt-get upgrade` pulls the security fixes Debian published after the Node image was built (the Trivy gate fails on fixed HIGH findings)
 # the running app does not need npm; the copy that ships with the Node image carries its own (often outdated) undici and brace-expansion
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules

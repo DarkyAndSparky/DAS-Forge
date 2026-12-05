@@ -29,3 +29,4 @@ export { registerSecretCommands } from './commands/secret.js';
 export { registerDepsCommands, judgeLicense, lockLicenses, DEFAULT_ALLOWED_LICENSES } from './commands/deps.js';
 export { registerAllowlistCommands } from './commands/allowlist.js';
 export { registerIntegrityCommands } from './commands/integrity.js';
+export { registerMigrateHostCommands, planHostMove, verifyHostMove } from './commands/migrate-host.js';
