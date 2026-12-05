@@ -3,8 +3,11 @@
 #
 # One-time setup (see docs/guide/10-operations.md, "Релизы и обновление ядра"):
 #   1. an npm account with two-factor authentication and the organization @das-forge;
-#   2. an npm access token (granular, "Read and write", only for @das-forge/core, bypass 2FA allowed for
-#      automation) saved in the repository as the secret NPM_TOKEN.
+#   2. PREFERRED: npm "trusted publishing" - after the first manual publish, add this repository and the file
+#      release.yml under the package's Settings -> Trusted Publisher on npmjs.com; no secret is needed (the job
+#      has id-token: write). FALLBACK until npm removes bypass-2FA tokens (January 2027): a granular token
+#      "Read and write" only for @das-forge/core saved as the secret NPM_TOKEN (an empty secret is fine with
+#      trusted publishing). Both ways are described in docs/guide/18-releases.md, part 1, step 4.
 # Not executed by its author (no network in the dev sandbox): the first release is the first run.
 name: Release
 on:

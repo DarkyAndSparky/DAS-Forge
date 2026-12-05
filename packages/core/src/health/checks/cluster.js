@@ -42,6 +42,10 @@ export function clusterChecks({ appConfig = {}, cwd = process.cwd(), mounts, pla
     out.push(appConfig?.uploads?.target
       ? { name: 'Uploads on PostgreSQL', status: 'ok', message: `uploaded files go to the shared place "${appConfig.uploads.target}"` }
       : { name: 'Uploads on PostgreSQL', status: 'warn', message: 'uploaded files stay in a folder of this machine: a second node will not see them - set uploads.target (an id from storage.targets: a mounted share, S3, WebDAV, SFTP), or ignore this on a single node' });
+    // Several nodes with their own self-issued certificates show clients a different certificate on every request.
+    if ((appConfig?.server?.https?.mode ?? 'self-signed') === 'self-signed' && appConfig?.server?.https?.mode !== undefined) {
+      out.push({ name: 'TLS on cluster nodes', status: 'warn', message: 'https.mode is "self-signed" with PostgreSQL: every node would issue its own certificate - terminate TLS on the balancer (https.mode "reverse-proxy" + trustProxy), or give all nodes the same certificate (standalone)' });
+    }
     return out;
   }
   const file = String(db.file ?? 'data/app.db');

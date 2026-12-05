@@ -6,6 +6,29 @@
 
 ## [Unreleased]
 
+## [0.1.494] — 2026-12-05
+### Changed
+- npm publishing: documentation and `release.yml` now prefer npm trusted publishing (OIDC, no stored token); the `NPM_TOKEN` path stays as a fallback because npm is restricting bypass-2FA tokens (account changes from August 2026, direct publishing from January 2027), with the stage-only token as a transition. Ready-made npm badge addresses are in the release guide.
+
+## [0.1.493] — 2026-12-05
+### Added
+- Workflow `scorecard.yml` (OpenSSF Scorecard, `ossf/scorecard-action` v2.6.0): weekly and on every push to `main`; the result goes to Security → Code scanning and to the README badge. The first run needs a public repository.
+
+## [0.1.492] — 2026-12-05
+### Changed
+- README: the technology block is now grouped (platform, security, files and documents, monitoring, client on Tauri and Rust, quality, delivery) with badges showing logo, name and version. It is generated from the `package.json` and `Cargo.toml` files by `npm run docs` (`scripts/deps-table.mjs`), so versions cannot drift; the unreadable row of large icons is gone.
+
+## [0.1.491] — 2026-12-05
+### Changed
+- README: refreshed header (live badges for CI, security checks, core version, licence, last commit, code size; a wider technology icon row) and a new «На чём построено» table.
+
+## [0.1.490] — 2026-12-05
+### Fixed
+- `examples/workshop/assets/brand/logo.svg` was invalid XML (`--` inside a comment), so GitHub showed a broken picture in the README; a test now checks every SVG of the repository.
+### Added
+- Doctor check «TLS на узлах кластера»: PostgreSQL вместе с `https.mode: self-signed` (каждый узел выпускал бы свой сертификат).
+- Guide, «Кластер и перенос»: пример балансировщика (nginx, HAProxy) — TLS на балансировщике, `trustProxy`, SSE без буферизации, проверка живости по `/health`.
+
 ## [0.1.489] — 2026-12-05
 ### Fixed (CodeQL)
 - Trailing-slash and space handling without quadratic regular expressions (update check, integrity list, S3/WebDAV backup paths, PostgreSQL `RETURNING`, `orderBy`, number parsing); all slashes of a package name are escaped; backslashes are escaped in generated Markdown/regular expressions.

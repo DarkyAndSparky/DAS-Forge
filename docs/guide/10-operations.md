@@ -382,6 +382,41 @@ node bin/app.js alerts list                                            # пос�
 
 Проверено на трёх настоящих процессах на одной PostgreSQL (`examples/workshop/test/cluster.pg.test.js`): общие сеансы и данные, один ведущий, подхват при аварийном завершении ведущего.
 
+### Балансировщик перед узлами (пример)
+
+TLS завершается на балансировщике, узлы отвечают по HTTP во внутренней сети. На узлах: `server.https.mode: reverse-proxy`, `server.trustProxy` — адрес балансировщика (не `true`), порт узла закрыт снаружи. Сеансы общие (в базе), поэтому «липкие» сеансы не нужны. Потоки событий (SSE) требуют отключённой буферизации и длинного таймаута чтения.
+
+nginx (скачать: nginx.org/ru/download.html):
+```nginx
+upstream das_nodes { server 10.0.0.11:9002; server 10.0.0.12:9002; keepalive 16; }
+server {
+  listen 443 ssl; server_name app.example.org;
+  ssl_certificate     /etc/ssl/app.example.org.crt;
+  ssl_certificate_key /etc/ssl/app.example.org.key;
+  location / {
+    proxy_pass http://das_nodes;
+    proxy_http_version 1.1; proxy_set_header Connection "";
+    proxy_set_header Host $host; proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off; proxy_read_timeout 1h;   # SSE
+    client_max_body_size 50m;                     # не меньше лимита загрузок
+  }
+}
+```
+
+HAProxy (haproxy.org), та же схема:
+```
+frontend https_in
+  bind :443 ssl crt /etc/haproxy/app.example.org.pem
+  http-request set-header X-Forwarded-Proto https
+  default_backend das_nodes
+backend das_nodes
+  option httpchk GET /health
+  timeout server 1h
+  server n1 10.0.0.11:9002 check
+  server n2 10.0.0.12:9002 check
+```
+Живость проверяется по `/health`: во время остановки узел отвечает 503, и балансировщик перестаёт слать ему запросы до того, как закроются соединения. Узлы с одним и тем же сертификатом без балансировщика (`https.mode: standalone`) возможны, но сертификат придётся обновлять на каждом.
+
 ### Чек-лист перед переносом или запуском второго узла
 
 1. `app doctor` на текущем узле: нет `fail`, понятны `warn`.

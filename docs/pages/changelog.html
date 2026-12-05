@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>История изменений — DAS-Forge 0.1.489</title>
+<title>История изменений — DAS-Forge 0.1.494</title>
 <style>
 :root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#8a8f99;--accent:#f0975c;--line:rgba(217,123,63,.22);--mono:ui-monospace,Consolas,monospace;--ui:system-ui,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ec;--bg1:#eae5da;--bg2:#ddd5c4;--fg:#201d18;--dim:#6b6456;--accent:#a35420;--line:rgba(163,84,32,.28)}}
@@ -44,12 +44,29 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
   <text x="32" y="40" font-family="monospace" font-size="24" font-weight="700"
         fill="#0d0f12" text-anchor="middle">WS</text>
 </svg></div>
-<div><h1>История изменений</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.489 · <code>packages/core/CHANGELOG.md</code></p></div>
+<div><h1>История изменений</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.494 · <code>packages/core/CHANGELOG.md</code></p></div>
 </header>
 <main class="page">
 <h1 id="changelog-das-forge-core">Changelog — @das-forge/core</h1>
 <p>Формат по <a href="https://keepachangelog.com/">Keep a Changelog</a>, версии — <a href="https://semver.org/">SemVer</a>. Правило бампа и полная шкала версий — <a href="roadmap.html"><code>docs/archive/roadmap.md</code></a> §0.4 (архив; живой список незавершённого — <a href="open-work.html"><code>docs/internal/open-work.md</code></a>).</p>
 <h2 id="unreleased">[Unreleased]</h2>
+<h2 id="0-1-494-2026-12-05">[0.1.494] — 2026-12-05</h2>
+<h3 id="changed">Changed</h3>
+<ul><li>npm publishing: documentation and <code>release.yml</code> now prefer npm trusted publishing (OIDC, no stored token); the <code>NPM_TOKEN</code> path stays as a fallback because npm is restricting bypass-2FA tokens (account changes from August 2026, direct publishing from January 2027), with the stage-only token as a transition. Ready-made npm badge addresses are in the release guide.</li></ul>
+<h2 id="0-1-493-2026-12-05">[0.1.493] — 2026-12-05</h2>
+<h3 id="added">Added</h3>
+<ul><li>Workflow <code>scorecard.yml</code> (OpenSSF Scorecard, <code>ossf/scorecard-action</code> v2.6.0): weekly and on every push to <code>main</code>; the result goes to Security → Code scanning and to the README badge. The first run needs a public repository.</li></ul>
+<h2 id="0-1-492-2026-12-05">[0.1.492] — 2026-12-05</h2>
+<h3 id="changed">Changed</h3>
+<ul><li>README: the technology block is now grouped (platform, security, files and documents, monitoring, client on Tauri and Rust, quality, delivery) with badges showing logo, name and version. It is generated from the <code>package.json</code> and <code>Cargo.toml</code> files by <code>npm run docs</code> (<code>scripts/deps-table.mjs</code>), so versions cannot drift; the unreadable row of large icons is gone.</li></ul>
+<h2 id="0-1-491-2026-12-05">[0.1.491] — 2026-12-05</h2>
+<h3 id="changed">Changed</h3>
+<ul><li>README: refreshed header (live badges for CI, security checks, core version, licence, last commit, code size; a wider technology icon row) and a new «На чём построено» table.</li></ul>
+<h2 id="0-1-490-2026-12-05">[0.1.490] — 2026-12-05</h2>
+<h3 id="fixed">Fixed</h3>
+<ul><li><code>examples/workshop/assets/brand/logo.svg</code> was invalid XML (<code>--</code> inside a comment), so GitHub showed a broken picture in the README; a test now checks every SVG of the repository.</li></ul>
+<h3 id="added">Added</h3>
+<ul><li>Doctor check «TLS на узлах кластера»: PostgreSQL вместе с <code>https.mode: self-signed</code> (каждый узел выпускал бы свой сертификат).</li><li>Guide, «Кластер и перенос»: пример балансировщика (nginx, HAProxy) — TLS на балансировщике, <code>trustProxy</code>, SSE без буферизации, проверка живости по <code>/health</code>.</li></ul>
 <h2 id="0-1-489-2026-12-05">[0.1.489] — 2026-12-05</h2>
 <h3 id="fixed-codeql">Fixed (CodeQL)</h3>
 <ul><li>Trailing-slash and space handling without quadratic regular expressions (update check, integrity list, S3/WebDAV backup paths, PostgreSQL <code>RETURNING</code>, <code>orderBy</code>, number parsing); all slashes of a package name are escaped; backslashes are escaped in generated Markdown/regular expressions.</li><li>CodeQL no longer scans tests, browser tests and developer scripts (<code>.github/codeql/codeql-config.yml</code>).</li><li>The remaining findings are false positives or intended behaviour; the reasons are listed in <a href="open-work.html"><code>docs/internal/open-work.md</code></a> (section "CodeQL").</li></ul>

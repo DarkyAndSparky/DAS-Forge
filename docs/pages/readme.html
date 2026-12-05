@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>README репозитория — DAS-Forge 0.1.489</title>
+<title>README репозитория — DAS-Forge 0.1.494</title>
 <style>
 :root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#8a8f99;--accent:#f0975c;--line:rgba(217,123,63,.22);--mono:ui-monospace,Consolas,monospace;--ui:system-ui,'Segoe UI',sans-serif}
 @media (prefers-color-scheme:light){:root{--bg:#f4f1ec;--bg1:#eae5da;--bg2:#ddd5c4;--fg:#201d18;--dim:#6b6456;--accent:#a35420;--line:rgba(163,84,32,.28)}}
@@ -44,7 +44,7 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
   <text x="32" y="40" font-family="monospace" font-size="24" font-weight="700"
         fill="#0d0f12" text-anchor="middle">WS</text>
 </svg></div>
-<div><h1>README репозитория</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.489 · <code>README.md</code></p></div>
+<div><h1>README репозитория</h1><p><a href="../index.html">← Документация DAS-Forge</a> · версия ядра 0.1.494 · <code>README.md</code></p></div>
 </header>
 <main class="page">
 <p align="center">
@@ -53,17 +53,30 @@ main.page h1{color:var(--accent);font-size:28px}main.page h2{font-size:22px;marg
 <h1 align="center">DAS-Forge</h1>
 <p align="center">
   Общая платформа для внутренних приложений: безопасность, администрирование, переводы и оформление — один раз, в ядре.<br>
-  Документация для версии ядра <b><!--core-version-->0.1.489<!--/core-version--></b>
+  Документация для версии ядра <b><!--core-version-->0.1.494<!--/core-version--></b>
 </p>
 <p align="center">
-  <img alt="node" src="https://img.shields.io/badge/node-%3E%3D26-5fa06a?style=flat-square">
-  <img alt="express" src="https://img.shields.io/badge/express-5-444?style=flat-square">
-  <img alt="zod" src="https://img.shields.io/badge/zod-4-3068b7?style=flat-square">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square">
+  <a href="https://github.com/DarkyAndSparky/DAS-Forge/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DarkyAndSparky/DAS-Forge/ci.yml?branch=main&label=CI&style=flat-square"></a>
+  <a href="https://github.com/DarkyAndSparky/DAS-Forge/actions/workflows/security.yml"><img alt="security" src="https://img.shields.io/github/actions/workflow/status/DarkyAndSparky/DAS-Forge/security.yml?branch=main&label=security&style=flat-square"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/DarkyAndSparky/DAS-Forge"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/DarkyAndSparky/DAS-Forge/badge"></a>
+  <img alt="version" src="https://img.shields.io/github/package-json/v/DarkyAndSparky/DAS-Forge?filename=packages%2Fcore%2Fpackage.json&label=core&style=flat-square&color=0f766e">
+  <img alt="license" src="https://img.shields.io/github/license/DarkyAndSparky/DAS-Forge?style=flat-square&color=blue">
+  <img alt="last commit" src="https://img.shields.io/github/last-commit/DarkyAndSparky/DAS-Forge?style=flat-square">
+  <img alt="code size" src="https://img.shields.io/github/languages/code-size/DarkyAndSparky/DAS-Forge?style=flat-square">
 </p>
-<p align="center">
-  <img alt="stack" src="https://skillicons.dev/icons?i=nodejs,express,sqlite,docker,vitest&perline=5">
-</p>
+<h2 id="на-чём-построено">На чём построено</h2>
+<p>Блок собирается из <code>package.json</code> и <code>Cargo.toml</code> командой <code>npm run docs</code>, поэтому версии не расходятся с кодом. Подробный список с лицензиями и назначением — в <a href="../index.html#dependencies">руководстве по зависимостям</a>.</p>
+<!--stack-->
+| Блок | Технологии |
+|---|---|
+| **Платформа** | <img alt="Node.js ≥26" src="https://img.shields.io/badge/Node.js-%E2%89%A526-5fa06a?style=flat-square&logo=nodedotjs&logoColor=white"> <img alt="Express 5.3" src="https://img.shields.io/badge/Express-5.3-444444?style=flat-square&logo=express&logoColor=white"> <img alt="Zod 4.6" src="https://img.shields.io/badge/Zod-4.6-3068b7?style=flat-square&logo=zod&logoColor=white"> <img alt="node:sqlite встроен" src="https://img.shields.io/badge/node%3Asqlite-%D0%B2%D1%81%D1%82%D1%80%D0%BE%D0%B5%D0%BD-0f80cc?style=flat-square&logo=sqlite&logoColor=white"> <img alt="PostgreSQL (pg) 8.23" src="https://img.shields.io/badge/PostgreSQL%20(pg)-8.23-336791?style=flat-square&logo=postgresql&logoColor=white"> <img alt="pino 10.4" src="https://img.shields.io/badge/pino-10.4-687634?style=flat-square"> <img alt="nodemailer 10.6" src="https://img.shields.io/badge/nodemailer-10.6-22b573?style=flat-square"> |
+| **Безопасность** | <img alt="argon2 0.45" src="https://img.shields.io/badge/argon2-0.45-7f1d1d?style=flat-square"> <img alt="helmet 8.3" src="https://img.shields.io/badge/helmet-8.3-1f2937?style=flat-square"> <img alt="express-rate-limit 8.7" src="https://img.shields.io/badge/express--rate--limit-8.7-374151?style=flat-square"> <img alt="otplib 13.6" src="https://img.shields.io/badge/otplib-13.6-0f766e?style=flat-square"> <img alt="DOMPurify 3.5" src="https://img.shields.io/badge/DOMPurify-3.5-0f766e?style=flat-square"> <img alt="ssh2 1.17" src="https://img.shields.io/badge/ssh2-1.17-4b5563?style=flat-square"> <img alt="ldapts 9.3" src="https://img.shields.io/badge/ldapts-9.3-4b5563?style=flat-square"> |
+| **Файлы и документы** | <img alt="sharp 0.35" src="https://img.shields.io/badge/sharp-0.35-99cc00?style=flat-square"> <img alt="docx 9.16" src="https://img.shields.io/badge/docx-9.16-2b579a?style=flat-square&logo=microsoftword&logoColor=white"> <img alt="yauzl 3.4" src="https://img.shields.io/badge/yauzl-3.4-6b7280?style=flat-square"> <img alt="yazl 3.3" src="https://img.shields.io/badge/yazl-3.3-6b7280?style=flat-square"> <img alt="qrcode 1.5" src="https://img.shields.io/badge/qrcode-1.5-111827?style=flat-square"> |
+| **Мониторинг и язык** | <img alt="Prometheus client 0.16" src="https://img.shields.io/badge/Prometheus%20client-0.16-e6522c?style=flat-square&logo=prometheus&logoColor=white"> <img alt="i18next 27.2" src="https://img.shields.io/badge/i18next-27.2-26a69a?style=flat-square&logo=i18next&logoColor=white"> |
+| **Клиент (Tauri)** | <img alt="Tauri 2" src="https://img.shields.io/badge/Tauri-2-ffc131?style=flat-square&logo=tauri&logoColor=white"> <img alt="Rust edition 2021" src="https://img.shields.io/badge/Rust-edition%202021-b7410e?style=flat-square&logo=rust&logoColor=white"> <img alt="keyring 3" src="https://img.shields.io/badge/keyring-3-8a3b0c?style=flat-square&logo=rust&logoColor=white"> <img alt="tauri-plugin-http 2" src="https://img.shields.io/badge/tauri--plugin--http-2-c28f0d?style=flat-square&logo=tauri&logoColor=white"> <img alt="Tauri CLI 2" src="https://img.shields.io/badge/Tauri%20CLI-2-ffc131?style=flat-square&logo=tauri&logoColor=white"> |
+| **Качество** | <img alt="Vitest 5.1" src="https://img.shields.io/badge/Vitest-5.1-6e9f18?style=flat-square&logo=vitest&logoColor=white"> <img alt="ESLint 10.16" src="https://img.shields.io/badge/ESLint-10.16-4b32c3?style=flat-square&logo=eslint&logoColor=white"> <img alt="Playwright 1.65" src="https://img.shields.io/badge/Playwright-1.65-2ead33?style=flat-square&logo=playwright&logoColor=white"> <img alt="TypeScript 7" src="https://img.shields.io/badge/TypeScript-7-3178c6?style=flat-square&logo=typescript&logoColor=white"> <img alt="CodeQL GitHub" src="https://img.shields.io/badge/CodeQL-GitHub-24292f?style=flat-square&logo=github&logoColor=white"> <img alt="Trivy образ Docker" src="https://img.shields.io/badge/Trivy-%D0%BE%D0%B1%D1%80%D0%B0%D0%B7%20Docker-1904da?style=flat-square&logo=aqua&logoColor=white"> <img alt="gitleaks секреты" src="https://img.shields.io/badge/gitleaks-%D1%81%D0%B5%D0%BA%D1%80%D0%B5%D1%82%D1%8B-8b0000?style=flat-square"> <img alt="Dependabot зависимости" src="https://img.shields.io/badge/Dependabot-%D0%B7%D0%B0%D0%B2%D0%B8%D1%81%D0%B8%D0%BC%D0%BE%D1%81%D1%82%D0%B8-025e8c?style=flat-square&logo=dependabot&logoColor=white"> |
+| **Поставка** | <img alt="Docker node:26" src="https://img.shields.io/badge/Docker-node%3A26-2496ed?style=flat-square&logo=docker&logoColor=white"> <img alt="GitHub Actions CI и выпуск" src="https://img.shields.io/badge/GitHub%20Actions-CI%20%D0%B8%20%D0%B2%D1%8B%D0%BF%D1%83%D1%81%D0%BA-2088ff?style=flat-square&logo=githubactions&logoColor=white"> <img alt="systemd служба Linux" src="https://img.shields.io/badge/systemd-%D1%81%D0%BB%D1%83%D0%B6%D0%B1%D0%B0%20Linux-333333?style=flat-square&logo=linux&logoColor=white"> <img alt="PowerShell Windows" src="https://img.shields.io/badge/PowerShell-Windows-5391fe?style=flat-square&logo=powershell&logoColor=white"> <img alt="nginx · HAProxy балансировщик" src="https://img.shields.io/badge/nginx%20%C2%B7%20HAProxy-%D0%B1%D0%B0%D0%BB%D0%B0%D0%BD%D1%81%D0%B8%D1%80%D0%BE%D0%B2%D1%89%D0%B8%D0%BA-009639?style=flat-square&logo=nginx&logoColor=white"> |
+<!--/stack-->
 <h2 id="что-это">Что это</h2>
 <p>Ядро (<code>@das-forge/core</code>) для внутренних веб-приложений на Node.js и Express: всё, что обычно пишут заново в каждом проекте, уже работает «из коробки». Приложение подключает ядро и настраивает его опциями, а не переписывает.</p>
 <p><strong>Что внутри</strong></p>

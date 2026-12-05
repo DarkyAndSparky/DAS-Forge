@@ -27,8 +27,9 @@ const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N
 const REPO_URL = (() => {
   try { return JSON.parse(readFileSync(path.join(root, 'packages/core/package.json'), 'utf8')).repository.url.replace(/^git\+/, '').replace(/\.git$/, ''); } catch { return ''; }
 })();
-import { updateDependencyGuide } from './deps-table.mjs';
-updateDependencyGuide(); // the dependency tables come from the package.json files
+import { updateDependencyGuide, updateReadmeStack } from './deps-table.mjs';
+updateDependencyGuide();
+updateReadmeStack(); // the README technology block too // the dependency tables come from the package.json files
 const guideDir = path.join(root, 'docs/guide');
 const guideIds = new Map(readdirSync(guideDir).filter((f) => /^\d+-.*\.md$/.test(f)).map((f) => [path.join(guideDir, f), f.replace(/^\d+-/, '').replace(/\.md$/, '')]));
 /** Markdown files other than the guides that got a page of their own: absolute path -> page name. */
