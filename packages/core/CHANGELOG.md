@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [0.1.489] — 2026-12-05
+### Fixed (CodeQL)
+- Trailing-slash and space handling without quadratic regular expressions (update check, integrity list, S3/WebDAV backup paths, PostgreSQL `RETURNING`, `orderBy`, number parsing); all slashes of a package name are escaped; backslashes are escaped in generated Markdown/regular expressions.
+- CodeQL no longer scans tests, browser tests and developer scripts (`.github/codeql/codeql-config.yml`).
+- The remaining findings are false positives or intended behaviour; the reasons are listed in `docs/internal/open-work.md` (section "CodeQL").
+
 ## [0.1.488] — 2026-12-05
 ### Fixed
 - Browser tests (`examples/workshop/e2e/start.js`) ran the synchronous migrator on the workshop's async migrations and could not start; now `runMigrationsAsync`.

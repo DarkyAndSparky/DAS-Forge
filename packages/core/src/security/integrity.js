@@ -1,4 +1,5 @@
 import { createHash, createPrivateKey, createPublicKey, sign } from 'node:crypto';
+import { trimTrailingSlashes } from '../util/trim-slashes.js';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { resolveEnvRef } from '../logs/sinks.js';
@@ -32,7 +33,7 @@ export function collectFiles(rootDir, include) {
     if (st.isDirectory()) { for (const n of readdirSync(abs).sort()) if (!SKIP.has(n)) walk(path.join(abs, n), `${rel}/${n}`); }
     else if (st.isFile()) out[rel] = hashFile(abs);
   };
-  for (const inc of include) walk(path.resolve(rootDir, inc), inc.replace(/\\/g, '/').replace(/\/+$/, ''));
+  for (const inc of include) walk(path.resolve(rootDir, inc), trimTrailingSlashes(inc.replaceAll('\\', '/')));
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 

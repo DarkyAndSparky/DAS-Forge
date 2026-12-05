@@ -81,7 +81,9 @@ function orderSql(orderBy) {
   const items = Array.isArray(orderBy) ? orderBy : [orderBy];
   return items
     .map((item) => {
-      assertSafeIdentifier(String(item).replace(/\s+(ASC|DESC)$/i, ''), 'orderBy');
+      const text = String(item).trimEnd();
+      const dir = /(?:^|\s)(ASC|DESC)$/i.exec(text);
+      assertSafeIdentifier((dir ? text.slice(0, dir.index) : text).trimEnd(), 'orderBy');
       return item;
     })
     .join(', ');

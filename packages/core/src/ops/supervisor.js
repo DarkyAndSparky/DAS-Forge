@@ -36,6 +36,7 @@ export function probeHealth(url, timeoutMs = 5000) {
     let u; try { u = new URL(url); } catch { return resolve(false); }
     if (!LOOPBACK.has(u.hostname)) return resolve(false);
     const mod = u.protocol === 'https:' ? https : http;
+    // The probe only ever talks to this machine (loopback is checked above) and the app's own certificate is usually self-issued.
     const req = mod.get(u, { timeout: timeoutMs, rejectUnauthorized: false, headers: { 'user-agent': 'das-supervisor' } }, (res) => { res.resume(); resolve(res.statusCode >= 200 && res.statusCode < 300); });
     req.on('timeout', () => { req.destroy(); resolve(false); });
     req.on('error', () => resolve(false));

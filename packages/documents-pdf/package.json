@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/documents-pdf",
-  "version": "0.1.488",
+  "version": "0.1.489",
   "description": "PDF reader for the DAS-Forge `documents` module: text, properties and a report of what else the file carries (scripts, attachments, hidden text), over unpdf.",
   "type": "module",
   "license": "MIT",

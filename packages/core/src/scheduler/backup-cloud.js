@@ -90,7 +90,7 @@ export function createS3Target(destination, { env = process.env, subdir = '', fi
   const cfg = S3DestinationConfigSchema.parse(destination.config ?? {});
   const sub = assertSubdir(subdir);
   const endpoint = assertUrl(cfg.endpoint, cfg.allowHttp, `storage "${destination.id}" (s3) endpoint`);
-  const dirPrefix = [cfg.prefix.replace(/^\/+|\/+$/g, ''), sub].filter(Boolean).join('/');
+  const dirPrefix = [trimTrailingSlashes(cfg.prefix).replace(/^\/+/, ''), sub].filter(Boolean).join('/');
   const listPrefix = dirPrefix ? `${dirPrefix}/` : '';
   const keyOf = (name) => `${listPrefix}${assertPlainName(name)}`;
   const creds = () => ({ accessKeyId: resolveEnvRef(cfg.accessKeyId, env), secretAccessKey: resolveEnvRef(cfg.secretAccessKey, env) });
@@ -174,7 +174,7 @@ export function createWebdavTarget(destination, { env = process.env, subdir = ''
   const sub = assertSubdir(subdir);
   const base = assertUrl(cfg.url, cfg.allowHttp, `storage "${destination.id}" (webdav) url`);
   const root = new URL(base.href);
-  root.pathname = `${trimTrailingSlashes(base.pathname)}/${[...cfg.remotePath.split('/').filter(Boolean)].map(rfc3986).join('/')}`.replace(/\/+$/, '');
+  root.pathname = trimTrailingSlashes(`${trimTrailingSlashes(base.pathname)}/${[...cfg.remotePath.split('/').filter(Boolean)].map(rfc3986).join('/')}`);
   const dirUrl = () => `${root.origin}${root.pathname}${sub ? `/${rfc3986(sub)}` : ''}`;
   const fileUrl = (name) => `${dirUrl()}/${rfc3986(assertPlainName(name))}`;
   const auth = () => (cfg.bearerToken ? `Bearer ${resolveEnvRef(cfg.bearerToken, env)}` : `Basic ${Buffer.from(`${cfg.username}:${resolveEnvRef(cfg.password, env)}`).toString('base64')}`);

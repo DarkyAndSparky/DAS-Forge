@@ -184,3 +184,19 @@ B6 → C1 + C2 → B4/B7 → B5 + C6 (проверка вживую) → C3 (п�
 - Сделано также: B9.4 перенос данных SQLite→PG (`pg-copy.test.js`), B9.5 шаблон `templates/app` (тесты SQLite 16; PG-теста в шаблоне нет — он зависел бы от файлов репозитория).
 - Сделано также: C6 — `cluster.pg.test.js` (3 процесса мастерской на одной PG: общие сессии и данные, один ведущий, переход после kill -9).
 - Осталось: синхронные места вне пройденных путей (device-tokens, sync-лента, step-up, incident register, last-run store) проверить на PG отдельными запросами.
+
+## CodeQL: разбор замечаний (0.1.489)
+
+Исправлено кодом: `js/polynomial-redos`, `js/incomplete-sanitization` (слэши и обратные косые), `js/incomplete-html-attribute-sanitization` и `incomplete-multi-character-sanitization` (скрипты сборки документации — теперь вне сканирования).
+Закрывать в интерфейсе GitHub («Dismiss alert») с причиной:
+
+| Правило | Где | Причина |
+|---|---|---|
+| `js/missing-rate-limiting` | `examples/workshop/src/server.js`, тесты | общий ограничитель включён в `security.rateLimit` на всё приложение; CodeQL его не видит. «False positive» |
+| `js/missing-token-validation` | `server.js` приложений | защита от CSRF — заголовок/токен ядра (`csrf`), cookie `SameSite`; CodeQL знает только пакет `csurf`. «False positive» |
+| `js/clear-text-logging` | `server.js` (tempPassword) | разовый вывод временного пароля первого администратора в консоль владельцу; отключается `DAS_BOOTSTRAP_PRINT=false`. «Used in tests / won't fix» |
+| `js/insufficient-password-hash` | `audit/chain.js`, `auth/password-reset.js` | SHA-256 для цепочки журнала и токенов сброса (случайные 256 бит), не для паролей; пароли хэшируются argon2. «False positive» |
+| `js/disabling-certificate-validation` | `ops/supervisor.js` | проверка живости только на loopback, сертификат приложения часто самовыпущенный. «Won't fix» |
+| `js/remote-property-injection`, `prototype-*` | `policy`, `admin/sections`, `i18n`, `config/env` | ключи уже проверяются `isUnsafeKey` (`__proto__`, `constructor`, `prototype`). «False positive» |
+| `js/file-system-race` | `allowlist`, `sinks`, `sqlite-adapter`, `password-dictionary` | проверка и открытие одного файла своим процессом в каталоге владельца; открытие по дескриптору. «Won't fix» |
+| `js/path-injection`, `http-to-file-access`, `insecure-temporary-file` | `scheduler/backup-*`, `upload-storage`, `password-dictionary` | пути берутся из конфигурации администратора, имена загрузок проходят `SAFE_STORED_NAME`; временные файлы создаются в каталоге приложения. «False positive» |

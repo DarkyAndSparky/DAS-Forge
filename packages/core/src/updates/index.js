@@ -10,6 +10,7 @@
  * `updatePlan` turns the answer into the ordered commands: read the changes, make a backup, install, migrate, check, restart,
  * and how to go back. `updateChecks` is the same answer in the shape of a `doctor` check.
  */
+import { trimTrailingSlashes } from '../util/trim-slashes.js';
 import semver from 'semver';
 import { safeFetch } from '../http/safe-fetch.js';
 import { assertOutboundUrl } from '../http/outbound.js';
@@ -66,9 +67,9 @@ export async function checkForUpdate({ name, current, source = { type: 'npm' }, 
       if (!res.ok) throw new Error(`GitHub answered ${res.status}`);
       latest = cleanVersion((await res.json())?.tag_name);
     } else {
-      const registry = (source.registry ?? NPM).replace(/\/+$/, '');
+      const registry = trimTrailingSlashes(source.registry ?? NPM);
       assertOutboundUrl(registry, { label: 'registry', protocols: ['https:', 'http:'] });
-      const res = await fetchFn(`${registry}/${name.replace('/', '%2F')}`, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/vnd.npm.install-v1+json, application/json' } });
+      const res = await fetchFn(`${registry}/${name.replaceAll('/', '%2F')}`, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/vnd.npm.install-v1+json, application/json' } });
       if (res.status === 404) throw new Error('the package is not published yet');
       if (!res.ok) throw new Error(`the registry answered ${res.status}`);
       const doc = await res.json();

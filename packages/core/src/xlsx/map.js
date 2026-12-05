@@ -17,7 +17,7 @@ function toNumber(v) {
   if (comma >= 0 && dot >= 0) s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   else if (comma >= 0) s = s.indexOf(',') !== comma ? s.replace(/,/g, '') : s.replace(',', '.');
   else if (s.indexOf('.') !== dot) s = s.replace(/\./g, '');
-  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : null;
+  return /^[+-]?(\d+(?:\.\d*)?|\.\d+)$/.test(s) ? Number(s) : null;
 }
 
 function toDate(v) {

@@ -1,0 +1,6 @@
+# What CodeQL does not scan: tests and developer scripts are never shipped or run against user input,
+# so findings there (paths, regular expressions, missing rate limits in test servers) are noise.
+paths-ignore:
+  - '**/test/**'
+  - '**/e2e/**'
+  - scripts

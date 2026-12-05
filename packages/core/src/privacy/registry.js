@@ -73,7 +73,7 @@ export function formatProcessingRegistry(registry, { format = 'md', lang = 'ru' 
   if (format === 'csv') {
     return writeCsv([['id', ...COLS.map((c) => HEAD[L][c])], ...rows.map((r) => [r.id, ...COLS.map((c) => r[c])])], { excel: L, quoteAll: true });
   }
-  const cell = (v) => String(v ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const cell = (v) => String(v ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
   const title = L === 'ru' ? '# Реестр обработки персональных данных' : '# Register of personal-data processing';
   return [title, '', `| ID | ${COLS.map((c) => HEAD[L][c]).join(' | ')} |`, `|${'---|'.repeat(COLS.length + 1)}`, ...rows.map((r) => `| ${cell(r.id)} | ${COLS.map((c) => cell(r[c])).join(' | ')} |`)].join('\n');
 }

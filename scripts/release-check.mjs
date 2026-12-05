@@ -34,7 +34,7 @@ for (const f of ['SECURITY.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'SUPPOR
 }
 
 const changelog = read('packages/core/CHANGELOG.md');
-const escaped = pkg.version.replace(/\./g, '\\.');
+const escaped = pkg.version.replace(/[.\\]/g, '\\$&');
 const m = new RegExp(`^## \\[${escaped}\\][^\\n]*\\n([\\s\\S]*?)(?=^## \\[|(?![\\s\\S]))`, 'm').exec(changelog);
 if (!m) problems.push(`CHANGELOG.md has no "## [${pkg.version}]" entry`);
 else if (m[1].trim().length < 20) problems.push(`the CHANGELOG entry for ${pkg.version} is empty`);

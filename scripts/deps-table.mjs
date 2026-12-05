@@ -13,7 +13,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => JSON.parse(readFileSync(path.join(root, p), 'utf8'));
 const guide = path.join(root, 'docs/guide/12-dependencies.md');
 
-const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
+const cell = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 
 function coreTable() {
   const pkg = read('packages/core/package.json');

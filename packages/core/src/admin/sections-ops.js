@@ -152,7 +152,7 @@ export async function checkLatest(names, { fetchFn = globalThis.fetch, timeoutMs
     while (queue.length) {
       const name = queue.shift();
       try {
-        const r = await fetchFn(`https://registry.npmjs.org/${name.replace('/', '%2F')}/latest`, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } });
+        const r = await fetchFn(`https://registry.npmjs.org/${name.replaceAll('/', '%2F')}/latest`, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } });
         if (!r.ok) errors[name] = `HTTP ${r.status}`;
         const v = r.ok ? (await r.json()).version : null;
         out[name] = typeof v === 'string' && VERSION_RE.test(v) ? v : null; // only a plain semver is shown and offered in the copy-paste command

@@ -136,7 +136,7 @@ export async function createPostgresDatabase(options = {}) {
       let text = translate(sql, 'postgres');
       const table = insertTable(text);
       const wantsId = table !== null && !hasReturning(text) && (await hasId(table));
-      if (wantsId) text = `${text.replace(/;?\s*$/, '')} RETURNING id`;
+      if (wantsId) text = `${text.trimEnd().replace(/;$/, '')} RETURNING id`;
       const r = await query(text, params);
       return { changes: r.rowCount ?? 0, lastInsertRowid: wantsId ? Number(r.rows[0]?.id ?? 0) : 0 };
     },
