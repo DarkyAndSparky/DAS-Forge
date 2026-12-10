@@ -14,7 +14,7 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 
 export class IntegrationError extends Error {
-  /** @param {string} code @param {string} message @param {object} [extra] */
+  /** @param {string} code @param {string} message @param {Record<string, any>} [extra] */
   constructor(code, message, extra = {}) {
     super(message);
     this.name = 'IntegrationError';

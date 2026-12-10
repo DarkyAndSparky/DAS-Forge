@@ -9,7 +9,7 @@ import { asyncDb } from '../database/index.js';
  * Cost: one small write per limited request. Keep the in-memory default for a single process.
  *
  * @param {object} opts
- * @param {object} opts.db - database (any driver)
+ * @param {Record<string, any>} opts.db - database (any driver)
  * @param {string} [opts.table='rate_limits']
  * @param {string} [opts.prefix=''] - separates several limiters sharing a table
  * @param {() => number} [opts.now]

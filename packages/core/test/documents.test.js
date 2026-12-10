@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { defaultZip } from '../src/xlsx/zip-backend.js';
+import { defaultZip } from '../src/office/zip-backend.js';
 import { readDocument, inspectDocument, readDocumentIsolated, DocumentError, isPdf } from '../src/documents/index.js';
 
 const zipOf = (files) => defaultZip.write(Object.entries(files).map(([n, c]) => [n, Buffer.from(c)]));

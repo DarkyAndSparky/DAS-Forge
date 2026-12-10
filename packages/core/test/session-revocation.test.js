@@ -94,7 +94,6 @@ describe('signing a person out everywhere also signs out their devices', () => {
   it('destroyUserSessionsAsync revokes device tokens; devices:false and exceptSessionId leave them', async () => {
     const { createSqliteAdapter } = await import('../src/database/index.js');
     const { ensureAuthTables } = await import('../src/auth/schema.js');
-    const { destroyUserSessions } = await import('../src/auth/sessions.js');
     const { destroyUserSessionsAsync } = await import('../src/auth/async.js');
     const { createDeviceTokens } = await import('../src/device-tokens/index.js');
     const db = createSqliteAdapter({ file: ':memory:' });

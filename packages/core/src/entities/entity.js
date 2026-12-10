@@ -47,7 +47,7 @@ const snake = (s) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * @param {object} def - see ADR-0012
+ * @param {Record<string, any>} def - see ADR-0012
  * @returns {Readonly<object>} the entity: the checked definition plus `validate`, `ddl`, `toStorage`, `fromStorage`, `publicShape`
  */
 export function defineEntity(def) {

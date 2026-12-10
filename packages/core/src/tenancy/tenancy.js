@@ -37,7 +37,7 @@ const name = (v, what) => {
   return v.trim();
 };
 
-/** @param {object} db @param {{now?: () => Date, newId?: () => string}} [o] */
+/** @param {Record<string, any>} db @param {{now?: () => Date, newId?: () => string}} [o] */
 export function createTenancy(db, { now = () => new Date(), newId = randomUUID } = {}) {
   const a = asyncDb(db);
   let ready = null;

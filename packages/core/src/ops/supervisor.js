@@ -46,32 +46,49 @@ export function probeHealth(url, timeoutMs = 5000) {
 /**
  * @param {{command: string[], cwd?: string, env?: object, dir: string, healthUrl?: string|null, healthIntervalMs?: number, healthTimeoutMs?: number,
  *   healthFailures?: number, startGraceMs?: number, stopTimeoutMs?: number, restartBaseMs?: number, restartMaxMs?: number, stableMs?: number,
- *   rapidLimit?: number, rapidWindowMs?: number, allowWebStop?: boolean, log?: (e: object) => void, spawn?: typeof nodeSpawn, probe?: (url: string, ms: number) => Promise<boolean>, now?: () => number}} o
+ *   rapidLimit?: number, rapidWindowMs?: number, allowWebStop?: boolean, runAs?: {uid: number, gid: number, name?: string}|null, getuid?: () => number, beforeLaunch?: () => ({ok: boolean, problems?: string[]}|Promise<{ok: boolean, problems?: string[]}>), log?: (e: object) => void, spawn?: typeof nodeSpawn, probe?: (url: string, ms: number) => Promise<boolean>, now?: () => number}} o
  */
 export function createSupervisor(o) {
   const { command, cwd = process.cwd(), dir, healthUrl = null, healthIntervalMs = 15_000, healthTimeoutMs = 5000, healthFailures = 4, startGraceMs = 60_000, stopTimeoutMs = 35_000,
     restartBaseMs = 1000, restartMaxMs = 60_000, stableMs = 120_000, rapidLimit = 5, rapidWindowMs = 300_000, allowWebStop = false } = o;
   const log = o.log ?? (() => {});
   const spawn = o.spawn ?? nodeSpawn;
+  // A6: the supervisor (root) starts the application under another, unprivileged account; the app cannot read control.token or touch the supervisor
+  const runAs = o.runAs ?? null;
+  const getuid = o.getuid ?? (() => process.getuid?.() ?? -1);
   const probe = o.probe ?? probeHealth;
   const now = o.now ?? Date.now;
   const paths = supervisorPaths(dir);
+  /** Asked before EVERY start of the child (first start, restart after a crash or a hang, manual start). `{ ok: false }` refuses it. */
+  const beforeLaunch = o.beforeLaunch ?? null;
 
   let state = 'stopped'; let child = null; let startedAt = null; let timer = null; let healthTimer = null; let epoch = 0;
   let crashes = 0; let totalRestarts = 0; let recent = []; let lastExit = null; let health = { ok: null, at: null, failures: 0 };
-  let exitWaiters = [];
+  let exitWaiters = []; let blocked = null;
   let token = null; let webToken = null; let server = null; let denied = []; let lockedUntil = 0;
 
   const set = (s, extra = {}) => { if (state !== s) log({ event: 'state', from: state, to: s, ...extra }); state = s; };
-  const status = () => ({ state, pid: child?.pid ?? null, startedAt, uptimeMs: child && startedAt ? now() - startedAt : 0, restarts: totalRestarts, lastExit, health: { ...health }, recentRestarts: recent.length, webStop: allowWebStop, healthUrl: healthUrl ? 'configured' : null });
+  const status = () => ({ state, pid: child?.pid ?? null, startedAt, uptimeMs: child && startedAt ? now() - startedAt : 0, restarts: totalRestarts, lastExit, health: { ...health }, recentRestarts: recent.length, webStop: allowWebStop, healthUrl: healthUrl ? 'configured' : null, blocked });
 
   function clearTimers() { clearTimeout(timer); clearInterval(healthTimer); timer = null; healthTimer = null; }
 
-  function launch() {
+  async function launch() {
     clearTimers();
+    if (beforeLaunch) {
+      let verdict;
+      try { verdict = await beforeLaunch(); } catch (err) { verdict = { ok: false, problems: [`the check itself failed: ${String(err?.message ?? err).slice(0, 200)}`] }; }
+      if (verdict && verdict.ok === false) {
+        // A changed file is not a blip that a restart cures: stay down (no restart loop) until someone fixes it and says "start".
+        blocked = { at: new Date(now()).toISOString(), problems: (verdict.problems ?? []).slice(0, 20) };
+        set('blocked', { problems: blocked.problems });
+        log({ event: 'launch-refused', problems: blocked.problems });
+        return;
+      }
+    }
+    blocked = null;
     epoch += 1; const mine = epoch;
     health = { ok: null, at: null, failures: 0 };
-    const c = spawn(command[0], command.slice(1), { cwd, stdio: 'inherit', windowsHide: true, shell: false, env: { ...process.env, ...(o.env ?? {}), DAS_SUPERVISED: 'supervisor', DAS_SUPERVISOR_DIR: paths.dir, ...(webToken ? { DAS_SUPERVISOR_TOKEN: webToken } : {}) } });
+    const c = spawn(command[0], command.slice(1), { cwd, stdio: 'inherit', windowsHide: true, shell: false, ...(runAs ? { uid: runAs.uid, gid: runAs.gid } : {}), env: { ...process.env, ...(o.env ?? {}), DAS_SUPERVISED: 'supervisor', DAS_SUPERVISOR_DIR: paths.dir, ...(runAs ? { DAS_RUN_AS: runAs.name ?? String(runAs.uid) } : {}), ...(webToken ? { DAS_SUPERVISOR_TOKEN: webToken } : {}) } });
     child = c; startedAt = now(); set('starting', { pid: c.pid });
     c.on('error', (err) => { log({ event: 'spawn-error', message: String(err.message).slice(0, 200) }); });
     c.on('exit', (code, signal) => onExit(mine, code, signal));
@@ -112,7 +129,7 @@ export function createSupervisor(o) {
     lastExit = { code, signal, at: new Date(now()).toISOString(), reason, ranMs };
     child = null; clearTimers(); log({ event: 'exit', code, signal, reason });
     const waiters = exitWaiters; exitWaiters = []; waiters.forEach((w) => w());
-    if (wasStopping && (reason === 'manual' || reason === 'shutdown')) { set('stopped'); if (wantStart) { wantStart = false; crashes = 0; recent = []; launch(); } return; }
+    if (wasStopping && (reason === 'manual' || reason === 'shutdown')) { set('stopped'); if (wantStart) { wantStart = false; crashes = 0; recent = []; void launch(); } return; }
     // crashed or hung: restart with a growing pause, unless it keeps happening
     if (ranMs >= stableMs) crashes = 0;
     crashes += 1; totalRestarts += 1;
@@ -120,20 +137,24 @@ export function createSupervisor(o) {
     if (recent.length > rapidLimit) { set('failed'); log({ event: 'gave-up', restartsInWindow: recent.length, windowMs: rapidWindowMs }); return; }
     const wait = backoffDelay(crashes, { baseMs: restartBaseMs, maxMs: restartMaxMs });
     set('backoff', { inMs: wait });
-    timer = setTimeout(() => { timer = null; if (state === 'backoff') launch(); }, wait);
+    timer = setTimeout(() => { timer = null; if (state === 'backoff') void launch(); }, wait);
   }
 
-  async function start() { if (child || state === 'stopping') return; crashes = 0; recent = []; launch(); }
+  async function start() { if (child || state === 'stopping') return; crashes = 0; recent = []; await launch(); }
   async function stop(reason = 'manual') { clearTimers(); if (!child) { set('stopped'); return; } await terminate(reason); }
   async function restart() {
     clearTimers();
-    if (!child) { crashes = 0; recent = []; launch(); return; }
+    if (!child) { crashes = 0; recent = []; await launch(); return; }
     wantStart = true; await terminate('manual');
   }
 
   // ---- control channel
   function startControl() {
-    mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
+    if (runAs && getuid() !== 0) throw new Error('runAs: only a supervisor that runs as root can start the application under another account');
+    // with another account for the app the folder must be passable (x) for it, so that it can reach the socket; the tokens stay 0600 (the app gets the web token in its environment)
+    const dirMode = runAs ? 0o711 : 0o700;
+    mkdirSync(paths.dir, { recursive: true, mode: dirMode });
+    try { chmodSync(paths.dir, dirMode); } catch { /* windows */ }
     token = randomBytes(32).toString('hex'); webToken = randomBytes(32).toString('hex');
     for (const [f, t] of [[paths.tokenFile, token], [paths.webTokenFile, webToken]]) {
       writeFileSync(f, t, { mode: 0o600 });
@@ -152,7 +173,7 @@ export function createSupervisor(o) {
     });
     return new Promise((resolve, reject) => {
       server.once('error', reject);
-      server.listen(paths.socket, () => { try { chmodSync(paths.socket, 0o600); } catch { /* windows pipe */ } resolve(undefined); });
+      server.listen(paths.socket, () => { try { chmodSync(paths.socket, runAs ? 0o666 : 0o600); } catch { /* windows pipe */ } resolve(undefined); });
     });
   }
   const same = (given, want) => { const x = Buffer.from(String(given ?? '')); const y = Buffer.from(want); return x.length === y.length && timingSafeEqual(x, y); };

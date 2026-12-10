@@ -13,7 +13,7 @@ import { ensureAuthTables } from './schema.js';
 export const hashResetToken = (token) => createHash('sha256').update(String(token)).digest('hex');
 
 /**
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {number} userId
  * @param {{ttlMinutes?: number, now?: number}} [opts]
  * @returns {{token: string, expiresAt: string}}

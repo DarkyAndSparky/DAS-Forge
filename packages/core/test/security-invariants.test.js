@@ -24,7 +24,8 @@ describe('dangerous constructs', () => {
     // child_process only in media/probe.js: execFile of ffprobe by an absolute path, no shell, fixed argument list, timeout, output limit, reduced environment.
     // health/checks/external.js: doctor starts `<configured program> version` (rclone) with a fixed argument, no shell, 5 s limit, output cap. And in scheduler/backup-cloud.js: spawn of the `rclone` program (storage type "rclone") - no shell, fixed argument lists, the remote name checked by the schema (cannot start with "-"), timeout, output limit.
     // ops/supervisor.js: the supervisor spawns the application itself (process.execPath + a configured file, no shell, no user input).
-    expect(uniq(hits(/child_process/g))).toEqual(['health/checks/external.js', 'media/probe.js', 'ops/supervisor.js', 'scheduler/backup-cloud.js']);
+    // health/checks/supervisor.js: on Windows doctor runs `icacls <control folder>` (fixed program name, the folder is the operator's DAS_SUPERVISOR_DIR, no shell, 5 s limit) to read the access list.
+    expect(uniq(hits(/child_process/g))).toEqual(['health/checks/external.js', 'health/checks/supervisor.js', 'media/probe.js', 'ops/supervisor.js', 'scheduler/backup-cloud.js']);
   });
   it('no md5 / sha1 digests', () => {
     // SHA-1 only to look a password up in a leaked-password list that is published as SHA-1 hashes (never to store or sign anything).
@@ -82,7 +83,7 @@ describe('file names that come from outside', () => {
 
 describe('request bodies are read in one reviewed way (audit V-08)', () => {
   it('req.body is touched only by the form reader, the validation middleware, the CSP report endpoint and accounts', () => {
-    const allowed = ['accounts/index.js', 'admin/sections.js', 'http/csp-report.js', 'entities/routes.js', 'entities/pages.js', 'http/validation-middleware.js', 'http/idempotency.js', 'device-tokens/routes.js', 'client-api/index.js']; // device-tokens/routes.js reads it only after validateBody (strict zod schemas); idempotency.js only hashes the body to tell a retry from a different request; it never uses it as data
+    const allowed = ['accounts/index.js', 'admin/sections.js', 'http/csp-report.js', 'entities/routes.js', 'entities/pages.js', 'http/validation-middleware.js', 'http/idempotency.js', 'device-tokens/routes.js', 'client-api/index.js', 'integrations/bitrix24-events.js']; // integrations/bitrix24-events.js: an already parsed form is only read, and nothing from it is used before the application token is compared; device-tokens/routes.js reads it only after validateBody (strict zod schemas); idempotency.js only hashes the body to tell a retry from a different request; it never uses it as data
     expect(uniq(hits(/\breq\.body\b/g)).filter((f) => !allowed.includes(f))).toEqual([]);
   });
   it('in accounts every POST route that reads req.body goes through validateBody first', () => {

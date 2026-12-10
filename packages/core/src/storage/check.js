@@ -13,7 +13,7 @@ const CHECK_SUBDIR = 'check';
 const isCheckFile = (n) => /^das-check-[0-9a-f]{16}\.txt$/.test(n);
 
 /**
- * @param {object} destination - the full description of the place (`registry.destinationsOf([id])[0]`)
+ * @param {Record<string, any>} destination - the full description of the place (`registry.destinationsOf([id])[0]`)
  * @param {{createTarget?: Function, localCheckPath?: string|null, now?: () => number}} [o]
  * @returns {Promise<{ok: boolean, steps: Array<{name: string, ok: boolean, ms: number, error?: string}>}>}
  */

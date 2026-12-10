@@ -40,7 +40,7 @@ function coreEntries(cfg = {}) {
 /**
  * @param {object} o
  * @param {{getDataSubjectHandlers: () => Array}} [o.moduleRegistry]
- * @param {object} [o.config] - the application's configuration (audit, backup, auth sections are read)
+ * @param {Record<string, any>} [o.config] - the application's configuration (audit, backup, auth sections are read)
  * @returns {{entries: object[], gaps: string[]}} `gaps`: ids of module entries without a declared purpose or legal basis
  */
 export function buildProcessingRegistry({ moduleRegistry, config } = {}) {

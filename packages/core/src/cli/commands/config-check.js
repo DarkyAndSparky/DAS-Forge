@@ -6,7 +6,7 @@ import { describeSources, schemaDefaults } from '../../config/sources.js';
  * starting the app, so a bad config is caught at deploy time (or by a
  * pre-flight CI step) rather than as a crash on boot.
  *
- * @param {object} cli - from createCli()
+ * @param {Record<string, any>} cli - from createCli()
  * @param {object} opts
  * @param {(opts: object) => Promise<object>} opts.loadConfigFn - core/config's loadConfig
  * @param {string} [opts.cwd]

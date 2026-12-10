@@ -178,10 +178,10 @@ async function loadSsh2() {
 const call = (fn) => new Promise((resolve, reject) => fn((err, value) => (err ? reject(err) : resolve(value))));
 
 /**
- * @param {object} destination - {id, type:'sftp', config}
+ * @param {Record<string, any>} destination - {id, type:'sftp', config}
  * @param {object} [o]
- * @param {object} [o.ssh2] - injected module (tests); default: the real `ssh2` package, loaded on demand
- * @param {object} [o.env]
+ * @param {Record<string, any>} [o.ssh2] - injected module (tests); default: the real `ssh2` package, loaded on demand
+ * @param {Record<string, any>} [o.env]
  */
 export function createSftpTarget(destination, { ssh2 = null, env = process.env, subdir = '', filter = isBackupFileName } = {}) {
   const cfg = SftpDestinationConfigSchema.parse(destination.config ?? {});

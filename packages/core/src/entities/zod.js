@@ -44,8 +44,8 @@ function fieldZod(z, f) {
 }
 
 /**
- * @param {object} z the `zod` module's `z` (v4)
- * @param {object} entity from defineEntity
+ * @param {Record<string, any>} z the `zod` module's `z` (v4)
+ * @param {Record<string, any>} entity from defineEntity
  * @param {'create'|'update'} shape
  */
 export function zodSchemaOf(z, entity, shape) {

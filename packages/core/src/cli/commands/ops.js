@@ -20,7 +20,7 @@ const audit = async (db, entry) => { try { await logAsync(db, { actor: cliActor(
  *   `sessions list|revoke`       - who is signed in, and signing a user out everywhere
  *   `announcement show|set|clear`, `mail queue|purge`, `audit purge` - the same as the administration pages
  * @param {object} opts
- * @param {object} opts.db
+ * @param {Record<string, any>} opts.db
  */
 export async function registerOpsCommands(cli, { db }) {
   const adb = asyncDb(db);

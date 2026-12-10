@@ -8,16 +8,18 @@ name = "das_client_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-http = "2"
+tauri = { version = "2.13", features = [] }
+tauri-plugin-http = "2.10"
 
+# keyring 4.x exists but works differently (no feature flags, the stores moved to separate crates): moving needs code changes and a build
+# on every platform, so the client stays on 3.6 until that is done on purpose.
 # the system store for the device token (Windows Credential Manager, macOS Keychain, Secret Service on Linux); not on phones
 [target.'cfg(windows)'.dependencies]
-keyring = { version = "3", features = ["windows-native"] }
+keyring = { version = "3.6", features = ["windows-native"] }
 [target.'cfg(target_os = "macos")'.dependencies]
-keyring = { version = "3", features = ["apple-native"] }
+keyring = { version = "3.6", features = ["apple-native"] }
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring = { version = "3", features = ["sync-secret-service"] }
+keyring = { version = "3.6", features = ["sync-secret-service"] }

@@ -63,11 +63,11 @@ export function roleFromGroups(groups, roleMapping = [], defaultRole = 'viewer')
 }
 
 /**
- * @param {object} rawConfig - LdapConfigSchema shape
+ * @param {Record<string, any>} rawConfig - LdapConfigSchema shape
  * @param {object} [o]
- * @param {object} [o.env=process.env] - where `env:NAME` is resolved
+ * @param {Record<string, any>} [o.env=process.env] - where `env:NAME` is resolved
  * @param {string} [o.bindPassword] - literal service password (apps that keep settings in their own store)
- * @param {object} [o.ldapts] - injected module (tests); default: the real package, loaded on demand
+ * @param {Record<string, any>} [o.ldapts] - injected module (tests); default: the real package, loaded on demand
  * @param {(f:string)=>string} [o.readFile] - reads tlsCaFile
  */
 export function createLdapAuthenticator(rawConfig, { env = process.env, bindPassword = null, ldapts = null, readFile = null } = {}) {

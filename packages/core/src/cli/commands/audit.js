@@ -9,9 +9,9 @@ import { EXIT } from '../exit-codes.js';
  * query(), same pattern as every other command group here (core does
  * the work, this file does argv parsing and console/file output).
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
- * @param {object} opts.db
+ * @param {Record<string, any>} opts.db
  * @param {(db, opts:object) => Array|Promise<Array>} opts.tailFn - core/audit's tail()
  * @param {(db, opts:object) => Array|Promise<Array>} opts.queryFn - core/audit's query()
  */

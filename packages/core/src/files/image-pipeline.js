@@ -112,7 +112,7 @@ const FORMAT_EXTENSIONS = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp' 
  * @param {number} [opts.maxHeight]
  * @param {number} [opts.quality] - for jpeg/webp (1-100)
  * @param {number} [opts.maxInputPixels=50_000_000] - decompression-bomb guard (audit B10): sharp refuses larger images
- * @param {object} [opts.heif] - libheif module override (tests); normally lazy-loaded `libheif-js/wasm-bundle`
+ * @param {Record<string, any>} [opts.heif] - libheif module override (tests); normally lazy-loaded `libheif-js/wasm-bundle`
  * @returns {Promise<{buffer: Buffer, format: string, width: number, height: number}>}
  */
 export function reencodeImage(buffer, options = {}) {

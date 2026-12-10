@@ -10,10 +10,10 @@ const registered = new WeakMap(); // scheduler -> names registered by registerSt
  * The housekeeping every app needs and forgets: expired sessions, old audit rows, lifted/expired bans, old metrics, spent
  * password-reset tokens and unconfirmed registrations, finished mail rows. Each job is registered only when its source is given.
  * Call it once, before `scheduler.start()`.
- * @param {object} scheduler - `createScheduler()` result
+ * @param {Record<string, any>} scheduler - `createScheduler()` result
  * @param {object} o
- * @param {object} o.db
- * @param {object} [o.logger]
+ * @param {Record<string, any>} o.db
+ * @param {Record<string, any>} [o.logger]
  * @param {{purgeExpired: () => number}} [o.sessionStore]
  * @param {{purge: () => unknown}} [o.bans]
  * @param {{purge: () => unknown}} [o.ipBan] - `security.createIpBanPolicy()`: drops old failure counters

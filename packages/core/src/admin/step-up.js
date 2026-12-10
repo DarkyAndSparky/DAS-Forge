@@ -26,7 +26,7 @@ export function safeNext(v, fallback = '/') {
  * the user has an active authenticator; five wrong answers in `lockMs` block further tries. The mark lives in the server-side session.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {{verifyPassword: (stored: string, plain: string) => Promise<{valid: boolean}>}} o.authProvider
  * @param {string|string[]|null} [o.totpKey] - the key(s) the authenticators are sealed with (`auth.totpEncryptionKey`)
  * @param {number} [o.maxAgeMs=600000]

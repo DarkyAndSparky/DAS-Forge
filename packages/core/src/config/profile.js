@@ -16,7 +16,7 @@
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * @param {object} plain - merged configuration, not yet validated
+ * @param {Record<string, any>} plain - merged configuration, not yet validated
  * @returns {{config: object, applied: string[]}} a copy and the dotted paths that were filled in
  */
 export function applyExposureProfile(plain) {

@@ -30,7 +30,7 @@ export function createEventBus() {
 
   /**
    * @param {string} channel
-   * @param {object} event - plain object, must be JSON-serializable
+   * @param {Record<string, any>} event - plain object, must be JSON-serializable
    *   (SSE transport sends it as `data: JSON.stringify(event)`)
    */
   function publish(channel, event) {

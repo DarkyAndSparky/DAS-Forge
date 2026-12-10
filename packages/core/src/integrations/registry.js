@@ -1,5 +1,6 @@
 import { resolveEnvRef } from '../logs/sinks.js';
 import { createOnecOData } from './onec-odata.js';
+import { createOnecHttp } from './onec-http.js';
 import { createBitrix24 } from './bitrix24.js';
 import { createBitrix24OAuth, createDbTokenStore, bitrix24AuthorizeUrl } from './bitrix24-oauth.js';
 import { IntegrationError } from './http-client.js';
@@ -18,6 +19,7 @@ export function buildIntegrations(config, { env = process.env, factories = {}, a
   const cache = new Map();
   const make = {
     'onec-odata': (t) => createOnecOData({ baseUrl: t.url, user: t.user, password: resolveEnvRef(t.password, env), allowHttpHosts: t.allowHttpHosts, timeoutMs: t.timeoutMs, pageSize: t.pageSize }),
+    'onec-http': (t) => createOnecHttp({ baseUrl: t.url, user: t.user, password: resolveEnvRef(t.password, env), allowHttpHosts: t.allowHttpHosts, timeoutMs: t.timeoutMs }),
     'bitrix24-webhook': (t) => createBitrix24({ webhookUrl: resolveEnvRef(t.url, env), allowHttpHosts: t.allowHttpHosts, bucket: t.bucket }),
     'bitrix24-oauth': (t) => createBitrix24({ oauth: oauthOf(t), allowHttpHosts: t.allowHttpHosts, bucket: t.bucket }),
     ...factories,
@@ -54,19 +56,28 @@ export function buildIntegrations(config, { env = process.env, factories = {}, a
   }
   /** Rows for lists: id, type, where (no secrets). */
   function list() {
-    return targets.map((t) => ({ id: t.id, type: t.type, where: t.type === 'onec-odata' ? t.url : t.type === 'bitrix24-oauth' ? t.portal : 'webhook URL from ' + t.url, secretFrom: t.type === 'onec-odata' ? t.password : t.type === 'bitrix24-oauth' ? t.clientSecret : t.url }));
+    return targets.map((t) => ({ id: t.id, type: t.type, where: t.type.startsWith('onec-') ? t.url : t.type === 'bitrix24-oauth' ? t.portal : 'webhook URL from ' + t.url, secretFrom: t.type === 'onec-odata' ? t.password : t.type === 'bitrix24-oauth' ? t.clientSecret : t.url }));
   }
   /** Connection check with named steps, like `storage test`. */
+  const last = new Map();
+  /** The newest `test()` result of an integration (kept in memory): `{ at, ok, steps }` or null. For the admin page. */
+  const lastResult = (id) => last.get(id) ?? null;
   async function test(id) {
+    const result = await check(id);
+    last.set(id, { at: Date.now(), ...result });
+    return result;
+  }
+  async function check(id) {
     const t = find(id); const steps = []; const run = async (name, fn) => { const t0 = Date.now(); try { const detail = await fn(); steps.push({ name, ok: true, ms: Date.now() - t0, detail }); return true; } catch (e) { steps.push({ name, ok: false, ms: Date.now() - t0, error: String(e?.message ?? e).slice(0, 300) }); return false; } };
     let client;
     if (!await run('prepare', () => { client = get(id); return client.describe().url; })) return { ok: false, steps };
     if (t.type === 'bitrix24-oauth') {
       if (!await run('authorized', async () => { const st = await oauthOf(t).status(); if (!st.authorized) throw new IntegrationError('NOT_AUTHORIZED', `no tokens yet: open the address from "app integrations oauth-url ${id}", allow the application, then "app integrations oauth-code ${id} --code <code>"`); return `${st.domain ?? 'portal'}, refresh token valid for ${st.refreshDaysLeft} more days`; })) return { ok: false, steps };
     }
-    if (t.type === 'onec-odata') await run('metadata', async () => `${(await client.ping()).entitySets} entity sets`);
+    if (t.type === 'onec-http') await run('service', async () => { const r = await client.ping(); return `HTTP service answers${r.configuration ? `, configuration ${r.configuration}` : ''}${r.version ? ` ${r.version}` : ''}`; });
+    else if (t.type === 'onec-odata') await run('metadata', async () => `${(await client.ping()).entitySets} entity sets`);
     else await run('profile', async () => { const r = await client.call('profile'); return `user ${r.result?.ID ?? '?'}`; });
     return { ok: steps.every((s) => s.ok), steps };
   }
-  return { get, list, test, oauth };
+  return { get, list, test, lastResult, oauth };
 }

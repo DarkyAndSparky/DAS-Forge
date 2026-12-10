@@ -1,0 +1,197 @@
+# DAS-Forge application template for Zabbix 7.0 (import: Data collection -> Templates -> Import).
+# One HTTP-agent item fetches /zabbix once a minute; every other item is dependent on it (JSONPath), so the app is asked once, not per item.
+# After import set the macros on the host: {$DAS.URL} (full address of /zabbix) and {$DAS.TOKEN} (observability.zabbix.token).
+zabbix_export:
+  version: '7.0'
+  template_groups:
+    - uuid: a8e029fa438d4fd9b48361a0d89000bb
+      name: Templates/Applications
+  templates:
+    - uuid: a45e81fb1a6b4d37a3eeece6fccf3cf1
+      template: 'DAS-Forge application'
+      name: 'DAS-Forge application'
+      description: 'Application built on @das-forge/core: health of the queues, backups, security and maintenance mode.'
+      groups:
+        - name: Templates/Applications
+      macros:
+        - macro: '{$DAS.URL}'
+          value: 'https://localhost:9002/zabbix'
+          description: 'Full address of the /zabbix endpoint'
+        - macro: '{$DAS.TOKEN}'
+          type: SECRET_TEXT
+          description: 'observability.zabbix.token (not needed when Zabbix runs on the allowed address)'
+        - macro: '{$DAS.BACKUP.MAX_AGE}'
+          value: 2d
+          description: 'A backup older than this raises a warning'
+      items:
+        - uuid: 50c23448495448ad902bd4e2898fa796
+          name: 'DAS-Forge: raw document'
+          type: HTTP_AGENT
+          key: das.raw
+          delay: 1m
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          url: '{$DAS.URL}'
+          headers:
+            - name: Authorization
+              value: 'Bearer {$DAS.TOKEN}'
+          verify_peer: 'YES'
+          tags:
+            - tag: component
+              value: raw
+        - uuid: 2591f6727aa34147963489e3bf930b9a
+          name: 'Active sessions'
+          type: DEPENDENT
+          key: das.sessions_active
+          delay: '0'
+          description: 'Sessions that have not expired'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.sessions_active'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: d0ee6ba3f6834c0382d45ff8d3ff05cc
+          name: 'Mail queue: waiting'
+          type: DEPENDENT
+          key: das.mail_queue_pending
+          delay: '0'
+          description: 'Mails waiting to be sent'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.mail_queue_pending'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: ec6cb1e9d0d14a5891fcb47d61ba7d6c
+          name: 'Mail queue: failed'
+          type: DEPENDENT
+          key: das.mail_queue_failed
+          delay: '0'
+          description: 'Mails that failed for good'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.mail_queue_failed'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: 339334148f184fa48340cad52ac3ee39
+          name: 'Backup: age of the newest'
+          type: DEPENDENT
+          key: das.last_backup_age_seconds
+          delay: '0'
+          units: s
+          description: 'Seconds since the newest backup'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.last_backup_age_seconds'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: 2297c8b253524005bf5b238e73918068
+          name: 'Active bans'
+          type: DEPENDENT
+          key: das.bans_active
+          delay: '0'
+          description: 'Active IP/user bans'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.bans_active'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: b74b8242633047f48a4db1f4d7e1e66c
+          name: 'Security incidents open'
+          type: DEPENDENT
+          key: das.security_incidents_open
+          delay: '0'
+          description: 'Incidents not closed yet'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.security_incidents_open'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: 768fb4fdd9764a698050b09c76ab16f7
+          name: 'Alerts in 24 hours'
+          type: DEPENDENT
+          key: das.alerts_24h
+          delay: '0'
+          description: 'Alerts raised in the last 24 hours'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.alerts_24h'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+        - uuid: 17b5d1d8a2f2432e9ca2d645df2cf346
+          name: 'Maintenance mode'
+          type: DEPENDENT
+          key: das.maintenance_mode
+          delay: '0'
+          description: '1 while maintenance mode is on'
+          preprocessing:
+            - type: JSONPATH
+              parameters:
+                - '$.items.maintenance_mode'
+              error_handler: DISCARD_VALUE
+          master_item:
+            key: das.raw
+          tags:
+            - tag: component
+              value: das-forge
+      triggers:
+        - uuid: a500e0a63c86472e878f2c3bd4a7fed5
+          expression: 'nodata(/DAS-Forge application/das.raw,5m)=1'
+          name: 'DAS-Forge: no data for 5 minutes'
+          priority: HIGH
+          description: 'The application does not answer /zabbix: it is down, or the address, key or allowed addresses are wrong.'
+        - uuid: b616af2559204f2e9c6f9ec5ddc98f5d
+          expression: 'last(/DAS-Forge application/das.mail_queue_failed)>0'
+          name: 'DAS-Forge: mails failed for good'
+          priority: WARNING
+          description: 'Some mails could not be sent; see the mail queue in the admin panel.'
+        - uuid: 3d8ae6720052431db7dcfaeb5cb3d8f8
+          expression: 'last(/DAS-Forge application/das.last_backup_age_seconds)>{$DAS.BACKUP.MAX_AGE}'
+          name: 'DAS-Forge: the newest backup is too old'
+          priority: WARNING
+          description: 'No fresh backup; check the backup schedule and destinations.'
+        - uuid: 15ef79034a274de18b99330d5af648b1
+          expression: 'last(/DAS-Forge application/das.security_incidents_open)>0'
+          name: 'DAS-Forge: security incidents are open'
+          priority: AVERAGE
+          description: 'Open incidents in the admin panel.'
+        - uuid: dbf7f23af4a34025984628bbb9aee25e
+          expression: 'last(/DAS-Forge application/das.maintenance_mode)=1'
+          name: 'DAS-Forge: maintenance mode is on'
+          priority: INFO
+          description: 'Visitors see the maintenance page.'

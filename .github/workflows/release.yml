@@ -15,8 +15,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: write      # to create the GitHub Release
-  id-token: write      # provenance (only recorded when the repository is public)
+  contents: read       # the workflow itself only reads; the job below asks for more
 
 concurrency:
   group: release
@@ -26,9 +25,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write    # to create the GitHub Release
+      id-token: write    # trusted publishing and provenance (provenance only recorded when the repository is public)
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -51,9 +53,9 @@ jobs:
           # A provenance statement needs a public repository; a private one would make the publish fail.
           NPM_CONFIG_PROVENANCE: ${{ github.event.repository.private == false }}
       # Software bill of materials (CycloneDX) of what the package pulls in; attached to the GitHub Release.
-      # The tool is fetched by npx at a major version: pin an exact version once it has run (see the guide).
+      # The tool is pinned to an exact version; Dependabot does not track npx, so bump it by hand (check `--help` for the five options used below).
       - name: SBOM
-        run: npx --yes @cyclonedx/cyclonedx-npm@4 --omit dev --package-lock-only --workspace @das-forge/core --output-format JSON --output-file sbom.cdx.json
+        run: npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --omit dev --package-lock-only --workspace @das-forge/core --output-format JSON --output-file sbom.cdx.json
       - name: GitHub Release with the changelog entry
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,6 +1,6 @@
 # DAS-Forge core: правила для ИИ-агента
 
-Ядро `@das-forge/core` (Node >= 26, ESM, Express 5, Zod v4, `node:sqlite`, Vitest 5, ESLint 10). Пакеты: `packages/core`, `packages/db-postgres`, `packages/documents-pdf`; пример `examples/workshop`; шаблон `templates/app`.
+Ядро `@das-forge/core` (Node >= 26, ESM, Express 5, Zod v4, `node:sqlite`, Vitest 5, ESLint 10). Пакеты: `packages/core`, `packages/db-postgres`, `packages/documents-pdf`, `packages/spreadsheets` (таблицы, с 0.1.520), `packages/auth-webauthn` (ключи, с 0.1.520), `packages/auth-esign` (вход по ЭЦП, с 0.1.523, черновик); пример `examples/workshop`; шаблон `templates/app`.
 
 Где что: свод правил `docs/internal/development-rules.md` (главный), `docs/internal/engineering-rules.md`, решения `docs/adr/`, задачи `docs/internal/open-work.md` (в том числе клиенты Tauri/Android, раздел 7), упущения `docs/internal/gaps-core.md`. Правила кода ядра: `packages/core/CLAUDE.md`.
 

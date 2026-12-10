@@ -31,7 +31,7 @@ const asKey = (r) => ({ key: r.key, count: Number(r.n) });
 const period = (since, until) => [normalizeTimestamp(since, 'since'), normalizeTimestamp(until, 'until')];
 
 /**
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {{since: string, until?: string}} period - ISO dates
  * @returns {{since: string, until: string, totals: object, perDay: Array, topFailedIps: Array, topFailedLogins: Array, topActions: Array}}
  */

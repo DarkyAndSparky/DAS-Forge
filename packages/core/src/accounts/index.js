@@ -104,31 +104,31 @@ async function activeTotpAuthenticators(db, userId) {
  * They answer JSON. The pages are the core's own (`/login`, `/forgot-password`, `/reset-password`, the forced password page and, with
  * `accountShell`, the "Account" page), reworded with `texts` and replaceable one by one with `pages`.
  *
- * @param {object} app - Express application; mount after the session middleware
+ * @param {Record<string, any>} app - Express application; mount after the session middleware
  * @param {object} o
- * @param {object} o.db
- * @param {object} o.authProvider - `auth.createAuthProvider()`
- * @param {object} [o.appConfig] - uses `auth` (sessionTtlMs, passwordPolicy, sessionSecret, totpEncryptionKey, previous*), `security` (loginRateLimit, lockout), `email.baseUrl`
+ * @param {Record<string, any>} o.db
+ * @param {Record<string, any>} o.authProvider - `auth.createAuthProvider()`
+ * @param {Record<string, any>} [o.appConfig] - uses `auth` (sessionTtlMs, passwordPolicy, sessionSecret, totpEncryptionKey, previous*), `security` (loginRateLimit, lockout), `email.baseUrl`
  * @param {{authenticate: (username: string, password: string) => Promise<{ok: boolean, code?: string, username?: string, email?: string|null, role?: string}>, source?: string, allowedRoles?: string[]}} [o.directory] - LDAP/AD sign-in (`ldap.createLdapAuthenticator()`): an unknown username, or an account created from the directory, is checked there; local accounts keep their own password
- * @param {object} [o.bans] - `security.createBans()`; a banned username gets no session
+ * @param {Record<string, any>} [o.bans] - `security.createBans()`; a banned username gets no session
  * @param {{recordFailure: Function}} [o.ipBan] - `security.createIpBanPolicy()`; every failed sign-in counts towards an automatic, stored ban of the address
  * @param {(info: object) => void} [o.onLock] - called when a lock-out starts
- * @param {object} [o.emailService] - `email.createEmailService()`; password reset mail needs it enabled
- * @param {object} [o.logger]
+ * @param {Record<string, any>} [o.emailService] - `email.createEmailService()`; password reset mail needs it enabled
+ * @param {Record<string, any>} [o.logger]
  * @param {(role: string) => string[]} o.permissionsForRole - the application's role to permission policy
  * @param {(role: string) => boolean} [o.mfaRequiredForRole] - roles that must always keep one active factor
  * @param {{login?: Function|false, forgotPassword?: Function|false, resetPassword?: Function|false, forcedPassword?: Function|false}} [o.pages] - own `(req, res) => html` for a page, or `false` to not mount it; a missing key means the core's page
  * @param {{ru?: object, en?: object}} [o.texts] - reworded texts (keys of `ACCOUNT_TEXTS`)
  * @param {string} [o.appName=''] - added to the page titles ("Sign in — My App")
- * @param {object} [o.vendorIdentity] - `branding.defineVendorIdentity()`; the pages show the administrator's name and logo, else this identity's
- * @param {object} [o.theme] - the application's theme tokens for the pages
+ * @param {Record<string, any>} [o.vendorIdentity] - `branding.defineVendorIdentity()`; the pages show the administrator's name and logo, else this identity's
+ * @param {Record<string, any>} [o.theme] - the application's theme tokens for the pages
  * @param {(req) => {theme?: object, html?: string}} [o.brand] - replaces the default brand block and theme
  * @param {(req, res, o: {title: string, bodyHtml: string, activePath: string}) => string} [o.accountShell] - wraps the "Account" body in the application's page; when given the core mounts `GET {accountPath}`
  * @param {string} [o.accountPath='/ui/account']
  * @param {string} [o.homePath='/ui'] - where `/` sends a signed-in user
  * @param {string} [o.passwordChangePath='/ui/password'] - where a browser is sent while a password change is forced
  * @param {string[]} [o.allowDuringPasswordChange] - extra paths open while a password change is forced
- * @param {object} [o.deviceTokens] - `deviceTokens.createDeviceTokens()`: a password change or reset signs the person's devices out (the device that changed it stays)
+ * @param {Record<string, any>} [o.deviceTokens] - `deviceTokens.createDeviceTokens()`: a password change or reset signs the person's devices out (the device that changed it stays)
  * @returns {{ forgetLoginFailures: (username: string) => void, userPublicShape: (user: object) => object, totpKey: string[] }}
  */
 export function mountAccountRoutes(app, {

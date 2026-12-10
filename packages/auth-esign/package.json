@@ -1,0 +1,29 @@
+{
+  "name": "@das-forge/auth-esign",
+  "version": "0.1.539",
+  "description": "Sign-in and identification by a digital signature certificate (ЭЦП, EDS) for DAS-Forge: one-time challenge, a signature checked by an EXTERNAL verifier (connectors: SIGEX, any HTTP service), binding of the certificate owner to an account, audit. Draft.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=26.0.0"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "express": "^5.3.0",
+    "express-session": "^1.19.0",
+    "vitest": "^5.1.2"
+  },
+  "peerDependencies": {
+    "@das-forge/core": ">=0.1.522"
+  }
+}

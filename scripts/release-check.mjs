@@ -18,6 +18,11 @@ const read = (p) => readFileSync(path.join(root, p), 'utf8');
 const pkg = JSON.parse(read('packages/core/package.json'));
 const tag = process.argv[2] ?? process.env.GITHUB_REF_NAME ?? '';
 const problems = [];
+// the client template (Tauri + Rust): versions named with major.minor at least, and the Tauri crate and CLI on the same minor (scripts/check-client-deps.mjs)
+{
+  const { offlineProblems, readClient } = await import('./check-client-deps.mjs');
+  problems.push(...offlineProblems(readClient()).map((p) => `client template: ${p}`));
+}
 
 if (!/^\d+\.\d+\.\d+$/.test(pkg.version)) problems.push(`version "${pkg.version}" is not a plain x.y.z (a prerelease is not published)`);
 if (tag && tag !== `v${pkg.version}`) problems.push(`tag "${tag}" does not match the package version "v${pkg.version}"`);

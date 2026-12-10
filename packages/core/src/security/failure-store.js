@@ -11,7 +11,7 @@
  */
 import { asyncDb } from '../database/async.js';
 
-/** @param {object} db @param {{scope: string}} o */
+/** @param {Record<string, any>} db @param {{scope: string}} o */
 export function createFailureStore(db, { scope }) {
   if (!scope || typeof scope !== 'string') throw new TypeError('createFailureStore: scope is required');
   const a = asyncDb(db);

@@ -10,7 +10,7 @@ import { localizeDoctor } from '../../health/localize.js';
  * by the app, same pattern as `registerBackupCommands` taking an
  * already-built `runBackupFn` rather than constructing one itself.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
  * @param {import('../../health/doctor.js').CategoryProvider[]} opts.categoryProviders
  * @param {string} [opts.title]

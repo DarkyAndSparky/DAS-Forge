@@ -71,10 +71,11 @@ const TRANSLATIONS = [
 /**
  * Translates one statement for `dialect`. SQLite (or an unknown dialect) returns the statement unchanged.
  * @param {string} sql
- * @param {'sqlite'|'postgres'} dialect
+ * @param {'sqlite'|'postgres'|'mariadb'} dialect
  * @returns {string}
  */
 export function translate(sql, dialect) {
+  if (dialect === 'mariadb') return translateMariadb(sql);
   if (dialect !== 'postgres') return sql;
   let out = sql;
   for (const [from, to] of TRANSLATIONS) out = out.replace(from, to);
@@ -124,4 +125,66 @@ export function findSqliteOnly(sql) {
   mapCode(translate(sql, 'postgres'), (part) => { visible.push(part); return part; });
   const text = visible.join(' ');
   return SQLITE_ONLY.filter(([re]) => re.test(text)).map(([, why]) => why);
+}
+
+// ---- MariaDB ---------------------------------------------------------------------------------------------------------------------
+// The connection runs with sql_mode ANSI (double-quoted identifiers, `||` as concatenation), so quoting and `||` need no rewrite. Placeholders stay `?`.
+const MARIA_NOW = `DATE_FORMAT(UTC_TIMESTAMP(), '%Y-%m-%d %H:%i:%s')`;
+/** The length of a text column that is a key: 191 characters x 4 bytes fits the 767-byte index limit of older servers, and is plenty for ids and names. */
+export const KEY_TEXT = 'VARCHAR(191)';
+
+/** Splits the inside of a CREATE TABLE (...) on top-level commas. */
+function splitTopLevel(body) {
+  const parts = []; let depth = 0; let start = 0;
+  const masked = mapCode(body, (code) => code.replace(/[(),]/g, (ch) => (ch === '(' ? '\u0001' : ch === ')' ? '\u0002' : '\u0003')));
+  // masked keeps quoted text as is; rebuild positions: '(' '\u0001', ')' '\u0002', ',' '\u0003' only exist outside quotes
+  for (let i = 0; i < masked.length; i += 1) {
+    const c = masked[i];
+    if (c === '\u0001') depth += 1;
+    else if (c === '\u0002') depth -= 1;
+    else if (c === '\u0003' && depth === 0) { parts.push(body.slice(start, i)); start = i + 1; }
+  }
+  parts.push(body.slice(start));
+  return parts;
+}
+
+/** In CREATE TABLE: TEXT columns that are keys (PRIMARY KEY, UNIQUE, REFERENCES, or named in a table-level key) become VARCHAR(191): MariaDB cannot index a TEXT without a length. */
+function keyTextColumns(sql) {
+  const m = /^(\s*CREATE\s+TABLE\b[^(]*\()([\s\S]*)(\)[^)]*)$/i.exec(sql);
+  if (!m) return sql;
+  const defs = splitTopLevel(m[2]);
+  const keyed = new Set();
+  for (const d of defs) {
+    const t = /^\s*(?:PRIMARY\s+KEY|UNIQUE(?:\s+KEY)?|FOREIGN\s+KEY)\s*\(([^)]*)\)/i.exec(d);
+    if (t) for (const c of t[1].split(',')) keyed.add(c.trim().replace(/["`]/g, '').toLowerCase());
+  }
+  const out = defs.map((d) => {
+    const c = /^(\s*)("?[A-Za-z_][\w$]*"?)(\s+)TEXT\b([\s\S]*)$/i.exec(d);
+    if (!c) return d;
+    const name = c[2].replace(/"/g, '').toLowerCase();
+    return keyed.has(name) || /\b(PRIMARY\s+KEY|UNIQUE|REFERENCES)\b/i.test(c[4]) ? `${c[1]}${c[2]}${c[3]}${KEY_TEXT}${c[4]}` : d;
+  });
+  return m[1] + out.join(',') + m[3];
+}
+
+/** `ON CONFLICT (...) DO UPDATE SET a = excluded.a` -> `ON DUPLICATE KEY UPDATE a = VALUES(a)`; `... DO NOTHING` -> `INSERT IGNORE`. */
+function upsertToMariadb(sql) {
+  let out = sql;
+  if (/\bON\s+CONFLICT\b/i.test(out)) {
+    if (/\bDO\s+NOTHING\s*;?\s*$/i.test(out)) {
+      out = out.replace(/\s*\bON\s+CONFLICT\b(\s*\([^)]*\))?\s*DO\s+NOTHING\s*;?\s*$/i, '').replace(/^(\s*)INSERT\s+INTO\b/i, '$1INSERT IGNORE INTO');
+    } else {
+      out = out.replace(/\bON\s+CONFLICT\s*\([^)]*\)\s*DO\s+UPDATE\s+SET\b/i, 'ON DUPLICATE KEY UPDATE').replace(/\bexcluded\.("?[A-Za-z_][\w$]*"?)/gi, 'VALUES($1)');
+    }
+  }
+  return out;
+}
+
+function translateMariadb(sql) {
+  let out = sql.replace(/\bdatetime\(\s*'now'\s*\)/gi, MARIA_NOW).replace(/\bINTEGER\s+PRIMARY\s+KEY\s+AUTOINCREMENT\b/gi, 'BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY');
+  if (/^\s*(CREATE|ALTER)\b/i.test(out)) out = out.replace(/(?<=[\w"`\]]\s+)BLOB\b/gi, 'LONGBLOB');
+  out = mapCode(out, (code) => code.replace(/\bINTEGER\b/gi, 'BIGINT').replace(/\s+COLLATE\s+NOCASE\b/gi, ''));
+  if (/^\s*CREATE\s+TABLE\b/i.test(out)) out = keyTextColumns(out);
+  out = out.replace(/^(\s*)INSERT\s+OR\s+IGNORE\s+INTO\b/i, '$1INSERT IGNORE INTO').replace(/^(\s*)INSERT\s+OR\s+REPLACE\s+INTO\b/i, '$1REPLACE INTO');
+  return upsertToMariadb(out);
 }

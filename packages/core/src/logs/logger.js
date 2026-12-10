@@ -142,7 +142,7 @@ function prettyDestination() {
  * @param {boolean} [opts.pretty=false] - colourised single-line output for local development (needs pino-pretty; never use in production, where the JSON lines are the contract); ignored when `stream` is given
  * @param {'debug'|'info'|'warn'|'error'|'silent'} [opts.level='info']
  * @param {{write: (line: string) => any}} [opts.stream] - default: process.stdout (process.stderr for warn/error when no stream is given)
- * @param {object} [opts.base] - bindings on every line (e.g. {app: 'workshop'})
+ * @param {Record<string, any>} [opts.base] - bindings on every line (e.g. {app: 'workshop'})
  * @param {RegExp} [opts.redact] - keys to redact (default covers the usual credential names)
  * @param {() => Date} [opts.now] - clock, injectable for tests
  */

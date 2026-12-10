@@ -51,10 +51,10 @@ const FACTORIES = {
  *
  * @param {object} opts
  * @param {Array<object>} opts.sinks - `[{type: 'stdout'|'file'|'syslog'|'http', streams?: string[], minLevel?: string, ...driver options}]`
- * @param {object} [opts.buffer] - `{maxLines, batchSize, flushIntervalMs, onFull, retryBaseMs, retryMaxMs}` for every network/file sink
+ * @param {Record<string, any>} [opts.buffer] - `{maxLines, batchSize, flushIntervalMs, onFull, retryBaseMs, retryMaxMs}` for every network/file sink
  * @param {{path: string, maxBytes?: number}} [opts.localFallback] - lines a full buffer would drop are appended here (0600, capped)
  * @param {string} [opts.appName] - syslog APP-NAME / default Loki label
- * @param {object} [opts.env] - for `env:NAME` references
+ * @param {Record<string, any>} [opts.env] - for `env:NAME` references
  * @param {(msg: string) => void} [opts.warn]
  */
 export function createLogDestination({ sinks = [], buffer = {}, localFallback, appName, limits = null, env = process.env, warn = (m) => console.warn(m) } = {}) { // eslint-disable-line no-console

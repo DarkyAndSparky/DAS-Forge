@@ -20,12 +20,12 @@ export function deriveCookieSecret(secret) {
  * `establishSession`. Mount it AFTER cookie-parser/CSRF and BEFORE `attachUser`.
  *
  * @param {object} opts
- * @param {object} opts.store - from `auth.createSessionStore`
+ * @param {Record<string, any>} opts.store - from `auth.createSessionStore`
  * @param {string|string[]} opts.secret - `auth.sessionSecret`; extra entries (previous secrets) only verify
  * @param {number} opts.ttlMs - absolute session lifetime (cookie Max-Age)
  * @param {string} [opts.cookieName='das_session']
  * @param {boolean|'auto'} [opts.secure='auto'] - 'auto' follows req.secure (set `trust proxy` behind a proxy)
- * @param {object} [opts.expressSession] - the module (tests inject a stand-in)
+ * @param {Record<string, any>} [opts.expressSession] - the module (tests inject a stand-in)
  */
 /** Name of the session cookie: `das_session`, or `__Host-das_session` with `hostPrefix` (HTTPS only, see `createSessionMiddleware`). */
 export function sessionCookieName({ hostPrefix = false } = {}) {

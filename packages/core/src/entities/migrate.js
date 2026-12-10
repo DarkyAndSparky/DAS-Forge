@@ -27,16 +27,21 @@ async function tableColumns(a, table) {
     const rows = await a.all('SELECT column_name AS name, data_type AS type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ?', [table]);
     return rows.map((r) => ({ name: r.name, type: r.type }));
   }
+  if (a.dialect === 'mariadb') {
+    const rows = await a.all('SELECT column_name AS name, data_type AS type FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?', [table]);
+    return rows.map((r) => ({ name: r.name, type: r.type }));
+  }
   const rows = await a.all(`SELECT name, type FROM pragma_table_info(?)`, [table]);
   return rows.map((r) => ({ name: r.name, type: r.type }));
 }
 
 async function indexNames(a, table) {
   if (a.dialect === 'postgres') return new Set((await a.all('SELECT indexname AS name FROM pg_indexes WHERE schemaname = current_schema() AND tablename = ?', [table])).map((r) => r.name));
+  if (a.dialect === 'mariadb') return new Set((await a.all('SELECT DISTINCT index_name AS name FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ?', [table])).map((r) => r.name));
   return new Set((await a.all('SELECT name FROM pragma_index_list(?)', [table])).map((r) => r.name));
 }
 
-/** @param {object} db database (sync adapter or async) @param {object[]|{entities: object[]}} entities @returns {Promise<{statements: string[], warnings: object[], created: string[], altered: string[]}>} */
+/** @param {Record<string, any>} db database (sync adapter or async) @param {object[]|{entities: object[]}} entities @returns {Promise<{statements: string[], warnings: object[], created: string[], altered: string[]}>} */
 export async function planEntitySync(db, entities) {
   const a = asyncDb(db);
   const list = Array.isArray(entities) ? entities : entities.entities;

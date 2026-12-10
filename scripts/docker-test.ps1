@@ -6,9 +6,10 @@
   powershell -ExecutionPolicy Bypass -File .\scripts\docker-test.ps1               # все тесты
   .\scripts\docker-test.ps1 -Core                                                  # только пакет core
   .\scripts\docker-test.ps1 -Postgres                                              # тесты db-postgres на одноразовом PostgreSQL в Docker
+  .\scripts\docker-test.ps1 -Mariadb                                               # тесты db-mariadb на одноразовом MariaDB в Docker (в т.ч. живой тест)
 #>
 [CmdletBinding()]
-param([switch]$Core, [switch]$Postgres, [string]$Image)
+param([switch]$Core, [switch]$Postgres, [switch]$Mariadb, [string]$Image)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -16,9 +17,10 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker н�
 $extra = @()
 if ($Core) { $extra += '--core' }
 if ($Postgres) { $extra += '--postgres' }
+if ($Mariadb) { $extra += '--mariadb' }
 if ($Image) { $extra += '--image'; $extra += $Image }
 New-Item -ItemType Directory -Force -Path (Join-Path $root 'logs') | Out-Null
-$log = Join-Path $root ('logs\docker-test{0}-{1}.txt' -f $(if ($Postgres) { '-postgres' } elseif ($Core) { '-core' } else { '' }), (Get-Date -Format 'yyyyMMdd-HHmm'))
+$log = Join-Path $root ('logs\docker-test{0}-{1}.txt' -f $(if ($Postgres) { '-postgres' } elseif ($Mariadb) { '-mariadb' } elseif ($Core) { '-core' } else { '' }), (Get-Date -Format 'yyyyMMdd-HHmm'))
 $env:NO_COLOR = '1'
 cmd /c 'chcp 65001 > nul'; [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $cmd = 'node scripts/docker-test.mjs ' + ($extra -join ' ')
@@ -28,5 +30,6 @@ Write-Host ''
 if ($code -eq 0) { Write-Host 'ГОТОВО: тесты в Docker прошли.' -ForegroundColor Green }
 else { Write-Host "Есть ошибки (код $code)." -ForegroundColor Red }
 Write-Host "Лог: $log"
+if ($Mariadb) { Write-Host 'Проверь, что в логе у live.test.js нет слова "skipped": значит, тест шёл на настоящем MariaDB.' }
 if ($Postgres) { Write-Host 'Проверь, что в логе нет слова "skipped" у core, admin, copy, tenancy-store, entities-migrate, more.' }
 exit $code

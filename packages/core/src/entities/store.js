@@ -24,7 +24,7 @@ const MAX_PAGE = 200;
 const MAX_PAGE_NUMBER = 1_000_000;
 const likeEscape = (s) => String(s).replace(/[\\%_]/g, (c) => `\\${c}`);
 
-/** @param {object} db @param {object} entity - from defineEntity @param {{now?: () => Date, newId?: () => string}} [o] */
+/** @param {Record<string, any>} db @param {Record<string, any>} entity - from defineEntity @param {{now?: () => Date, newId?: () => string}} [o] */
 export function createEntityStore(db, entity, { now = () => new Date(), newId = randomUUID } = {}) {
   const a = asyncDb(db);
   const tenanted = entity.tenant === 'tenant';

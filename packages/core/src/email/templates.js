@@ -156,7 +156,7 @@ const SEVERITY_COLOR = { info: '#2563eb', warning: '#d97706', critical: '#dc2626
 
 /**
  * @param {string} scenario
- * @param {object} data - the scenario's fields
+ * @param {Record<string, any>} data - the scenario's fields
  * @param {{locale?: 'ru'|'en', brandName?: string}} [opts]
  * @returns {{subject: string, text: string, html: string}}
  */

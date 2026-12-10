@@ -50,7 +50,7 @@ function toEmailError(err) {
  * The system-mail service of one app.
  *
  * @param {object} opts
- * @param {object} opts.config - `appConfig.email` (see EmailConfigSchema)
+ * @param {Record<string, any>} opts.config - `appConfig.email` (see EmailConfigSchema)
  * @param {{info: Function, warn: Function}} [opts.logger]
  * @param {{sendMail: Function, verify?: Function}} [opts.transport] - injected transport (tests); otherwise nodemailer is created lazily from config.smtp
  * @param {string} [opts.brandName]

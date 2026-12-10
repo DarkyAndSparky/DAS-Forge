@@ -1,7 +1,7 @@
 import { asyncDb } from '../database/async.js';
 import { columnsAsync } from '../database/helpers-async.js';
 import { normalizeLimit } from '../database/identifiers.js';
-import { AUDIT_DDL, AUDIT_HASH_COLUMNS, AUDIT_NO_UPDATE_DDL, AUDIT_NO_UPDATE_PG_DDL } from './schema.js';
+import { AUDIT_DDL, AUDIT_HASH_COLUMNS, AUDIT_NO_UPDATE_DDL, AUDIT_NO_UPDATE_PG_DDL, AUDIT_NO_UPDATE_MARIADB_DDL } from './schema.js';
 import { SUBJECTS_DDL, ERASED, isPseudonym, PLAIN_ACTORS, META_PERSON_KEYS, META_IP_KEYS, newPseudonym } from './subjects.js';
 import { computeHash, redactMeta, VERIFY_PAGE, sealOf, newSealState, checkSeal } from './chain.js';
 import { rowToEntry } from './mapper.js';
@@ -25,7 +25,7 @@ export async function ensureAuditTableAsync(db) {
   for (const sql of AUDIT_DDL) await a.exec(sql);
   const cols = (await columnsAsync(a, 'audit_log')).map((c) => c.name);
   for (const c of AUDIT_HASH_COLUMNS) if (!cols.includes(c)) await a.exec(`ALTER TABLE audit_log ADD COLUMN ${c} TEXT`);
-  await a.exec(a.dialect === 'postgres' ? AUDIT_NO_UPDATE_PG_DDL : AUDIT_NO_UPDATE_DDL);
+  await a.exec(a.dialect === 'postgres' ? AUDIT_NO_UPDATE_PG_DDL : a.dialect === 'mariadb' ? AUDIT_NO_UPDATE_MARIADB_DDL : AUDIT_NO_UPDATE_DDL);
   await a.exec(SUBJECTS_DDL);
   ensured.add(a);
 }

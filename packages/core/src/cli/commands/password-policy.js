@@ -9,7 +9,7 @@ const KEYS = ['minLength', 'adminMinLength', 'requireClasses', 'maxAgeDays', 'hi
  * `app password-policy show [--json]`, `app password-policy set [--profile nist|fstec] [--min-length n] [--admin-min-length n]
  * [--require-classes 0-4] [--max-age-days n] [--history-count n]`, `app password-policy reset`: the console twin of the admin section
  * "Парольная политика" (same rules, same audit records). A running server applies a saved policy at once (the rules live in the database).
- * @param {object} opts.passwordPolicy - auth.createPasswordPolicy() result
+ * @param {Record<string, any>} opts.passwordPolicy - auth.createPasswordPolicy() result
  * @param {(event: object) => unknown} [opts.auditLog]
  */
 export function registerPasswordPolicyCommands(cli, { passwordPolicy, auditLog = null }) {

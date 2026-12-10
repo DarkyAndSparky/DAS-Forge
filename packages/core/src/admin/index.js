@@ -21,6 +21,7 @@ import { mountIncidentsSection } from './sections-incidents.js';
 import { mountRegistrySection } from './sections-registry.js';
 import { mountBroadcastSection } from './sections-broadcast.js';
 import { mountDevicesSection } from './sections-devices.js';
+import { mountIntegrationsSection } from './sections-integrations.js';
 import { mountTasksSection, mountMailSection, mountConfigSection, failedTasks, mailProblems, SYSTEM_TEXTS } from './sections-system.js';
 import { mountProtectionSection } from './sections-protection.js';
 import { mountBackupsSection, mountStorageSection, mountLogsSection, mountAboutSection } from './sections-ops.js';
@@ -73,40 +74,43 @@ function duration(sec) {
  * (core/http provides both). Further sections (audit, security, ...) plug in through `sections`.
  *
  * @param {object} o
- * @param {object} o.db - database adapter
- * @param {object} [o.metrics] - createMetrics() instance; without it the charts are omitted
+ * @param {Record<string, any>} o.db - database adapter
+ * @param {Record<string, any>} [o.metrics] - createMetrics() instance; without it the charts are omitted
  * @param {string} [o.dbFilePath] - for the "database size" tile
- * @param {object} [o.theme] - {tokens, darkTokens, cssUrl}
+ * @param {Record<string, any>} [o.theme] - {tokens, darkTokens, cssUrl}
  * @param {string} [o.brandHtml]
  * @param {string} [o.permission='admin.access']
  * @param {{read: string, export: string, sensitive?: string}|null} [o.auditAccess] - e.g. `{ read: 'audit.read', export: 'audit.export' }`: a user with `read` (and no `admin.access`) sees only the Audit section; the CSV/JSON export needs `export`. Optional `sensitive` (e.g. 'audit.sensitive'): without it the reader sees the journal without addresses (IP), details (`meta`, "what changed") and the top-IP list, and the export leaves those columns out; if `sensitive` is not set everyone with access sees all. Holders of `permission` keep everything. Default null: the audit is for `permission` only
  * @param {Array<{path:string,label:string,permission?:string}>} [o.sections] - extra nav entries
- * @param {object} [o.vendorIdentity] - the app's `branding.defineVendorIdentity()`: the menu header shows the administrator's name and logo, else this identity's own
+ * @param {Array<{id: string, nav?: {path: string, label: {ru: string, en: string}}, mount: (ctx: {app: any, db: any, guard: any[], page: Function, basePath: string, localeOf: Function, stepUp: any[], texts: any}) => void}>} [o.extensions] - sections that live in other packages (e.g. `@das-forge/auth-esign`, `@das-forge/auth-webauthn`): `nav.path` is relative to `basePath` and the entry goes into the Security group; `mount(ctx)` adds the routes behind the same guard and step-up check as the built-in sections
+ * @param {Record<string, any>} [o.vendorIdentity] - the app's `branding.defineVendorIdentity()`: the menu header shows the administrator's name and logo, else this identity's own
  * @param {string} [o.basePath='/admin']
- * @param {object} [o.devices] - deviceTokens.createDeviceTokens() instance; enables the "Devices" section (list, revoke, QR pairing); `o.devicesPublicUrl` is the address put into the QR
- * @param {object} [o.bans] - createBans() instance; enables the "Security" section (bans + sessions)
- * @param {object} [o.ipBan] - `security.createIpBanPolicy()`; adds the "Automatic address ban" block to the Security section
+ * @param {Record<string, any>} [o.devices] - deviceTokens.createDeviceTokens() instance; enables the "Devices" section (list, revoke, QR pairing); `o.devicesPublicUrl` is the address put into the QR
+ * @param {import('./sections-integrations.js').IntegrationsRegistry} [o.integrations] - `integrations.buildIntegrations()` result; enables the "Integrations" section (list, connection check, Bitrix24 "Authorize"); `o.integrationsPublicUrl` is the address the portal returns to
+ * @param {string} [o.integrationsPublicUrl]
+ * @param {Record<string, any>} [o.bans] - createBans() instance; enables the "Security" section (bans + sessions)
+ * @param {Record<string, any>} [o.ipBan] - `security.createIpBanPolicy()`; adds the "Automatic address ban" block to the Security section
  * @param {boolean} [o.users=true] - "Users" section (list, disable/enable)
- * @param {object} [o.userManagement] - turns the section into full account administration: `{ authProvider, roles, adminRole?, email?, allowDelete?, onPasswordReset? }` (see mountUsersSection)
+ * @param {Record<string, any>} [o.userManagement] - turns the section into full account administration: `{ authProvider, roles, adminRole?, email?, allowDelete?, onPasswordReset? }` (see mountUsersSection)
  * @param {{list:Function, run?:Function}} [o.backups] - "Backups" section: list() -> rows, run() -> starts a backup
- * @param {object} [o.announcement] - `announcement.createAnnouncement()` result; adds the "Announcement" section and shows the banner above every admin page
+ * @param {Record<string, any>} [o.announcement] - `announcement.createAnnouncement()` result; adds the "Announcement" section and shows the banner above every admin page
  * @param {() => {entries: object[], gaps: string[]}} [o.processingRegistry] - e.g. `() => privacy.buildProcessingRegistry({ moduleRegistry, config })`; adds the "Processing register" section (table and md/csv/json downloads)
- * @param {object} [o.incidents] - `privacy.createIncidentRegister()` result; adds the "Incidents" section (register of security incidents with notice deadlines)
- * @param {object} [o.passwordPolicy] - `auth.createPasswordPolicy()` result; adds the "Password policy" section (profile, lengths, character classes, "require a new password")
- * @param {object} [o.maintenance] - `maintenance.createMaintenance()` result; adds the "Maintenance mode" section and a notice on the overview while it is on
- * @param {object} [o.scheduler] - `scheduler.createScheduler()` result; adds the "Tasks" section (state of every job, run now) and a warning on the overview for jobs whose last run failed
+ * @param {Record<string, any>} [o.incidents] - `privacy.createIncidentRegister()` result; adds the "Incidents" section (register of security incidents with notice deadlines)
+ * @param {Record<string, any>} [o.passwordPolicy] - `auth.createPasswordPolicy()` result; adds the "Password policy" section (profile, lengths, character classes, "require a new password")
+ * @param {Record<string, any>} [o.maintenance] - `maintenance.createMaintenance()` result; adds the "Maintenance mode" section and a notice on the overview while it is on
+ * @param {Record<string, any>} [o.scheduler] - `scheduler.createScheduler()` result; adds the "Tasks" section (state of every job, run now) and a warning on the overview for jobs whose last run failed
  * @param {() => Array<{name: string, applied: boolean}>} [o.migrations] - database migrations (e.g. `cli.migrationStatus(db, dir)`); the overview shows how many are applied and lists the pending ones
- * @param {object} [o.taskSchedules] - `scheduler.createTaskSchedules()` result; the "Tasks" section then lets the administrator change a task's schedule
+ * @param {Record<string, any>} [o.taskSchedules] - `scheduler.createTaskSchedules()` result; the "Tasks" section then lets the administrator change a task's schedule
  * @param {Record<string,'backups'|'about'>} [o.managedTasks] - tasks that have their own switch in another section (e.g. `{ backup: 'backups', 'alerts-doctor': 'about' }`); the row links there instead of offering a schedule form
  * @param {{queue?: object, service?: object}} [o.mail] - `{ queue: email.createEmailQueue(), service: email.createEmailService() }`; adds the "Mail" section (queue counters and newest rows)
- * @param {object} [o.config] - the application's loaded configuration; adds the read-only "Configuration" section (secrets hidden)
- * @param {object} [o.alerts] - `alerts.createAlerts()` result; adds the "Alerts" section
+ * @param {Record<string, any>} [o.config] - the application's loaded configuration; adds the read-only "Configuration" section (secrets hidden)
+ * @param {Record<string, any>} [o.alerts] - `alerts.createAlerts()` result; adds the "Alerts" section
  * @param {boolean} [o.alertsMail=false] - whether alert e-mails can be sent (only changes the hint on the page)
- * @param {object} [o.logDestination] - createLogDestination() result; the "Logs" section shows its sink counters
+ * @param {Record<string, any>} [o.logDestination] - createLogDestination() result; the "Logs" section shows its sink counters
  * @param {{packageJsonPath:string, nodeModulesDir?:string, appName?:string, appVersion?:string, coreVersion?:string, fetchFn?:Function}} [o.about] - "About" section
  * @param {{uploadsDir:string, uploadStore?:any, fallbackName?:string, maxBytes?:number}} [o.appearance] - "Appearance" section: company name, logos (light/dark), accent colors; also applied to every admin page
  * @param {Record<string, {ru?: object, en?: object}>} [o.texts] - overrides of core admin texts by namespace (see i18n.coreNamespaces())
- * @param {object} [o.policy] - createPolicy() instance; enables the "Policies" section (texts, cookie notice)
+ * @param {Record<string, any>} [o.policy] - createPolicy() instance; enables the "Policies" section (texts, cookie notice)
  * @param {string} [o.accountUrl='/ui/account'] - the administrator's name in the page header links to the account settings; empty = plain text
  * @param {object|null} [o.limits] - `{ users, sessions, audit, db, memory }`, each `{ max }` (db and memory in bytes): the overview shows "value of limit" with a bar, amber from 80 %, red from 100 %, and a notice on top
  * @param {string|null} [o.controlPath=null] - e.g. '/control': application operation (backups, maintenance mode, announcement, broadcast, tasks, mail) moves to its own area with its own menu and page, apart from the administration area; null = everything stays under basePath
@@ -116,7 +120,7 @@ function duration(sec) {
  * @param {{registry: Function, offsite?: object, test: Function}|null} [o.storage] - "Storage" page (`storage.createStorageAdmin`): where backups, audit and logs go, and a connection check per place
  * @param {Function[]} [o.stepUp] - extra middleware for dangerous POST actions (e.g. a fresh-MFA check)
  */
-export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {}, incidents = null, processingRegistry = null, db, metrics, dbFilePath, theme = {}, brandHtml = '', permission = 'admin.access', sections = [], basePath = '/admin', startedAt = Date.now(), bans = null, devices = null, devicesPublicUrl = null, stepUp = [], vendorIdentity = null, users = true, userManagement = null, maintenance = null, announcement = null, scheduler = null, mail = null, config = null, configSources = null, auditAccess = null, backups = null, storage = null, protection = null, logDestination = null, alerts = null, alertsMail = false, about = null, appearance = null, policy = null, bodyEnd = null, appUrl = '/ui', taskSchedules = null, managedTasks = {}, migrations = null, accountUrl = '/ui/account', passwordPolicy = null, mfaFixedRole = null, controlPath = null, limits = null, notifications = null, notificationsUrl = '/ui/notifications' } = {}) {
+export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {}, incidents = null, processingRegistry = null, db, metrics, dbFilePath, theme = {}, brandHtml = '', permission = 'admin.access', sections = [], extensions = [], basePath = '/admin', startedAt = Date.now(), bans = null, devices = null, devicesPublicUrl = null, integrations = null, integrationsPublicUrl = null, stepUp = [], vendorIdentity = null, users = true, userManagement = null, maintenance = null, announcement = null, scheduler = null, mail = null, config = null, configSources = null, auditAccess = null, backups = null, storage = null, protection = null, logDestination = null, alerts = null, alertsMail = false, about = null, appearance = null, policy = null, bodyEnd = null, appUrl = '/ui', taskSchedules = null, managedTasks = {}, migrations = null, accountUrl = '/ui/account', passwordPolicy = null, mfaFixedRole = null, controlPath = null, limits = null, notifications = null, notificationsUrl = '/ui/notifications' } = {}) {
   // The sections below `await` these: each may be synchronous or work over an asynchronous database.
   ipBan = asyncView(ipBan);
   bans = asyncView(bans);
@@ -154,9 +158,9 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
         ...(users ? [{ path: `${basePath}/users`, label: 'users' }] : []),
         ...group(GROUPS.security, [
           item(true, `${basePath}/audit`, 'audit'), item(bans, `${basePath}/security`, 'security'), item(passwordPolicy, `${basePath}/password-policy`, 'passwordPolicy'),
-          item(incidents, `${basePath}/incidents`, 'incidents'), item(devices, `${basePath}/devices`, 'devices'), item(processingRegistry, `${basePath}/registry`, 'registry'), item(policy, `${basePath}/policy`, 'policy'),
+          ...extensions.filter((e) => e?.nav?.path).map((e) => ({ path: `${basePath}${e.nav.path}`, label: e.nav.label })), item(incidents, `${basePath}/incidents`, 'incidents'), item(devices, `${basePath}/devices`, 'devices'), item(processingRegistry, `${basePath}/registry`, 'registry'), item(policy, `${basePath}/policy`, 'policy'),
         ]),
-        ...group(GROUPS.system, [item(alerts, `${basePath}/alerts`, 'alerts'), item(logDestination, `${basePath}/logs`, 'logs'), item(config, `${basePath}/config`, 'config'), item(about, `${basePath}/about`, 'about')]),
+        ...group(GROUPS.system, [item(alerts, `${basePath}/alerts`, 'alerts'), item(integrations, `${basePath}/integrations`, 'integrations'), item(logDestination, `${basePath}/logs`, 'logs'), item(config, `${basePath}/config`, 'config'), item(about, `${basePath}/about`, 'about')]),
         ...(split ? [] : group(GROUPS.operation, operation)),
         ...group(GROUPS.other, [item(appearance, `${basePath}/appearance`, 'appearance'), ...sections]),
         ...(split && operation.some(Boolean) ? [{ heading: { ru: 'Управление', en: 'Control' } }, { path: controlPath, label: { ru: 'Управление приложением →', en: 'Application control →' } }] : []),
@@ -164,8 +168,8 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     return {
       getNavigation: () => items,
       getTranslations: () => ({
-        ru: { protection: 'Защита установки', storage: 'Хранилища', overview: tt('ru').overview, audit: 'Аудит', security: 'Безопасность', users: 'Пользователи', passwordPolicy: 'Парольная политика', incidents: 'Инциденты', registry: 'Реестр обработки', devices: 'Устройства', broadcast: 'Рассылка', backups: 'Резервные копии', maintenance: 'Режим обслуживания', announcement: 'Объявление', tasks: 'Задачи', mail: 'Почта', config: 'Конфигурация', alerts: 'Алерты', logs: 'Логи', about: 'О системе', appearance: 'Оформление', policy: 'Политики' },
-        en: { protection: 'Installation protection', storage: 'Storage', overview: tt('en').overview, audit: 'Audit', security: 'Security', users: 'Users', passwordPolicy: 'Password policy', incidents: 'Incidents', registry: 'Processing register', devices: 'Devices', broadcast: 'Broadcast', backups: 'Backups', maintenance: 'Maintenance', announcement: 'Announcement', tasks: 'Tasks', mail: 'Mail', config: 'Configuration', alerts: 'Alerts', logs: 'Logs', about: 'About', appearance: 'Appearance', policy: 'Policies' },
+        ru: { protection: 'Защита установки', storage: 'Хранилища', overview: tt('ru').overview, audit: 'Аудит', security: 'Безопасность', users: 'Пользователи', passwordPolicy: 'Парольная политика', incidents: 'Инциденты', registry: 'Реестр обработки', devices: 'Устройства', integrations: 'Интеграции', broadcast: 'Рассылка', backups: 'Резервные копии', maintenance: 'Режим обслуживания', announcement: 'Объявление', tasks: 'Задачи', mail: 'Почта', config: 'Конфигурация', alerts: 'Алерты', logs: 'Логи', about: 'О системе', appearance: 'Оформление', policy: 'Политики' },
+        en: { protection: 'Installation protection', storage: 'Storage', overview: tt('en').overview, audit: 'Audit', security: 'Security', users: 'Users', passwordPolicy: 'Password policy', incidents: 'Incidents', registry: 'Processing register', devices: 'Devices', integrations: 'Integrations', broadcast: 'Broadcast', backups: 'Backups', maintenance: 'Maintenance', announcement: 'Announcement', tasks: 'Tasks', mail: 'Mail', config: 'Configuration', alerts: 'Alerts', logs: 'Logs', about: 'About', appearance: 'Appearance', policy: 'Policies' },
       }),
       locale,
     };
@@ -407,6 +411,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     if (passwordPolicy) mountPasswordPolicySection({ ...ctx, passwordPolicy, adminRoles: userManagement?.adminRole ? [userManagement.adminRole] : [], roles: userManagement?.roles ?? [], mfaRoles: createMfaRoleStore({ db }), mfaFixedRole, emailService: mail?.service ?? null });
     if (incidents) mountIncidentsSection({ ...ctx, incidents });
     if (devices) mountDevicesSection({ ...ctx, devices, publicUrl: devicesPublicUrl });
+    if (integrations) mountIntegrationsSection({ ...ctx, integrations, publicUrl: integrationsPublicUrl });
     if (processingRegistry) mountRegistrySection({ ...ctx, build: processingRegistry });
     if (backups) mountBackupsSection({ ...ctxOps, backups });
     if (storage) mountStorageSection({ ...ctxOps, storage });
@@ -425,6 +430,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     }
     if (about) mountAboutSection({ ...ctx, about });
     if (policy) policy.mountAdmin(ctx);
+    for (const e of extensions) e?.mount?.(ctx);
     return { guard: g, page };
   }
 

@@ -36,7 +36,9 @@ export function createBansAsync(db, { cacheMs = 5000, now = () => Date.now() } =
   let cache = new Map();
   let ranges = null;
   const iso = () => new Date(now()).toISOString();
-  const invalidate = () => { cache = new Map(); ranges = null; };
+  // `gen` counts invalidations: a read that began before one (a ban was added or lifted meanwhile) must not put its older answer into the new cache
+  let gen = 0;
+  const invalidate = () => { cache = new Map(); ranges = null; gen += 1; };
 
   const findActive = (conn, kind, value) =>
     conn.get(`SELECT * FROM security_bans WHERE kind = ? AND value = ? AND ${activeSql} ORDER BY id DESC LIMIT 1`, [kind, value, iso()]);
@@ -107,16 +109,24 @@ export function createBansAsync(db, { cacheMs = 5000, now = () => Date.now() } =
       let c = cache.get(key);
       if (!c || now() - c.at > cacheMs) {
         await ready();
+        const g = gen;
         c = { at: now(), ban: (await findActive(a, kind, v)) ?? null };
-        if (cache.size > 5000) cache = new Map();
-        cache.set(key, c);
+        if (g === gen) {
+          if (cache.size > 5000) cache = new Map();
+          cache.set(key, c);
+        }
       }
       if (c.ban) return rowOut(c.ban);
     }
     if (ip) {
       if (!ranges || now() - ranges.at > cacheMs) {
         await ready();
-        ranges = { at: now(), rows: await a.all(activeRangesSql, [iso()]) };
+        const g = gen;
+        const fresh = { at: now(), rows: await a.all(activeRangesSql, [iso()]) };
+        if (g === gen) ranges = fresh;
+        const hitFresh = cidrHit(fresh.rows, ip);
+        if (hitFresh) return rowOut(hitFresh);
+        return null;
       }
       const hit = cidrHit(ranges.rows, ip);
       if (hit) return rowOut(hit);

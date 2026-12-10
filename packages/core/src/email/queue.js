@@ -111,7 +111,7 @@ export async function ensureEmailQueueTableAsync(db) {
 
 /**
  * @param {object} opts
- * @param {object} opts.db - DatabaseAdapter
+ * @param {Record<string, any>} opts.db - DatabaseAdapter
  * @param {(mail: object) => Promise<any>} opts.send - sends ONE prepared mail (e.g. `service.sendRaw`); throws on failure
  * @param {{info?: Function, warn?: Function, error?: Function}} [opts.logger]
  * @param {number} [opts.maxAttempts=6]

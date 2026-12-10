@@ -62,7 +62,7 @@ export function secureCookiePolicy(serverConfig) {
  * the native/heavy dependencies certs pulls in.
  *
  * @param {object} opts
- * @param {object} opts.serverConfig
+ * @param {Record<string, any>} opts.serverConfig
  * @param {string} opts.certDir - where cert.pem/key.pem live in self-signed mode
  * @param {{generateSelfSignedCert: Function, writeCertFiles: Function, certFilePaths: Function}} [opts.certs]
  * @param {string} [opts.commonName='localhost']
@@ -96,7 +96,7 @@ export async function loadOrCreateTls({ serverConfig, certDir, certs, commonName
  *
  * @param {Function} app - Express app / request listener
  * @param {object} opts
- * @param {object} opts.serverConfig
+ * @param {Record<string, any>} opts.serverConfig
  * @param {{cert: any, key: any} | null} [opts.tls] - from loadOrCreateTls()
  */
 export function createHttpServer(app, { serverConfig, tls = null }) {

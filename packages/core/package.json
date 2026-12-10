@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/core",
-  "version": "0.1.494",
+  "version": "0.1.539",
   "description": "DAS-Forge shared platform core",
   "license": "MIT",
   "repository": {
@@ -34,7 +34,7 @@
     "./realtime": "./src/realtime/index.js",
     "./files": "./src/files/index.js",
     "./media": "./src/media/index.js",
-    "./xlsx": "./src/xlsx/index.js",
+    "./office": "./src/office/index.js",
     "./documents": "./src/documents/index.js",
     "./csv": "./src/csv/index.js",
     "./scheduler": "./src/scheduler/index.js",
@@ -55,6 +55,7 @@
   },
   "files": [
     "src",
+    "assets",
     "README.md",
     "LICENSE"
   ],

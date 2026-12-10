@@ -121,7 +121,7 @@ export function purgeDeleted(db, table, { olderThanDays, column = 'deleted_at' }
  * Views that reference the table are not recreated: drop and recreate them in
  * the same migration.
  *
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {string} table
  * @param {string} createSql
  * @param {{copy?: Record<string,string>}} [opts]

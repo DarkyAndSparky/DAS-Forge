@@ -25,6 +25,14 @@ describe('docker:test script', () => {
     expect(args.at(-1).endsWith('npm run test:core')).toBe(true);
   });
 
+  it('--mariadb plans a throwaway MariaDB and gives the live test its address', () => {
+    expect(mod.parseArgs(['--mariadb']).mariadb).toBe(true);
+    const plan = mod.buildMariadbPlan({ cwd: '/x' });
+    expect(plan.start).toContain('mariadb:11');
+    expect(plan.test).toContain(`DAS_TEST_MARIADB_URL=${mod.MARIA_URL}`);
+    expect(plan.test.at(-1)).toContain('npm install mariadb --no-save && npm test --workspace @das-forge/db-mariadb');
+    expect(() => mod.buildMariadbPlan({})).toThrow(TypeError);
+  });
   it('--postgres plans a throwaway PostgreSQL next to the test container', () => {
     expect(mod.parseArgs(['--postgres']).postgres).toBe(true);
     const plan = mod.buildPostgresPlan({ cwd: '/x' });

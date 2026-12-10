@@ -37,10 +37,10 @@ function isPlainObject(v) {
  * @param {object} opts
  * @param {string} [opts.cwd] - directory to look for app.config.js in
  * @param {string} [opts.configPath] - explicit path, overrides cwd lookup
- * @param {object} [opts.overrides] - object merged in last (highest prio,
+ * @param {Record<string, any>} [opts.overrides] - object merged in last (highest prio,
  *        above even env - mainly useful for tests)
  * @param {NodeJS.ProcessEnv} [opts.env]
- * @param {object} [opts.report] - filled with `{fileConfig, envPaths}`: what came from the file and which settings an environment variable set (no values)
+ * @param {Record<string, any>} [opts.report] - filled with `{fileConfig, envPaths}`: what came from the file and which settings an environment variable set (no values)
  * @param {import('zod').ZodType} [opts.schema] - ApplicationConfigSchema extended with the app's own settings
  * @returns {Promise<import('zod').infer<typeof ApplicationConfigSchema>>}
  */

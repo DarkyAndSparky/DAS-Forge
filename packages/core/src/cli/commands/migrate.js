@@ -5,9 +5,9 @@ import { cliActor } from '../actor.js';
 /**
  * `app migrate` and `app migrate status`.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
- * @param {object} opts.db
+ * @param {Record<string, any>} opts.db
  * @param {string} opts.migrationsDir
  * @param {string|null} [opts.backupDir] - where the pre-migration copy goes (`migrate --no-backup` skips it, and that is audited)
  */

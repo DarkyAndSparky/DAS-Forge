@@ -10,7 +10,7 @@
  * `fn` must be synchronous. An adapter without `transaction` (a minimal stand-in in a test) just runs `fn`.
  *
  * @template T
- * @param {object} db - DatabaseAdapter
+ * @param {Record<string, any>} db - DatabaseAdapter
  * @param {(db: object) => T} fn
  * @returns {T}
  */

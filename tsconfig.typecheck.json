@@ -10,6 +10,6 @@
     "strict": false,
     "types": ["node"]
   },
-  "include": ["packages/core/src/**/*.js", "examples/workshop/**/*.js"],
+  "include": ["packages/core/src/**/*.js", "packages/auth-esign/src/**/*.js", "packages/db-mariadb/src/**/*.js", "packages/auth-webauthn/src/**/*.js", "packages/spreadsheets/src/**/*.js", "examples/workshop/**/*.js"],
   "exclude": ["**/node_modules/**", "**/test/**", "**/e2e/**"]
 }

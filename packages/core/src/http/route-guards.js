@@ -21,7 +21,7 @@ const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'];
  *
  * `allow` lists routes that are public on purpose, as `'GET /health'` strings or `RegExp`s tested against that string.
  * Nested routers are followed; their mount path is shown when it can be recovered, otherwise as `(mounted)`.
- * @param {object} appOrRouter an Express 5 app (`app.router`) or router (`router.stack`)
+ * @param {Record<string, any>} appOrRouter an Express 5 app (`app.router`) or router (`router.stack`)
  * @returns {{method:string, path:string}[]}
  */
 export function findUnguardedRoutes(appOrRouter, { allow = [] } = {}) {

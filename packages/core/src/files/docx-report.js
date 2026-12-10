@@ -25,7 +25,7 @@ function text(value, what) {
  * @param {string} [report.author] - document properties
  * @param {Array<{heading?: string, paragraphs?: string[], bullets?: string[], table?: {header?: string[], rows: any[][]}}>} report.sections
  * @param {object} [opts]
- * @param {object} [opts.docx] - module override (tests)
+ * @param {Record<string, any>} [opts.docx] - module override (tests)
  * @returns {Promise<Buffer>}
  */
 export async function buildDocx(report, { docx } = {}) {

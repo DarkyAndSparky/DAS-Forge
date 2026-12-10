@@ -35,13 +35,13 @@ export function timeOfDaily(cron) {
  * is created) and every `set()` register the job on the scheduler, or remove it when switched off.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {{registerJob: Function, unregisterJob: Function}} o.scheduler
  * @param {string} o.key - setting name, e.g. 'doctor'
  * @param {string} o.jobName - the scheduler job to manage
  * @param {() => any} o.handler - what the job runs
  * @param {{enabled: boolean, schedule: string}} o.defaults - from the configuration (`schedule`: 5-field cron)
- * @param {object} [o.registerOptions] - passed on to `registerJob` (e.g. `{ catchUp: true }`)
+ * @param {Record<string, any>} [o.registerOptions] - passed on to `registerJob` (e.g. `{ catchUp: true }`)
  */
 export function createScheduleSetting({ db, scheduler, key, jobName, handler, defaults, registerOptions = {} } = {}) {
   if (!db || !scheduler || !key || !jobName || typeof handler !== 'function') throw new TypeError('createScheduleSetting: db, scheduler, key, jobName and handler are required');

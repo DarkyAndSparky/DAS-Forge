@@ -23,9 +23,9 @@ import { createDatabase } from '../../database/factory.js';
  * corruption. This is stated plainly in the command's own output
  * instead of a flag that silently does less than its name implies.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
- * @param {object} opts.db
+ * @param {Record<string, any>} opts.db
  * @param {string} opts.migrationsDir
  * @param {string} opts.dbFilePath - for file size reporting
  */

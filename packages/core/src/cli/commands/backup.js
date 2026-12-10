@@ -18,7 +18,7 @@ import { EXIT } from '../exit-codes.js';
  * process - a real design question, not a one-line gap - so it's left
  * out rather than faked.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
  * @param {() => Promise<Array>} opts.runBackupFn
  * @param {() => Array} [opts.listBackupsFn]

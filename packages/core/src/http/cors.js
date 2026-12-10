@@ -56,7 +56,7 @@ export function createCors({
 
   if (allowed.size === 0) return (_req, _res, next) => next();
 
-  return cors({
+  const handler = cors({
     origin(origin, callback) {
       callback(null, typeof origin === 'string' && allowed.has(origin));
     },
@@ -67,4 +67,10 @@ export function createCors({
     maxAge: maxAgeSec,
     optionsSuccessStatus: 204,
   });
+  // The `cors` package adds `Vary: Origin` only for an allowed origin. A shared cache could then store the answer to a foreign or missing Origin
+  // (no CORS headers) and serve it to the allowed site. So the header is always there when CORS is on.
+  return (req, res, next) => {
+    if (typeof res.vary === 'function') res.vary('Origin'); else res.setHeader?.('Vary', 'Origin');
+    handler(req, res, next);
+  };
 }

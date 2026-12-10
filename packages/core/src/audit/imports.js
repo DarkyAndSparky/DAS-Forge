@@ -11,7 +11,7 @@ import { log } from './log.js';
  * mapping. `fileName` is stored only if given (a name can hold a person's name; leave it out when it may).
  *
  * @param db - a DatabaseAdapter
- * @param {object} ctx - `{actor, requestId, ip}`, e.g. `contextFromRequest(req)`
+ * @param {Record<string, any>} ctx - `{actor, requestId, ip}`, e.g. `contextFromRequest(req)`
  * @param {{buffer?: Buffer, fileName?: string, read?: object, mapped?: object, error?: any, action?: string, entity?: string, entityId?: string|number}} what
  */
 export function logSpreadsheetImport(db, ctx, { buffer, fileName, read, mapped, error, action = 'import.spreadsheet', entity = 'import', entityId } = {}) {

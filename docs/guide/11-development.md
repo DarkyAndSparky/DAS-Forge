@@ -22,7 +22,7 @@ npm run version:set -- 0.1.111    # package.json, package-lock.json, метки 
 npm run version:check             # всё согласовано?
 ```
 
-Метки `<!--core-version-->0.1.494<!--/core-version-->` в документации расставляет и обновляет `version:set` (команда `stamp`). Приложения берут версию из `CORE_VERSION`, а не копируют число.
+Метки `<!--core-version-->0.1.539<!--/core-version-->` в документации расставляет и обновляет `version:set` (команда `stamp`). Приложения берут версию из `CORE_VERSION`, а не копируют число.
 
 ## Документация
 
@@ -34,6 +34,16 @@ npm run version:check             # всё согласовано?
 ## Зависимости
 
 Node ≥ 26, ESM, Express 5 (peer), Zod 4, argon2id, `node:sqlite`, Vitest 5, i18next. Тяжёлые зависимости (sharp, jsdom, otplib, ssh2, pino) подключаются лениво; тест `lazy-imports.test.js` следит, чтобы ядро грузилось без них.
+
+### Версии клиента (Tauri и Rust)
+
+Клиент в `templates/client` собирается из Rust-пакетов (`tauri`, `tauri-build`, `tauri-plugin-http`, `keyring`) и npm-пакета `@tauri-apps/cli`. Их версии под контролем:
+
+- `node scripts/check-client-deps.mjs --offline` проверяет правила без сети (его же вызывает `release-check`): у каждого пакета указаны major.minor, нет дублей, `tauri-build` той же мажорной версии, что `tauri`, а `@tauri-apps/cli` — той же minor-линии, что крейт `tauri`.
+- `node scripts/check-client-deps.mjs` (с сетью) сравнивает с crates.io и npm и показывает, что вышло новое; `--strict` завершается ошибкой, если отстаём.
+- Dependabot раз в неделю присылает PR на `templates/client/src-tauri` (cargo, пакеты tauri одной группой) и `templates/client` (npm).
+- `keyring` остаётся на 3.6: в 4.x нет флагов хранилищ, они вынесены в отдельные крейты, нужен переход с правкой кода и сборкой на Windows, macOS и Linux.
+- Обновление принимается только после сборки клиента (`scripts/tauri-check.ps1`); `Cargo.lock` и `package-lock.json` коммитятся в репозитории клиента.
 
 ## Тесты
 
@@ -138,7 +148,7 @@ Windows, `cmd`: `set DAS_TEST_POSTGRES_URL=postgres://postgres:ПАРОЛЬ@127.
 4. Двухфакторная аутентификация на аккаунте GitHub и npm; для организации — обязательная.
 5. Публикация без долгоживущего токена: на npmjs.com у пакета включите *Trusted Publisher* (GitHub Actions, репозиторий, файл `release.yml`), после чего секрет `NPM_TOKEN` не нужен.
 6. Если репозиторий принадлежит организации, для `gitleaks` нужен секрет `GITLEAKS_LICENSE`; для личного аккаунта не нужен.
-7. Закрепите действия на хеши коммитов: теги в workflow можно переписать, хеш нельзя. Выполните в корне `npx pin-github-action .github/workflows/*.yml`; версию рядом оставьте комментарием, Dependabot будет обновлять оба значения. Так же закрепите точные версии `@cyclonedx/cyclonedx-npm` и `lockfile-lint`, когда убедитесь, что шаги работают.
+7. Закрепите действия на хеши коммитов: теги в workflow можно переписать, хеш нельзя. Выполните в корне `npx pin-github-action .github/workflows/*.yml`; версию рядом оставьте комментарием, Dependabot будет обновлять оба значения. Точные версии `@cyclonedx/cyclonedx-npm` и `lockfile-lint` в workflow уже закреплены; при их обновлении сверяйте параметры команд с `--help`.
 
 ## Подготовка репозитория к публикации
 

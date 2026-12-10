@@ -7,3 +7,17 @@
 *.zip binary
 # PowerShell 5.1 scripts: CRLF and a BOM (the Russian text breaks without them); tests check this.
 *.ps1 text eol=crlf
+
+# GitHub's "Source code (zip / tar.gz)" archives of a release: only what a reader
+# of the release needs. Tests, the workshop stand, internal plans and CI config stay
+# in the repository (dev branch), not in the archive. `git archive` honours this too.
+packages/*/test export-ignore
+examples export-ignore
+docs/internal export-ignore
+docs/archive export-ignore
+.github export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore
+.editorconfig export-ignore
+AGENTS.md export-ignore
+CLAUDE.md export-ignore

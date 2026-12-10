@@ -115,7 +115,7 @@ describe('health probe and CLI', () => {
   });
 });
 
-import { supervisorFilesCheck } from '../src/health/checks/supervisor.js';
+import { supervisorFilesCheck, broadPrincipals } from '../src/health/checks/supervisor.js';
 import { localizeMessage } from '../src/health/localize.js';
 
 describe('roles, lockout and files check', () => {
@@ -156,6 +156,26 @@ describe('roles, lockout and files check', () => {
     expect(supervisorFilesCheck({ env, platform: 'linux', stat: () => ({ mode: 0o100600 }) }).status).toBe('ok');
     const bad = supervisorFilesCheck({ env, platform: 'linux', stat: (f) => ({ mode: f === '/d' ? 0o40755 : 0o100600 }) });
     expect(bad).toMatchObject({ status: 'fail', message: expect.stringContaining('/d') }); expect(localizeMessage(bad.message, 'ru')).toContain('доступно другим пользователям');
-    expect(supervisorFilesCheck({ env, platform: 'win32' }).message).toContain('icacls');
+    expect(supervisorFilesCheck({ env, platform: 'win32', icacls: () => null }).status).toBe('ok');
+  });
+});
+
+describe('Windows: access list of the control folder (A7)', () => {
+  const env = { DAS_SUPERVISOR_DIR: 'C:\\app\\data\\supervisor' };
+  const closed = 'C:\\app\\data\\supervisor NT AUTHORITY\\SYSTEM:(OI)(CI)(F)\n                   DESKTOP\\svc:(OI)(CI)(F)\n\nSuccessfully processed 1 files; Failed processing 0 files';
+  const open = closed + '\n BUILTIN\\Users:(OI)(CI)(RX)';
+  it('finds the wide groups in English and Russian listings, ignores deny entries', () => {
+    expect(broadPrincipals(closed)).toEqual([]);
+    expect(broadPrincipals('x Everyone:(F)\n BUILTIN\\Users:(RX)\n NT AUTHORITY\\Authenticated Users:(M)')).toEqual(['Everyone', 'Users', 'Authenticated Users']);
+    expect(broadPrincipals('C:\\d Все:(F)\n BUILTIN\\Пользователи:(RX)\n NT AUTHORITY\\Прошедшие проверку:(M)')).toEqual(['Everyone', 'Users', 'Authenticated Users']);
+    expect(broadPrincipals('C:\\d Everyone:(DENY)(W)')).toEqual([]);
+    expect(broadPrincipals('C:\\d DESKTOP\\EveryoneElse:(F)')).toEqual([]);
+  });
+  it('fails with the command to run when the folder is open, passes when it is closed', () => {
+    const bad = supervisorFilesCheck({ env, platform: 'win32', icacls: () => open });
+    expect(bad.status).toBe('fail');
+    expect(bad.message).toContain('icacls');
+    expect(bad.message).toContain('Users');
+    expect(supervisorFilesCheck({ env, platform: 'win32', icacls: () => closed }).status).toBe('ok');
   });
 });

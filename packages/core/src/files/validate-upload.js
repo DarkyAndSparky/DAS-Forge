@@ -17,7 +17,7 @@ import { sanitizeSvgIsolated } from './svg-isolated.js';
  * @param {object} opts
  * @param {string[]} opts.allowedTypes - e.g. ['png','jpg','pdf','docx']
  * @param {number} [opts.maxBytes]
- * @param {object} [opts.zipGuardOptions] - passed to checkZipSafety()
+ * @param {Record<string, any>} [opts.zipGuardOptions] - passed to checkZipSafety()
  * @param {number} [opts.svgMaxBytes=262144] - larger SVGs are refused before any parsing (audit I08); the sanitizing itself runs in a worker thread with a time limit (audit S-01)
  * @returns {Promise<{type: string, mime: string, buffer: Buffer}>} (async since 0.1.74) buffer is the
  *   (possibly SVG-sanitized) content to actually store; type/mime are

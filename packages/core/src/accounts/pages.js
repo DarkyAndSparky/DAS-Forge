@@ -26,7 +26,12 @@ function scriptTexts(obj) {
   return JSON.stringify(obj).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
 }
 
-/** A page of its own (no menu): brand block, card, language and theme buttons, "Powered by" line. */
+/**
+ * A page of its own (no menu): brand block, card, language and theme buttons, "Powered by" line.
+ * @param {string} title
+ * @param {string} bodyHtml
+ * @param {Record<string, any>} [o]
+ */
 export function pageShell(title, bodyHtml, { nonce, locale = 'ru', brand = null, wide = false } = {}) {
   const loc = locale === 'en' ? 'en' : 'ru';
   return `<!DOCTYPE html>
@@ -77,6 +82,7 @@ export function pageShell(title, bodyHtml, { nonce, locale = 'ru', brand = null,
  * plain code string) that posts to /login/totp first, falling back to
  * /login/recovery if that specific code looks like a recovery code
  * (contains a dash - TOTP codes are always 6 digits).
+ * @param {Record<string, any>} [o]
  */
 export function renderLoginPage({ nonce, locale, brand, l, appName = '', homePath = '/ui', passwordChangePath = '/ui/password', accountPath = '/account', registration = false } = {}) {
   const x = text(l);
@@ -151,6 +157,7 @@ export function renderLoginPage({ nonce, locale, brand, l, appName = '', homePat
 /**
  * Shown right after the first sign-in with a temporary password: only a new password (twice), no current password -
  * the sign-in that just happened is the proof. Leaves for / on success.
+ * @param {Record<string, any>} [o]
  */
 export function renderForcedPasswordPage({ nonce, locale, brand, l, appName = '', homePath = '/ui', passwordChangePath = '/ui/password', minLength = 12 } = {}) {
   const x = text(l);
@@ -191,6 +198,7 @@ export function renderForcedPasswordPage({ nonce, locale, brand, l, appName = ''
  * every fetch() below only ever hits endpoints scoped to req.user via
  * the session, same zero-trust property as the API itself); the forms
  * are the thinnest possible wrapper around the Stage B API.
+ * @param {Record<string, any>} [o]
  */
 export function renderAccountBody({ user, authenticators, mfaRequiredForRole, mfaNotice = false, nonce, email = null, l, homePath = '/ui', accountPath = '/ui/account', locale = 'ru', minLength = 12 } = {}) {
   const x = text(l);
@@ -386,6 +394,7 @@ export function renderAccountBody({ user, authenticators, mfaRequiredForRole, mf
 }
 
 /** Asks for a login or e-mail; the server answers 202 the same way whatever was typed. */
+/** @param {Record<string, any>} [o] */
 export function renderForgotPasswordPage({ nonce, locale, brand, l, appName = '', homePath = '/ui', passwordChangePath = '/ui/password' } = {}) {
   const x = text(l);
   const suffix = appName ? ` — ${appName}` : '';
@@ -423,6 +432,7 @@ export function renderForgotPasswordPage({ nonce, locale, brand, l, appName = ''
  * Landing page of the e-mailed link. The token lives in the URL FRAGMENT, so it never
  * reaches server logs or a Referer header; the script reads it, removes it from the
  * address bar and posts it to /password/reset.
+ * @param {Record<string, any>} [o]
  */
 export function renderResetPasswordPage({ nonce, locale, brand, l, appName = '', homePath = '/ui', passwordChangePath = '/ui/password' } = {}) {
   const x = text(l);
@@ -473,6 +483,7 @@ export function renderResetPasswordPage({ nonce, locale, brand, l, appName = '',
 }
 
 /** Self-registration form. A hidden field and the time spent on the form are the cheap bot filters; the mailed link is the real one. */
+/** @param {Record<string, any>} [o] */
 export function renderRegisterPage({ nonce, locale, brand, l, appName = '' } = {}) {
   const x = text(l);
   const suffix = appName ? ` — ${appName}` : '';
@@ -516,6 +527,7 @@ export function renderRegisterPage({ nonce, locale, brand, l, appName = '' } = {
 }
 
 /** Landing page of the mailed link; the token is in the URL fragment (never in logs or Referer) and is posted once. */
+/** @param {Record<string, any>} [o] */
 export function renderRegisterConfirmPage({ nonce, locale, brand, l, appName = '' } = {}) {
   const x = text(l);
   const suffix = appName ? ` — ${appName}` : '';

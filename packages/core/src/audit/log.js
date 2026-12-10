@@ -24,7 +24,7 @@ import { computeHash, redactMeta, sealOf } from './chain.js';
  * @param {string|null} [entry.entityLabel] - what the object was called AT THIS MOMENT (a title, a name), kept in `meta.target`
  *   so the record still reads after a rename or deletion. For a `user` object the login is found by itself and kept as `meta.username`
  *   (a pseudonym, erasable like the actor). Put no personal data into `entityLabel` of other objects.
- * @param {object} [entry.meta] - arbitrary JSON-serializable detail
+ * @param {Record<string, any>} [entry.meta] - arbitrary JSON-serializable detail
  * @param {string|null} [entry.requestId] - correlates with req.id
  *   (core/http's requestId() middleware)
  * @param {string|null} [entry.ip]

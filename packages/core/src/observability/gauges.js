@@ -2,9 +2,9 @@ import { asyncDb } from '../database/async.js';
 
 /**
  * The gauges the core knows how to read by itself. Each source is optional; what the application does not pass is skipped.
- * @param {object} metrics - from createPrometheusMetrics
+ * @param {Record<string, any>} metrics - from createPrometheusMetrics
  * @param {object} o
- * @param {object} [o.db] - sessions are counted from here
+ * @param {Record<string, any>} [o.db] - sessions are counted from here
  * @param {{stats: () => {pending: number, sending: number, sent: number, failed: number}}} [o.mailQueue]
  * @param {() => (Date|number|string|null)} [o.lastBackupAt] - when the newest backup was made
  * @param {{get: () => {enabled: boolean}}} [o.maintenance] - exports whether maintenance mode is on

@@ -170,7 +170,7 @@ export function scryptSaltColumnScheme({ keylen = 64, N = 16384, r = 8, p = 1 } 
  *   via pbkdf2Scheme()/scryptScheme() above. `test` lets a scheme opt
  *   out of being tried for a hash that's obviously not its format
  *   (e.g. wrong length/prefix) - if omitted, the scheme is always tried.
- * @param {object} [opts.legacyContext] - passed as 3rd argument to every scheme's verify (e.g. `{salt}` from a separate column)
+ * @param {Record<string, any>} [opts.legacyContext] - passed as 3rd argument to every scheme's verify (e.g. `{salt}` from a separate column)
  * @returns {Promise<{valid: boolean, scheme: string|null, needsRehash: boolean}>}
  *   needsRehash is true whenever valid came from a legacy scheme - the
  *   caller should immediately re-hash with hashPassword() and persist

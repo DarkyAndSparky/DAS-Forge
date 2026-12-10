@@ -39,7 +39,7 @@ function flatten(obj, prefix = '', out = {}) {
  * @param {string[]} [opts.locales=['ru','en']]
  * @param {string} [opts.defaultLocale='ru'] - used when a locale is unknown; also the fallback language
  * @param {Record<string, Record<string, object>>} [opts.namespaces] - `{ core: { ru: {...}, en: {...} } }`
- * @param {object} [opts.i18next] - the i18next module (tests inject a stand-in)
+ * @param {Record<string, any>} [opts.i18next] - the i18next module (tests inject a stand-in)
  */
 export async function createI18n({ locales = DEFAULT_LOCALES, defaultLocale = 'ru', namespaces = {}, i18next } = {}) {
   const lib = i18next ?? (await loadI18next());

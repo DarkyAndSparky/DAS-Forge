@@ -42,7 +42,7 @@ export function createLogLimitsStore({ db, cacheMs = 30_000, now = () => Date.no
     if (!fresh && cache && now() - cachedAt < cacheMs) return cache;
     await init();
     const row = await a.get('SELECT value FROM app_settings WHERE key = ?', [LOG_LIMITS_KEY]);
-    let parsed = {};
+    let parsed;
     try { parsed = row ? JSON.parse(row.value) : {}; } catch { parsed = {}; }
     cache = parsed && typeof parsed === 'object' ? parsed : {}; cachedAt = now();
     return cache;

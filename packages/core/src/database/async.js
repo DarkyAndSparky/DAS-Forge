@@ -26,11 +26,11 @@ const MODES = ['deferred', 'immediate', 'exclusive'];
  * once at start-up with the `ensure...Async` functions.
  */
 export function isAsyncOnly(db) {
-  return Boolean(db) && (facades.has(db) || db.async === db || db.dialect === 'postgres');
+  return Boolean(db) && (facades.has(db) || db.async === db || db.dialect === 'postgres' || db.dialect === 'mariadb');
 }
 
 /**
- * @param {object} db - a DatabaseAdapter (synchronous) or an object that already has an `async` property
+ * @param {Record<string, any>} db - a DatabaseAdapter (synchronous) or an object that already has an `async` property
  * @returns {{ get: Function, all: Function, run: Function, exec: Function, transaction: Function, dialect: string }}
  */
 export function asyncDb(db) {
@@ -120,7 +120,7 @@ export function assertAsyncDatabase(candidate) {
   if (!candidate || typeof candidate !== 'object') throw new TypeError('AsyncDatabase must be an object');
   const missing = ASYNC_METHODS.filter((m) => typeof candidate[m] !== 'function');
   if (missing.length > 0) throw new TypeError(`Object does not satisfy AsyncDatabase contract: missing method(s): ${missing.join(', ')}`);
-  if (typeof candidate.dialect !== 'string') throw new TypeError('AsyncDatabase needs a `dialect` ("sqlite" or "postgres")');
+  if (typeof candidate.dialect !== 'string') throw new TypeError('AsyncDatabase needs a `dialect` ("sqlite", "postgres" or "mariadb")');
   return candidate;
 }
 
@@ -128,7 +128,7 @@ export function assertAsyncDatabase(candidate) {
  * `atomic()` for asynchronous code: a read, decide, write sequence as one transaction that takes the write lock at once, so two
  * processes cannot both read the same state and both act on it.
  * @template T
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {(tx: object) => Promise<T>|T} fn
  * @returns {Promise<T>}
  */

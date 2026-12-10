@@ -5,7 +5,7 @@ import { EXIT } from '../exit-codes.js';
  * `app storage status [--json]` and `app storage test [--target id] [--json]`: the console twin of the admin page
  * "Хранилища" (same registry, same connection check). Secrets are never printed.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {{storage: {registry: () => object, offsite?: object, test: (id: string) => Promise<{ok: boolean, steps: Array}>}}} opts
  */
 export function registerStorageCommands(cli, { storage }) {

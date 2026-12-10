@@ -18,9 +18,9 @@ function generateTempPassword(length = 24) {
 }
 
 /**
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
- * @param {object} opts.db
+ * @param {Record<string, any>} opts.db
  * @param {(plain:string) => Promise<string>} opts.hashPassword - core/auth's hashPassword
  * @param {(db, patch) => object} opts.createUser - core/auth's createUser
  * @param {(db, username) => object|null} opts.findUserByUsername
@@ -29,7 +29,7 @@ function generateTempPassword(length = 24) {
  * @param {(db, userId) => Array} [opts.listAuthenticators] - core/auth's listAuthenticators
  * @param {(db, userId, authenticatorId, opts) => object} [opts.removeAuthenticator] - core/auth's removeAuthenticator
  * @param {(db, userId, opts) => Promise<string[]>} [opts.generateRecoveryCodes] - core/auth's generateRecoveryCodes
- * @param {object} [opts.userAdmin] - core/auth's account-administration functions (the `auth` namespace works);
+ * @param {Record<string, any>} [opts.userAdmin] - core/auth's account-administration functions (the `auth` namespace works);
  *   when given, `user list/create/rename/set-role/set-email/disable/enable/delete` are registered and
  *   `reset-password` also signs the user out everywhere
  * @param {string[]} [opts.roles] - the roles the app knows (default: any non-empty string)

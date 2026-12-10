@@ -115,7 +115,7 @@ function vendorLogoImg(vendorIdentity, theme, cls) {
  * and for whatever they left empty, the app's own vendor identity (assets/brand logo, product name).
  * With no database (an error page while the database is down) pass `db = null`.
  * @param {object|null} db
- * @param {object} vendorIdentity - `branding.defineVendorIdentity()` of the app
+ * @param {Record<string, any>} vendorIdentity - `branding.defineVendorIdentity()` of the app
  * @param {{logoBase?: string}} [opts]
  */
 export function brandBlockHtml(db, vendorIdentity, opts = {}) {

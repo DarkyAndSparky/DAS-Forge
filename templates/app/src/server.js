@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 
-import { CORE_VERSION, http, auth, audit, scheduler as schedulerModule, database as databaseModule, health, certs, logs, ui as uiModule, admin as adminModule, branding, maintenance as maintenanceModule, announcement as announcementModule, observability, privacy, policy as policyModule, about as aboutModule, security as securityModule, cli as cliModule } from '@das-forge/core';
+import { CORE_VERSION, http, auth, audit, scheduler as schedulerModule, database as databaseModule, health, certs, logs, ui as uiModule, admin as adminModule, integrations as integrationsModule, branding, maintenance as maintenanceModule, announcement as announcementModule, observability, privacy, policy as policyModule, about as aboutModule, security as securityModule, cli as cliModule } from '@das-forge/core';
 import { buildContext, buildAlerts } from './context.js';
 import { formatStartBanner } from './banner.js';
 import { buildDoctorCategories } from './doctor-categories.js';
@@ -91,13 +91,16 @@ export function createApp(ctx) {
   // Hourly request and error counters for the admin charts, flushed to the database in batches.
   // Prometheus metrics (observability.metrics.enabled): needs the package "@prometheus-io/client"; off by default.
   const promConfig = appConfig.observability?.metrics;
+  const zbxConfig = appConfig.observability?.zabbix;
+  const zbx = zbxConfig?.enabled ? observability.createZabbixEndpoint({ version: CORE_VERSION }) : null; // Zabbix JSON: the same gauges as Prometheus, no extra package
+  const gauges = observability.combineGauges(ctx.prom ?? null, zbx);
   const prom = ctx.prom ?? null; // made by the entry point (it needs an await), null when metrics are off
-  if (prom) {
-    observability.registerCoreGauges(prom, {
+  if (prom || zbx) {
+    observability.registerCoreGauges(gauges, {
       db, mailQueue: ctx.emailQueue,
       lastBackupAt: () => schedulerModule.listBackups(appConfig.backup.destinations ?? []).filter((b) => b.createdAt).map((b) => new Date(b.createdAt).getTime()).sort((a, b) => b - a)[0] ?? null,
     });
-    app.use(prom.middleware());
+    if (prom) app.use(prom.middleware());
   }
   const metrics = adminModule.createMetrics(db);
   app.use(metrics.middleware());
@@ -113,6 +116,7 @@ export function createApp(ctx) {
   }
   // The scrape endpoint answers before sessions and body parsing; 404 for anyone who is not allowed (token or address).
   if (prom) app.get(promConfig.path, prom.handler({ token: promConfig.token, allowIps: promConfig.allowIps }));
+  if (zbx) app.get(zbxConfig.path, zbx.handler({ token: zbxConfig.token, allowIps: zbxConfig.allowIps }));
   app.use(express.json({ limit: serverConfig.bodyLimit }));
 
   const sessionStore = ctx.sessionStore ?? (dbAsyncOnly ? auth.createSessionStoreAsync : auth.createSessionStore)({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
@@ -151,7 +155,10 @@ export function createApp(ctx) {
 
   // The admin panel: sign-in and the `admin.access` permission are required. Which sections it has, and which you
   // switch off or add, is described in the "Administration" guide.
+  // "Integrations" section of the admin panel: only when there is something configured (1С, Bitrix24)
+  const integrationsRegistry = appConfig.integrations?.targets?.length ? integrationsModule.buildIntegrations(appConfig, { allowed: ctx.allowlist?.allowed ?? null, db }) : null;
   adminModule.createAdmin({
+    integrations: integrationsRegistry,
     incidents: privacy.createIncidentRegister(db),
     processingRegistry: () => privacy.buildProcessingRegistry({ moduleRegistry: ctx.moduleRegistry, config: ctx.appConfig }),
     maintenance, announcement, vendorIdentity,

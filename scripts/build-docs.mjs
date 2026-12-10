@@ -181,8 +181,12 @@ const sections = files.map((f) => {
   return { id, title, body };
 });
 
-const logoPath = path.join(root, 'examples/workshop/assets/brand/logo.svg');
-const logo = existsSync(logoPath) ? readFileSync(logoPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '').trim() : '';
+// The core's own mark (hexagonal anvil), light and dark variants embedded so the pages stay single files.
+const brandDir = path.join(root, 'packages/core/assets/brand');
+const dataUri = (f) => `data:image/png;base64,${readFileSync(path.join(brandDir, f)).toString('base64')}`;
+const logo = existsSync(path.join(brandDir, 'logo.png'))
+  ? `<picture><source media="(prefers-color-scheme: dark)" srcset="${dataUri('logo-dark.png')}"><img src="${dataUri('logo.png')}" alt="DAS-Forge"></picture>`
+  : '';
 const shield = (label, msg, color) => `<img alt="${label}" src="https://img.shields.io/badge/${encodeURIComponent(label).replace(/-/g, '--')}-${encodeURIComponent(msg).replace(/-/g, '--')}-${color}?style=flat-square">`;
 const skills = 'nodejs,express,sqlite,docker,vitest';
 
@@ -192,7 +196,7 @@ const CSS = `:root{--bg:#0d0f12;--bg1:#15181d;--bg2:#1e2228;--fg:#c9ccd2;--dim:#
 body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.7 var(--ui)}
 a{color:var(--accent)}code,pre{font-family:var(--mono)}
 header.top{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:22px 32px;border-bottom:1px solid var(--line);background:var(--bg1)}
-header.top .logo{width:56px;height:56px;flex:none}header.top .logo svg{width:100%;height:100%}
+header.top .logo{width:56px;height:56px;flex:none}header.top .logo img{width:100%;height:100%;object-fit:contain}
 header.top h1{margin:0;font-size:24px;color:var(--accent)}header.top p{margin:2px 0 0;color:var(--dim);font-size:13px}
 .badges{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}.badges img{height:20px}
 .wrap{display:grid;grid-template-columns:250px 1fr;max-width:1240px;margin:0 auto}

@@ -29,14 +29,14 @@ import { conditionalGet } from '../sync/index.js';
  * `legal_acceptances` and written to the journal (`legal.accept`). `requireAcceptance()` answers 428 until the required documents are accepted.
  *
  * @param {object} o
- * @param {object} o.db
- * @param {object} o.policy - `policy.createPolicy(...)`: the source of the texts
+ * @param {Record<string, any>} o.db
+ * @param {Record<string, any>} o.policy - `policy.createPolicy(...)`: the source of the texts
  * @param {string[]} [o.required=['license']] - kinds a person must accept
- * @param {object} [o.deviceTokens] - for the person's devices
+ * @param {Record<string, any>} [o.deviceTokens] - for the person's devices
  * @param {object[]} [o.dependencySources] - as for `createPolicy`
  * @param {string} [o.logoBase='/branding/logo'] - where the server serves the uploaded logos (`branding.mountLogoRoute`); `null` = no logos
  * @param {string} [o.appName] @param {string} [o.appVersion] @param {string} [o.coreVersion]
- * @param {object} [o.api] - a `createApiDescription()`: the routes describe themselves in it
+ * @param {Record<string, any>} [o.api] - a `createApiDescription()`: the routes describe themselves in it
  */
 export function createClientApi({ db, policy, required = ['license'], deviceTokens = null, dependencySources = [], appName = '', appVersion = '', coreVersion = CORE_VERSION, logoBase = '/branding/logo', api = null } = {}) {
   if (!db || !policy) throw new TypeError('createClientApi: db and policy are required');

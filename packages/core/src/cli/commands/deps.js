@@ -90,7 +90,7 @@ const warn = (s = '') => console.error(s); // eslint-disable-line no-console
  * `package.json`. Vulnerabilities come from the registry's advisory service (the same source as the diagnostics, no extra
  * tool needed), licenses from the lock file, newer versions from the registry. Production packages only unless `--dev`.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} o
  * @param {string} o.lockFile - path of `package-lock.json` (looked up in parent directories too)
  * @param {string} o.packageJsonPath - the application's `package.json`

@@ -13,6 +13,20 @@ updates:
         dependency-type: development
       minor-and-patch:
         update-types: [minor, patch]
+  # the client template (Tauri + Rust) is a separate project, not a workspace of the core: its own two lists
+  - package-ecosystem: cargo
+    directory: /templates/client/src-tauri
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+  - package-ecosystem: npm
+    directory: /templates/client
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
   - package-ecosystem: github-actions
     directory: /
     schedule:

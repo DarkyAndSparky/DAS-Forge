@@ -1,6 +1,6 @@
 import { DocumentError } from './errors.js';
-import { defaultZip } from '../xlsx/zip-backend.js';
-import { assertSafeXml, tokens, attr } from '../xlsx/xml.js';
+import { defaultZip } from '../office/zip-backend.js';
+import { assertSafeXml, tokens, attr } from '../office/xml.js';
 
 /**
  * Readers for word-processor and presentation files: .docx, .pptx (Office Open XML), .odt, .odp (OpenDocument).

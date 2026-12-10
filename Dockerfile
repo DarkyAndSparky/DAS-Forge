@@ -5,16 +5,17 @@
 # NOT BUILT OR RUN by its author - the development sandbox has no Docker and
 # no network. Treat the first `docker build` as the real test. Known things
 # to check on first build:
-#   * the Node 26 tag below actually exists on Docker Hub (pin it to a digest
-#     once it does);
+#   * the Node 26 tag below actually exists on Docker Hub (it is pinned to a digest
+#     already: Dependabot keeps it current);
 #   * argon2 / sharp native binaries load on this base (glibc, Debian slim);
 #     npm >= 11 may block argon2's install script: see the `install-scripts
 #     approve` line;
 #   * package-lock.json is committed (the build falls back to `npm install`
 #     without one, which is NOT reproducible).
 
-ARG NODE_VERSION=26
-FROM node:${NODE_VERSION}-bookworm-slim AS deps
+# Base image pinned by digest (OpenSSF Scorecard); Dependabot (docker) bumps tag and digest together.
+ARG NODE_IMAGE=node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY packages/core/package.json packages/core/
@@ -25,7 +26,7 @@ RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit
  && rm -rf node_modules/typescript node_modules/@typescript
 # typescript is a development tool that npm keeps as an optional dependency: the app never loads it, and its Go compiler binary only adds scanner findings
 
-FROM node:${NODE_VERSION}-bookworm-slim
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production \
     DAS_ENV=production \
     UV_THREADPOOL_SIZE=8 \

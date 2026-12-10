@@ -29,7 +29,7 @@ export const hashDevice = (value) => createHash('sha256').update(String(value)).
 export const newDeviceId = () => randomBytes(24).toString('base64url');
 
 /**
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {{userId: number, deviceId?: string|null, ip?: string, userAgent?: string, now?: () => number}} o
  * @returns {{deviceId: string, isNew: boolean, firstEver: boolean}} `deviceId` is what the cookie must hold afterwards
  */

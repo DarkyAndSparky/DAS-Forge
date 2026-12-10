@@ -71,7 +71,7 @@ export function planEnable({ message = null, until = null, by = null } = {}, t =
  * that shares the file; each process re-reads it at most every `cacheMs`.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {number} [o.cacheMs=2000]
  * @param {() => number} [o.now]
  */
@@ -79,6 +79,7 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
   if (!db) throw new TypeError('createMaintenance: db is required');
   let cached = null;
   let cachedAt = 0;
+  let gen = 0; // bumped by every write and invalidation; an async read that began before one must not overwrite the cache
 
   function get({ fresh = false } = {}) {
     const t = now();
@@ -97,6 +98,7 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
     writeState(db, state);
     cached = state;
     cachedAt = now();
+    gen += 1;
     return state;
   }
 
@@ -104,6 +106,7 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
     writeState(db, { ...OFF });
     cached = { ...OFF };
     cachedAt = now();
+    gen += 1;
     return cached;
   }
 
@@ -117,14 +120,14 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
   /**
    * Express middleware; mount it AFTER the session middleware (it needs `req.user`) and before the routes.
    * @param {object} o
-   * @param {object} o.vendorIdentity
+   * @param {Record<string, any>} o.vendorIdentity
    * @param {string} [o.permission='admin.access'] - holders pass through
    * @param {string[]} [o.allowPaths] - path prefixes that stay open
    * @param {(req) => boolean} [o.bypass] - extra pass-through rule
    * @param {(req) => string} [o.brand] - brand block, see `branding.brandBlockHtml`
    * @param {(req) => string} [o.supportEmail] - the administrator's address for the help block
    * @param {(req, res, locale) => string} [o.bodyEnd]
-   * @param {object} [o.theme]
+   * @param {Record<string, any>} [o.theme]
    */
   function middleware({ vendorIdentity, permission = 'admin.access', allowPaths = ['/health', '/login', '/logout', '/branding/logo', '/policy'], bypass = null, brand = null, supportEmail = null, bodyEnd = null, theme = {} } = {}) {
     const respond = (req, res, next, state) => {
@@ -181,11 +184,15 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
   async function getAsync({ fresh = false } = {}) {
     const t = now();
     if (!fresh && cached && t - cachedAt < cacheMs) return cached;
+    const g = gen;
+    let read;
     try {
       await ensureSettingsTableAsync(a);
-      cached = parseState(await a.get('SELECT value FROM app_settings WHERE key = ?', [KEY]));
-    } catch { cached = cached ?? { ...OFF }; }
-    cachedAt = t;
+      read = parseState(await a.get('SELECT value FROM app_settings WHERE key = ?', [KEY]));
+    } catch { read = cached ?? { ...OFF }; }
+    // a write or an invalidation while we were reading: our answer is older than what is in the cache now, so keep the newer one
+    if (g !== gen) return cached ?? read;
+    cached = read; cachedAt = t;
     return cached;
   }
 
@@ -194,6 +201,7 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
     await a.run('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [KEY, JSON.stringify(state)]);
     cached = state;
     cachedAt = now();
+    gen += 1;
     return state;
   }
   const enableAsync = async (input = {}) => writeAsync(planEnable(input, now()));
@@ -204,7 +212,7 @@ export function createMaintenance({ db, cacheMs = 2000, now = () => Date.now() }
   }
 
   /** Drops this process's cached state; the next read goes to the database (used by `realtime.syncCacheAcrossProcesses`). */
-  function invalidate() { cached = null; cachedAt = 0; }
+  function invalidate() { cached = null; cachedAt = 0; gen += 1; }
 
   return { get, enable, disable, invalidate, retryAfterSec, middleware, audited, getAsync, enableAsync, disableAsync, middlewareAsync, auditedAsync };
 }

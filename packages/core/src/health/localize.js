@@ -51,6 +51,17 @@ const MESSAGES = [
   [/^nothing restarts the application if it dies.*$/, 'при падении приложение никто не перезапустит: запустите его как службу (systemd или NSSM; готовый файл печатает `service print --kind systemd|nssm`, см. главу «Эксплуатация» руководства)'],
   [/^no supervisor \((\S+)\): needed in production$/, 'службы-надсмотрщика нет ($1): в рабочем режиме она нужна'],
   [/^connection ok$/, 'соединение установлено'],
+  [/^the environment variables are set$/, 'переменные окружения заданы'],
+  [/^environment variable (.*) is not set: the integration cannot connect.*$/, 'переменная окружения $1 не задана: интеграция не сможет подключиться (задайте её для службы и перезапустите)'],
+  [/^(?:the address uses|addresses use) plain http \((.*)\): (the password|the token) travels unencrypted, use https$/, (m) => `адрес без шифрования (http; ${m[1] === 'only a local address works' ? 'работает только локальный адрес' : 'разрешено через allowHttpHosts'}): ${m[2] === 'the password' ? 'пароль' : 'токен'} идёт по сети открыто, используйте https`],
+  [/^the address uses https$/, 'адрес использует https'],
+  [/^cannot be checked until the secrets are set$/, 'нельзя проверить, пока не заданы секреты'],
+  [/^cannot be checked here: no database given$/, 'здесь проверить нельзя: не передана база данных'],
+  [/^the application is not authorized yet: "app integrations oauth-url --id (\S+)", or the «Authorize» button in the administration panel$/, 'приложение ещё не авторизовано: `app integrations oauth-url --id $1` или кнопка «Авторизовать» в админке'],
+  [/^the refresh token has run out: authorize the application again$/, 'срок refresh-токена истёк: авторизуйте приложение заново'],
+  [/^the refresh token ends in (\d+) days unless the integration is used.*$/, 'refresh-токен закончится через $1 дн., если интеграцией не пользоваться (каждое обращение продлевает): авторизуйте заново или сделайте вызов'],
+  [/^(.*), refresh token valid for (\d+) more days$/, '$1, refresh-токен действует ещё $2 дн.'],
+  [/^cannot read the stored tokens: (.*)$/, 'не удалось прочитать сохранённые токены: $1'],
   [/^the application is open to the internet with a self-signed certificate.*$/, 'приложение открыто в интернет с самоподписанным сертификатом: нужен настоящий сертификат (https.mode standalone) или TLS-прокси впереди (https.mode "reverse-proxy")'],
   [/^behind a reverse proxy but trustProxy is off.*$/, 'приложение за прокси, но trustProxy выключен: все запросы выглядят как адрес прокси, и автобан забанит сам прокси; задайте server.trustProxy'],
   [/^TLS is terminated by the proxy, which is trusted for forwarded headers$/, 'TLS завершает прокси, ему доверяют заголовки X-Forwarded-*'],
@@ -175,7 +186,7 @@ const MESSAGES = [
   [/^(.+): no newer security release in line (\d+)\.x$/, '$1: новее выпусков безопасности в ветке $2.x нет'],
 ];
 
-const PREFIX_NAMES = [[/^Log file size: (.+)$/, 'Размер файла журнала: $1'], [/^Permissions: (.+)$/, 'Права доступа: $1'], [/^Audit send: (.+)$/, 'Отправка аудита: $1']];
+const PREFIX_NAMES = [[/^Integration (\S+): secrets$/, 'Интеграция $1: секреты'], [/^Integration (\S+): transport$/, 'Интеграция $1: канал связи'], [/^Integration (\S+): authorization$/, 'Интеграция $1: авторизация'], [/^Log file size: (.+)$/, 'Размер файла журнала: $1'], [/^Permissions: (.+)$/, 'Права доступа: $1'], [/^Audit send: (.+)$/, 'Отправка аудита: $1']];
 
 function apply(rules, text) {
   for (const [re, to] of rules) {

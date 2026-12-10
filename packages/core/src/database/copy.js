@@ -13,8 +13,8 @@ import { assertSafeIdentifier } from './identifiers.js';
  * triggers (the application's own `ensure…Async` functions create them; do that on the target BEFORE copying, so that the
  * append-only trigger of the audit journal exists).
  *
- * @param {object} source - the synchronous SQLite adapter (`createSqliteAdapter`)
- * @param {object} target - any database (`createPostgresDatabase`, an adapter): the copy goes through `asyncDb`
+ * @param {Record<string, any>} source - the synchronous SQLite adapter (`createSqliteAdapter`)
+ * @param {Record<string, any>} target - any database (`createPostgresDatabase`, an adapter): the copy goes through `asyncDb`
  * @param {object} [opts]
  * @param {string[]} [opts.tables] only these tables
  * @param {string[]} [opts.skip] leave these tables out

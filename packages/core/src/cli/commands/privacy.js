@@ -19,14 +19,14 @@ import { asyncView } from '../../util/async-view.js';
  * destructive mode must be named explicitly AND the destructive intent
  * flag must be passed, rather than one flag doing both jobs.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
  * @param {(username: string) => {id:number}|null} opts.findUserByUsernameFn - core/auth's findUserByUsername
  * @param {(opts:object) => Promise<object>} opts.exportUserDataFn - core/privacy's exportUserData, pre-bound to db/registry
  * @param {(opts:object) => Promise<object>} opts.eraseUserDataFn - core/privacy's eraseUserData, pre-bound to db/registry
  * @param {() => {entries: object[], gaps: string[]}} [opts.registryFn] - `privacy.buildProcessingRegistry` bound to the app; enables `privacy registry`
  * @param {(registry: object, o: {format: string, lang: string}) => string} [opts.formatRegistryFn] - `privacy.formatProcessingRegistry`
- * @param {object} [opts.incidents] - `privacy.createIncidentRegister()` result; enables `privacy incident declare|list|show|update`
+ * @param {Record<string, any>} [opts.incidents] - `privacy.createIncidentRegister()` result; enables `privacy incident declare|list|show|update`
  * @param {() => Promise<{checked:number, reapplied:number[], skipped:number}>} [opts.reapplyErasuresFn] - enables `privacy reapply-erasures` (audit F08)
  */
 export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserDataFn, eraseUserDataFn, reapplyErasuresFn, incidents: incidentsIn, registryFn, formatRegistryFn }) {

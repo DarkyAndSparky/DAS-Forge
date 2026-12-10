@@ -154,7 +154,7 @@ function applyLocalRetention(destination, retentionDays, minKeep) {
  * runs only after its new copy was written AND verified.
  *
  * @param {object} opts
- * @param {object} opts.db - DatabaseAdapter with snapshotTo()
+ * @param {Record<string, any>} opts.db - DatabaseAdapter with snapshotTo()
  * @param {string} [opts.dbFilePath] - unused since B01 (snapshots go through the connection); accepted for compatibility
  * @param {Array} opts.destinations - from BackupConfigSchema.destinations
  * @param {number} opts.retentionDays - integer >= 1

@@ -6,7 +6,7 @@ import { checkHealth } from './check.js';
  * but not ready for traffic", which a load balancer/orchestrator
  * interprets very differently from "the app crashed".
  *
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {object} [opts]
  * @param {string|null} [opts.version]
  * @param {() => boolean} [opts.isShuttingDown] - readiness (audit C08):

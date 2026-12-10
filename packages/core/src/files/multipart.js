@@ -35,7 +35,7 @@ const LIMIT_ERRORS = {
  * @param {object} opts
  * @param {number} opts.maxBytes - REQUIRED (a missing limit is a bug, not "unlimited")
  * @param {string} [opts.field='file'] - the one form field that may carry the file
- * @param {object} [opts.multer] - the multer module (tests inject a stand-in)
+ * @param {Record<string, any>} [opts.multer] - the multer module (tests inject a stand-in)
  */
 export function createMultipartUpload({ maxBytes, field = 'file', multer } = {}) {
   if (!Number.isFinite(maxBytes) || maxBytes <= 0) throw new TypeError('createMultipartUpload: maxBytes must be a positive number');

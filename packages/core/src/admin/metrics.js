@@ -56,7 +56,7 @@ export function hourBucket(date) {
 }
 
 /**
- * @param {object} [o.synchronous=true] - false for an asynchronous database: nothing is created or started here; call
+ * @param {Record<string, any>} [o.synchronous=true] - false for an asynchronous database: nothing is created or started here; call
  *   `ensureMetricsTableAsync(db)` once and `startAsync()`, and use the `...Async` methods
  */
 export function createMetrics(db, { flushMs = 10_000, retentionDays = 35, now = () => new Date(), synchronous = true } = {}) {

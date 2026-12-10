@@ -29,7 +29,7 @@ const httpsUrl = (u) => { try { const x = new URL(String(u)); return x.protocol 
 const logoSrc = (u) => { const s = String(u ?? ''); return /^\/(?!\/)[^\s"'<>]*$/.test(s) || httpsUrl(s) ? s : null; };
 
 /**
- * @param {object} app - Express app
+ * @param {Record<string, any>} app - Express app
  * @param {object} [o]
  * @param {string} [o.path='/about']
  * @param {string} [o.appName] - the application that mounts the page

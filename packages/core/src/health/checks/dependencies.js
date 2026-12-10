@@ -118,7 +118,7 @@ function resultChecks(sum, { checked, at, stale = null }) {
 /**
  * @param {object} o
  * @param {string} o.lockFile - path to package-lock.json
- * @param {object} [o.db] - keeps the last successful result
+ * @param {Record<string, any>} [o.db] - keeps the last successful result
  * @param {Function} [o.fetchFn]
  * @param {{id: string, reason?: string, until?: string}[]} [o.ignore]
  * @param {boolean} [o.omitDev=true]

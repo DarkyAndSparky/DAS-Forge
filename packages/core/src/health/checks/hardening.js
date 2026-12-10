@@ -12,6 +12,7 @@ import { hostPolicyFromConfig } from '../../http/host-guard.js';
 import { placementChecks } from './placement.js';
 import { clusterChecks, siteAddressCheck } from './cluster.js';
 import { externalToolChecks } from './external.js';
+import { integrationChecks } from './integrations.js';
 import { supervisorCheck, supervisorFilesCheck } from './supervisor.js';
 import { allowlistCheck } from './allowlist.js';
 import { integrityCheck } from './integrity.js';
@@ -59,8 +60,8 @@ function loopDelayMs(sampleMs = 20) {
 
 /**
  * @param {object} o
- * @param {object} [o.appConfig]
- * @param {object} [o.db]
+ * @param {Record<string, any>} [o.appConfig]
+ * @param {Record<string, any>} [o.db]
  * @param {Record<string, string>} [o.secretFiles] - label -> path of files that must not be readable by group/others (database, certificate key)
  * @param {Record<string, string>} [o.secretDirs] - label -> path of directories that must not be accessible to others
  * @param {string} [o.adminRole='admin']
@@ -207,6 +208,7 @@ export async function hardeningChecks({ appConfig = {}, db = null, secretFiles =
   out.push(...clusterChecks({ appConfig }));
   out.push(...await placementChecks({ appConfig, db, env, now }));
   out.push(...await externalToolChecks({ appConfig }));
+  out.push(...await integrationChecks({ appConfig, env, db, now }));
   out.push(supervisorCheck({ appConfig, env }));
   { const f = supervisorFilesCheck({ env }); if (f) out.push(f); }
   out.push(allowlistCheck({ appConfig, env, rootDir }));

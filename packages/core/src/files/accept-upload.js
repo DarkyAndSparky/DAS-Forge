@@ -29,10 +29,10 @@ const ZIP_FAMILY = new Set(['zip', 'docx', 'xlsx', 'pptx', 'odt']);
  * @param {string[]} opts.allowedTypes
  * @param {number} opts.maxBytes - REQUIRED (a missing limit is a bug, not "unlimited")
  * @param {string|import('./upload-store.js').UploadStore} opts.storageDir - a folder of this machine, or an upload store (`files.createUploadStoreFromConfig`)
- * @param {object} [opts.zipGuardOptions] - maxEntries / maxUncompressedTotal / maxRatio
+ * @param {Record<string, any>} [opts.zipGuardOptions] - maxEntries / maxUncompressedTotal / maxRatio
  * @param {boolean} [opts.verifyArchiveData=true] - for zip-based types, really inflate every entry (real size budget, CRC, zip-slip names) before accepting; set false only for a trusted source
  * @param {{maxTotalBytes?: number, maxFiles?: number}} [opts.quota] - refuse (Error.code 'QUOTA_EXCEEDED') when the directory would exceed it; 0 = unlimited
- * @param {object} [opts.imageOptions] - maxWidth/maxHeight/quality/outputFormat/maxInputPixels
+ * @param {Record<string, any>} [opts.imageOptions] - maxWidth/maxHeight/quality/outputFormat/maxInputPixels
  * @param {string[]} [opts.passthroughTypes] - image types allowed to be stored without re-encoding
  * @param {(buffer: Buffer, options?: object) => Promise<{buffer: Buffer, format: string}>} [opts.reencode] - by default the image is decoded and re-encoded in a worker thread (`reencodeImageIsolated`)
  * @returns {Promise<{filename: string, fullPath: string, type: string, mime: string, size: number}>}

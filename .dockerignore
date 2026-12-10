@@ -14,3 +14,10 @@ docs
 Dockerfile
 docker-compose.yml
 secrets/
+# not needed to run the image
+**/test
+examples/*/e2e
+examples/*/playwright.config.js
+templates
+scripts
+apps

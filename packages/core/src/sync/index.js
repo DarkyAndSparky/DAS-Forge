@@ -21,9 +21,9 @@ import { sendError } from '../http/respond.js';
  * when that matters.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {number} [o.retentionDays=30]
- * @param {object} [o.api] - a `createApiDescription()`
+ * @param {Record<string, any>} [o.api] - a `createApiDescription()`
  */
 export function createSync({ db, retentionDays = 30, api = null } = {}) {
   if (!db) throw new TypeError('createSync: db is required');

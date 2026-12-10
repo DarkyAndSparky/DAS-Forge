@@ -76,7 +76,7 @@ function ensureTable(db) {
 
 /**
  * @param {object} opts
- * @param {object} opts.db - DatabaseAdapter
+ * @param {Record<string, any>} opts.db - DatabaseAdapter
  * @param {number} [opts.keepDays=90] - `purge()` deletes READ notifications older than this
  * @param {number} [opts.maxPerUser=200] - the oldest READ ones beyond this are dropped; unread are never dropped
  * @param {() => number} [opts.now]

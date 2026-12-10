@@ -16,7 +16,7 @@ import { helpBlockHtml, HELP_CSS, kindOf, kindText } from './error-help.js';
  * currently broken).
  *
  * @param {object} opts
- * @param {object} opts.vendorIdentity - the APP's own identity (from
+ * @param {Record<string, any>} opts.vendorIdentity - the APP's own identity (from
  *   defineVendorIdentity()), not the core's
  * @param {number} opts.statusCode
  * @param {string} opts.title
@@ -160,7 +160,7 @@ export function notFoundHandler(vendorIdentity, { locale = 'ru', theme = {}, bod
  * Every 5xx is logged with the request id, which the client also sees,
  * so a user report can be matched to a line.
  *
- * @param {object} vendorIdentity
+ * @param {Record<string, any>} vendorIdentity
  * @param {{logger?: {error: Function, warn: Function}, locale?: 'ru'|'en'|Function, theme?: object}} [opts]
  */
 export function errorPageHandler(vendorIdentity, { logger, locale = 'ru', theme = {}, bodyEnd = null, loginUrl = '', brand = null, supportEmail = null } = {}) {
@@ -194,7 +194,7 @@ export function errorPageHandler(vendorIdentity, { logger, locale = 'ru', theme 
  * answer with the branded page when the client is a browser, instead of raw JSON. API clients keep the
  * JSON body the guard built (plus Retry-After for 429/503). Mount it right after requestId().
  *
- * @param {object} vendorIdentity
+ * @param {Record<string, any>} vendorIdentity
  * @param {{locale?: 'ru'|'en'|Function, theme?: object, bodyEnd?: (req, res, locale) => string, loginUrl?: string, brand?: (req) => string}} [opts] - `brand` returns the brand block (`branding.brandBlockHtml(db, vendorIdentity)`)
  */
 export function errorResponder(vendorIdentity, { locale = 'ru', theme = {}, bodyEnd = null, loginUrl = '', brand = null, supportEmail = null } = {}) {

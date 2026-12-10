@@ -34,11 +34,11 @@ function userIdOf(session) {
  *    at most once per `touchIntervalMs`.
  *
  * @param {object} opts
- * @param {object} opts.db - DatabaseAdapter
+ * @param {Record<string, any>} opts.db - DatabaseAdapter
  * @param {number} [opts.ttlMs=28800000] - used only for sessions that carry no cookie expiry
  * @param {number} [opts.idleTimeoutMs=0]
  * @param {number} [opts.touchIntervalMs=60000]
- * @param {object} [opts.expressSession] - the express-session module (tests inject a stand-in)
+ * @param {Record<string, any>} [opts.expressSession] - the express-session module (tests inject a stand-in)
  * @param {(userId:number)=>boolean} [opts.isUserActive] - audit K04: when given, `set` refuses to write a session of a
  *   user that no longer exists or is disabled, so a request still in flight cannot resurrect a revoked session
  */

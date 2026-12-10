@@ -86,6 +86,9 @@ export const AUDIT_NO_UPDATE_PG_DDL = `
     CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW EXECUTE FUNCTION audit_log_no_update();
   `;
 
+/** The same rule for MariaDB: a trigger that signals an error for every UPDATE. */
+export const AUDIT_NO_UPDATE_MARIADB_DDL = `CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'audit_log is append-only'`;
+
 export function ensureAuditTable(db) {
   if (ensured.has(db)) return;
   for (const sql of AUDIT_DDL) db.exec(sql);

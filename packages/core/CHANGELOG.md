@@ -6,6 +6,220 @@
 
 ## [Unreleased]
 
+## [0.1.539] — 2026-12-10
+### Fixed
+- CORS: `Vary: Origin` is now always sent when CORS is on (the `cors` package added it only for an allowed origin, so a shared cache could keep an answer without CORS headers and give it to the allowed site). Test in `cors.test.js`.
+
+## [0.1.538] — 2026-12-10
+### Documentation
+- `docs/internal/open-work.md`: section "Сверка с веб-основами и RFC" (what is in the code, what is missing: `Vary`, `Cache-Control`, RFC 9457, probes, OIDC, signed links, ...), areas of weakness. MariaDB live test passed (9/9).
+
+## [0.1.537] — 2026-12-10
+### Fixed
+- `scripts/docker-test.ps1` lost its CRLF line ends in 0.1.536 (the script-format test failed); restored.
+
+## [0.1.536] — 2026-12-10
+### Added
+- `scripts/docker-test.mjs --mariadb` and `docker-test.ps1 -Mariadb`: a throwaway MariaDB container next to the test container, the `db-mariadb` tests including the live one run against it. Test in `docker-test-script.test.js`.
+
+## [0.1.535] — 2026-12-10
+### Added
+- New package `@das-forge/db-mariadb` (first version, not yet run against a live server): `createMariadbDatabase()` over the `mariadb` driver, `dialect: 'mariadb'`; named-lock writer mode, savepoints, SQLite-style constraint errors, index prefixes for TEXT, `snapshotToAsync` via `mariadb-dump`. Live test `test/live.test.js` runs when `DAS_TEST_MARIADB_URL` is set.
+- Core: `translate(sql, 'mariadb')` in the dialect layer; `database.driver: "mariadb"` in the config and `createDatabase`; MariaDB branches in the async helpers (`tableExistsAsync`, `columnsAsync`, time expression), the audit trail (append-only trigger), entity sync, and the scheduler leadership (`GET_LOCK`).
+- Tests: `dialect-mariadb.test.js` (7), `db-mariadb/test/driver.test.js` (8, fake pool).
+
+## [0.1.534] — 2026-12-10
+### Added
+- `@das-forge/auth-webauthn`: passkeys, sign-in without a login name. `registrationOptions(user, { discoverable: true })` (handler: `{ passkey: true }`), `discoverableOptions()` and `finishDiscoverable()`;
+  the handlers `loginBegin`/`loginFinish` switch to this mode when no `username` is sent. User verification is always required; the person is found by the key id and `userHandle`.
+- Tests: `test/passkey.test.js`, an end-to-end case in `test/e2e.test.js`.
+
+## [0.1.533] — 2026-12-10
+### Added
+- Device tokens (F7): refresh tokens with rotation. `createDeviceTokens({ refreshTokens: true })` — a short access token (`accessTtlMs`, 15 min) and a refresh token
+  (`dfr_...`, `refreshTtlMs`, 90 days); `refresh(raw)` and `POST {base}/refresh` exchange it for a new pair, the old refresh token dies; a reused one revokes the whole
+  device (`device.refresh.reuse` in the audit trail). New table `device_refresh`, column `device_tokens.refresh_expires_at`. Off by default; `purge` and the admin list know about it.
+- Tests: `packages/core/test/device-refresh.test.js`.
+
+## [0.1.532] — 2026-12-10
+### Docs
+- Guide "How to switch modules on and off" (`docs/guide/02-modules.md`): rows for `@das-forge/auth-webauthn` and `@das-forge/auth-esign`, the admin `extensions` option; the open-work item is closed.
+
+## [0.1.531] — 2026-12-10
+### Added
+- `@das-forge/auth-esign`: `createEimzoVerifier` (Uzbekistan, E-IMZO-SERVER); verifiers now receive `meta` (site host and user address) from `verify(..., { meta })`; handlers pass it.
+### Docs
+- Uzbekistan connection steps; audit addendum (E-IMZO manual, NCES client program, TK26 CMS recommendations).
+
+## [0.1.530] — 2026-12-10
+### Docs
+- `tokens-audit.md`: addendum from an open-source search (KalkanCrypt, E-IMZO, gost-engine provider status, bee2prv).
+
+## [0.1.529] — 2026-12-10
+### Added
+- `@das-forge/auth-webauthn`: `createWebauthnHandlers` (register, sign in, list, rename, remove; optional second step, off by default) with an end-to-end test over real HTTP and the core's sessions; the software key of the tests moved to a shared helper.
+
+## [0.1.528] — 2026-12-10
+### Fixed
+- `@das-forge/auth-esign` handlers: the session got the user id as text (`'1'`) instead of the application's own id (`1`); found by the new end-to-end test (real Express, the core's session middleware and store, real HTTP).
+### Added
+- End-to-end test of the whole flow: link, sign in from a clean browser, challenge tied to one browser, uniform refusal, second step.
+
+## [0.1.527] — 2026-12-09
+### Added
+- `@das-forge/auth-esign`: `createOpensslCmsVerifier` (checks a detached CMS signature with an external `openssl cms -verify`; only the given roots are trusted, optional CRLs, no shell, private temporary folder) and `parseBelarusCertificate` (STB 34.101.78 owner number and UNP). Tested on real bign + belt-hash signatures (bee2evp).
+### Docs
+- Belarus audit addendum (bpki, bee2evp, bpki-impl, bpatch, belt).
+
+## [0.1.526] — 2026-12-09
+### Added
+- Core admin: option `extensions` (sections that live in other packages: navigation entry plus routes behind the same guard and step-up check).
+- `@das-forge/auth-esign`: `requireSecondFactor` (off by default; the pending-MFA session of the core), administration section and console commands (`esign list|block|unblock|remove`), audit with the administrator's name. `@das-forge/auth-webauthn`: the same for keys (`webauthn list|remove`).
+- Type check now covers `auth-esign`, `auth-webauthn` and `spreadsheets` (baseline: spreadsheets 44, others 0).
+### Docs
+- ЭЦП README: who is trusted (root certificates, revocation), КриптоПро SVS REST, SIGEX facts; `tokens-audit.md` addendum.
+
+## [0.1.525] — 2026-12-09
+### Added
+- `@das-forge/auth-esign`: challenge names the site and is bound to one browser session; live-challenge limit; issuer allow-list; revocation requirement; identifier checks; race-free binding; browser handlers (`createEsignHandlers`). 16 tests, run on real Vitest.
+
+## [0.1.524] — 2026-12-09
+### Fixed
+- Leadership on PostgreSQL: a lost connection is now handed back to the pool (destroyed); before, `pool.end()` waited for it forever (the `cluster` test hung 30 s on a real server).
+
+## [0.1.523] — 2026-12-09
+### Added
+- `@das-forge/auth-esign` (draft): one-time challenge, identity checks, binding certificate owner → account, audit; connectors `createSigexVerifier` (Kazakhstan) and `createHttpVerifier` (any external verifier). Per-country connection notes (KZ, RU, BY, UZ) in the package README; Belarus findings in `docs/internal/esign-by-audit.md`.
+
+## [0.1.522] — 2026-12-09
+### Fixed
+- Lint warning in `@das-forge/auth-webauthn` (unused assignment); typecheck baseline lowered (`src/office` is clean); the Tauri client template's `lib.rs` follows `cargo fmt` (`invoke_handler` list on separate lines).
+
+## [0.1.521] — 2026-12-08
+### Changed
+- The spreadsheet module moved out of the core into its own package `@das-forge/spreadsheets` (`packages/spreadsheets`, released with the core): the readers and the writer of .xlsx/.xlsm/.xlsb/.ods/.xls and their tests. The core no longer exports `xlsx`; the shared layer (bounded archive access, strict XML scanner, `XlsxError`) stays in the core as `@das-forge/core/office` and is used by `documents` and by the package. Import is now `import * as xlsx from '@das-forge/spreadsheets'`. Run `npm install` once so the new workspace is linked; the typecheck baseline moved (`src/xlsx` -> `src/office`).
+
+## [0.1.520] — 2026-12-08
+### Changed
+- The WebAuthn module moved out of the core into its own package `@das-forge/auth-webauthn` (`packages/auth-webauthn`, released with the core like `db-postgres`): not every application needs a physical key, and it is not independently reviewed. The core no longer exports `createWebAuthn`. Run `npm install` once so the new workspace is linked.
+
+## [0.1.519] — 2026-12-08
+### Added
+- `docs/internal/tokens-audit.md`: detailed audit of Kazakh (NCALayer, KAZTOKEN HTTP API, SIGEX QR and server verification) and Russian (Rutoken MFA / ECP 3.0 / Pass / Plugin, JaCarta, CryptoPro Browser plug-in, Sber) tokens and signing, GOST verification on a server (OpenSSL 4.0 removed engines), a common challenge-response frame, verified and unverified facts.
+
+## [0.1.518] — 2026-12-08
+### Changed
+- WebAuthn: `rpId` is checked to be a valid domain and the user id must be 1..64 bytes (findings from the WPT browser tests); audit document has the WPT row.
+
+## [0.1.517] — 2026-12-08
+### Changed
+- `docs/internal/webauthn-audit.md`: summary table of every audited source (functions, gaps, what we take), regional sources (NCALayer, SIGEX QR, asn1.js) read, conclusions; the WebAuthn module of 0.1.516 is marked a draft until the audit is finished (WPT archive still missing).
+
+## [0.1.516] — 2026-12-08
+### Added
+- Physical key / passkey (WebAuthn, FIDO2) as a second factor: `createWebAuthn` in `auth` (own code on `node:crypto`, no dependency; attestation "none" only; keys ES256, EdDSA, RS256). Single-use challenges (2 minutes), key looked up by user + id, origin/RP ID/UP/UV/BE checks, signature counter rollback blocks the key (`webauthn.cloned`), key limit per user, tables `webauthn_credentials` and `webauthn_challenges`. Tests: software keys of all three kinds, every refusal, and a real recorded sign-in from SimpleWebAuthn (MIT). NOT independently reviewed and not yet wired into the sign-in flow, admin and CLI: keep it off in production.
+- `docs/internal/webauthn-audit.md`: audit of SimpleWebAuthn, Yubico java-webauthn-server, go-webauthn, webauthn-rs (read-only; MPL/AGPL code not copied), unified check list, Russian/regional ecosystem facts (verified vs unverified).
+
+## [0.1.515] — 2026-12-07
+### Added
+- Safe writes to 1С (D5): link table `integration_links` (integration, entity, our id -> Ref_Key, hash of the last data) and `createOnecSync().upsert()`: created once, `unchanged` for the same data (nothing sent), `updated`, `recreated` when 1С lost the record, `linked` (adopts an existing record found by a unique field, also the protection for two instances), `AMBIGUOUS` when the field is not unique, `LINK_NOT_SAVED` with the Ref_Key when the record was created but the link was not stored; simultaneous calls for one record in one process wait for each other. Tested against an imitation of 1С; not against a live base.
+
+## [0.1.514] — 2026-12-07
+### Added
+- 1С HTTP services (D3): integration type `onec-http` (`createOnecHttp`): `get/post/put/delete/ping` over `https://<host>/<publication>/hs/<root URL>`, Basic auth, errors with the text of the service and hints for 401/404, path-climb refused, the password scrubbed from messages even if the service echoes it; a write carrying an `idempotencyKey` (`Idempotency-Key` header) is repeated after a network failure, a plain one is not. Works in the registry, `integrations test`, `doctor` and the admin page. The ready-made 1С module `docs/templates/onec-http-service.bsl` (ping, sample operation, replay protection through an information register) is written from the platform documentation and NOT tried on a live base.
+### Fixed
+- `integrations test`: the profile step of Bitrix24 no longer runs for other types (the `else` belonged to the wrong `if`).
+
+## [0.1.513] — 2026-12-07
+### Added
+- Bitrix24 events (D8): `createBitrix24EventReceiver` takes outgoing webhooks and application event handlers: POST only, form body with nested fields (own small parser that refuses `__proto__`/`constructor`/`prototype` and deep nesting), application token compared in constant time (several tokens at once for a replacement, one per `member_id`, optional pin of the portal domain), answer 200 first and then the handler, repeated event dropped for 5 minutes, body limit 64 KB. Config: optional `eventToken` (`env:`) on both Bitrix24 integrations. Written after the current Bitrix24 documentation (no retries by Bitrix24, public https address, token in `auth[application_token]`); not tried against a live portal. The guide explains the setup step by step.
+
+## [0.1.512] — 2026-12-07
+### Added
+- Privilege separation (A6): `supervise --run-as user[:group]` starts the application under another, unprivileged account (the supervisor runs as root; root as a target is refused; POSIX only). The control folder becomes 711 and the socket 666 so the application can reach it, the tokens stay 0600; `doctor` accepts that layout when `DAS_RUN_AS` is set. Names are read from `/etc/passwd` and `/etc/group` (`ops/run-as.js`). Tests check the uid/gid passed to the start, the folder and socket modes, and the refusal for a non-root supervisor; a real change of uid needs root and was not tried here. On Windows the service account is set in the service manager (operations guide).
+
+## [0.1.511] — 2026-12-07
+### Changed
+- Type check baseline lowered from 1192 to 736 remarks (22 modules improved, none worse): free-form option objects and collaborators in JSDoc (`app`, `db`, `appConfig`, `logger` and the like) are described as `Record<string, any>` instead of `object`, and the option objects of the account pages got their parameter description. Parameters that have named fields keep `object` (the type checker requires it). The checker still does not see the shape of these objects; real types are the next step, module by module.
+
+## [0.1.510] — 2026-12-07
+### Added
+- `doctor` check «Supervisor control files» on Windows (A7): reads the access list of the control folder with `icacls` and fails when Everyone, Users or Authenticated Users (English and Russian names) have access, showing the command that closes it. The operations guide now has the ready-made commands. Not tried on a live Windows machine; the listing parser is covered by tests with English and Russian samples.
+
+## [0.1.509] — 2026-12-07
+### Added
+- The client template now carries `src-tauri/Cargo.lock` and `package-lock.json` (from a real Windows build: tauri 2.13.0, tauri-plugin-http 2.10.0, keyring 3.6.3, CLI 2.13.0); a test checks that they match the versions asked for.
+
+## [0.1.508] — 2026-12-07
+### Documentation
+- `docs/internal/open-work.md`: the keyring 3.6 → 4.x move recorded as a planned task.
+
+## [0.1.507] — 2026-12-07
+### Changed
+- Client: `tauri-plugin-http` raised to 2.10 (the online check showed 2.10.0). `scripts/check-client-deps.mjs` shows a deliberately skipped major version (keyring 3 -> 4) as `held` instead of an error.
+
+## [0.1.506] — 2026-12-06
+### Added
+- Control of the Tauri/Rust client versions: `scripts/check-client-deps.mjs` (offline rules, also run by `release-check`; online comparison with crates.io and npm; `--strict`), Dependabot entries for `templates/client` (cargo with the tauri group, npm), test `check-client-deps.test.js`.
+### Changed
+- Client floors raised: tauri 2.13, tauri-build 2.8, tauri-plugin-http 2.8, keyring 3.6 (stays: keyring 4 needs code changes), `@tauri-apps/cli` ^2.13.0. The client README asks to commit `Cargo.lock` and `package-lock.json`.
+### Documentation
+- `docs/guide/11-development.md`: section on client versions.
+
+## [0.1.505] — 2026-12-06
+### Fixed
+- Stale read in the asynchronous caches (F5): a ban check (`createBansAsync`) or a maintenance-mode read (`getAsync`) that had read the database BEFORE a ban was added or lifted, or maintenance switched, and finished AFTER it, wrote its older answer into the new cache; the change was then invisible for up to the cache time (5 s for bans, 2 s for maintenance). Writes and invalidations now bump a generation counter, and a read that began before one no longer stores its result. The synchronous variants never had the problem (one thread, whole-reference replacement). Tests reproduce the race with a database whose read is held back; they fail without the fix.
+### Documentation
+- Guide «Выпуски» (F9): a table of what must be visible outside before the first public tag (`SECURITY.md`, an honest CHANGELOG, CI and Scorecard badges, a look at the admin pages in a browser). The admin pages were opened in a browser on the workshop stand: «Устройства» with its new columns renders correctly.
+
+## [0.1.504] — 2026-12-06
+### Added
+- Admin section «Интеграции» (D6, `createAdmin({ integrations })`): systems from `integrations.targets` with type, address and the NAME of the environment variable that holds the secret (never the secret), the last connection check with the failing step, «Проверить связь», and for Bitrix24 OAuth the authorization state, refresh-token days left and the «Авторизовать» button (portal round trip, one-time state bound to the administrator, return address shown on the page, `integrationsPublicUrl` behind a proxy). Audited (`admin.integration.test|authorize.start|authorize`). `buildIntegrations().lastResult(id)` keeps the newest check. Template and workshop switch the section on when integrations are configured. Not tried against a live portal.
+- Audit catalogue: the new codes (`admin.integration.*`, `device.token.freeze|unfreeze|limits`) have names and phrases.
+- `doctor` checks for integrations (D7, no call to the other system): secrets set in the environment, https instead of plain http, Bitrix24 OAuth authorized and refresh token not about to end (warning 14 days ahead, failure when run out). Russian texts included.
+
+## [0.1.503] — 2026-12-06
+### Added
+- Device tokens (F6): a lifetime that can be extended (`setLimits`), a traffic quota (`quotaBytes`, counted by `bearerAuth` from Content-Length, approximate) and a freeze (`freeze`/`unfreeze`) that refuses the device with 403 `DEVICE_FROZEN` / `QUOTA_EXCEEDED` but keeps its record and history. New columns are added to an existing `device_tokens` table by themselves. Admin section «Устройства»: columns «Действует до» and «Трафик», buttons freeze/unfreeze and a limits form; console: `devices freeze|unfreeze|limits`. Every change is audited (`device.token.limits|freeze|unfreeze`).
+- Supervisor (A8): the signed file list (`security.integrity`) is checked before EVERY start of the application — after a crash, a hang, `restart` and `start` — not only the first one. In `enforce` mode a mismatch puts the supervisor in the new state `blocked` (no restart loop, `supervisor status` shows the problems, the admin page names the state); `warn` logs and starts. A failing check counts as a refusal. Option `beforeLaunch` of `createSupervisor`; `integrityLaunchGate` for the `supervise` command.
+### Changed
+- The three old eslint warnings are gone (`placement.js`, `limits-store.js`, `session-revocation.test.js`); the roadmap marks F10 and F11 as done; the development guide no longer says to pin the SBOM and lockfile tools "when they work" (they are pinned).
+
+## [0.1.502] — 2026-12-06
+### Added
+- Monitoring files (F11) in `docs/monitoring/`: a Zabbix 7.0 template (`zabbix-template.yaml`: one HTTP-agent item, dependent items for every gauge, macros, five triggers), Prometheus alert rules (`prometheus-alerts.yml`) and a Grafana dashboard (`grafana-dashboard.json`). Guide: Operations → Zabbix, Prometheus and Grafana. The files parse as valid YAML/JSON; the Zabbix import has not been tried against a live server.
+
+## [0.1.501] — 2026-12-06
+### Added
+- `/zabbix` (F10): the gauges Prometheus reads, as one flat JSON document for a Zabbix HTTP-agent item (`observability.createZabbixEndpoint`, `combineGauges`; config `observability.zabbix`). Needs no extra package, closed like `/metrics` (allowed addresses or bearer token, else 404), a failing source gives `null`, and `?discovery=<name>` serves low-level discovery lists. Wired in the template and the workshop. Guide: Operations → Zabbix.
+
+## [0.1.500] — 2026-12-06
+### Changed (Scorecard)
+- `release.yml`: the SBOM tool `@cyclonedx/cyclonedx-npm` is pinned to 7.0.1 (the options in use — `--omit`, `--package-lock-only`, `--workspace`, `--output-format`, `--output-file` — are in its current help). It first runs on the next tag, so check the SBOM step there.
+
+## [0.1.499] — 2026-12-06
+### Changed (Scorecard)
+- `security.yml`: `lockfile-lint` is pinned to an exact version (5.1.1) instead of a major. `playwright` in `ci.yml` already resolves to the version in the lock file (`@playwright/test` dev dependency). The SBOM tool in `release.yml` stays at a major until its options are checked against the current major (the step only runs on a tag).
+
+## [0.1.498] — 2026-12-06
+### Changed (release contents, Scorecard)
+- GitHub source archives of a release no longer carry tests, the workshop stand, internal plans and CI config (`export-ignore` in `.gitattributes`); the repository itself keeps everything. The npm package was already runtime-only (`src`, `assets`, LICENSE, README).
+- Docker images: tests, e2e, the app template, scripts and `apps` are left out of the build context (`.dockerignore`).
+- Docker base image is pinned by digest (`ARG NODE_IMAGE`) in both Dockerfiles, which clears the Scorecard Pinned-Dependencies Docker items; Dependabot updates tag and digest together.
+
+## [0.1.497] — 2026-12-06
+### Fixed
+- The npm package did not include `assets/` (the core's logo files that `CORE_IDENTITY` reads), so an installed copy would have had no core logo on the About page. `assets` is now in `files` (the 0.7 MB changelog stays out of the package); a test checks that every folder the code reads next to `src` is published.
+
+## [0.1.496] — 2026-12-06
+### Changed (OpenSSF Scorecard)
+- Workflows: every action is pinned to a commit hash (the tag stays in a comment; Dependabot updates both); `release.yml` no longer has write permissions for the whole workflow, only for the publish job.
+- Release guide: a table of what raises the Scorecard result and which items need the owner's own settings (branch protection, reviews, Best Practices form).
+
+## [0.1.495] — 2026-12-06
+### Fixed
+- README and the documentation pages showed the workshop example's placeholder «WS» mark instead of the core's own logo; they now use the hexagonal anvil (`packages/core/assets/brand/logo.png`, with the light/dark variant chosen by the viewer's theme).
+
 ## [0.1.494] — 2026-12-05
 ### Changed
 - npm publishing: documentation and `release.yml` now prefer npm trusted publishing (OIDC, no stored token); the `NPM_TOKEN` path stays as a fallback because npm is restricting bypass-2FA tokens (account changes from August 2026, direct publishing from January 2027), with the stage-only token as a transition. Ready-made npm badge addresses are in the release guide.

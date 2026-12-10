@@ -5,7 +5,7 @@ import { checkHealthAsync } from '../../health/check.js';
  * code is 0/1 (ok/degraded), NOT doctor's 0/3 convention - this isn't
  * an environment check, it's "is the process answering right now".
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
  * @param db - a DatabaseAdapter
  * @param {string} [opts.version]

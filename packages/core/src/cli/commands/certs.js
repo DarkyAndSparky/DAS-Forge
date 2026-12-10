@@ -33,7 +33,7 @@ reachable from outside it.`;
  * only file with a static import of that package, and nothing here
  * forces it to load just to run `cert info`.
  *
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {object} opts
  * @param {string} opts.certPath
  * @param {string} opts.certDir

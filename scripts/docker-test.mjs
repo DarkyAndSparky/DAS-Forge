@@ -6,6 +6,7 @@
  *   npm run docker:test -- --core    only the core package (npm run test:core)
  *   npm run docker:test -- --image node:current-bookworm-slim
  *   npm run docker:test -- --postgres   the db-postgres tests against a throwaway PostgreSQL container
+ *   npm run docker:test -- --mariadb    the db-mariadb tests (including the live ones) against a throwaway MariaDB container
  *
  * The working tree is mounted read-only and copied into the container without node_modules, so native
  * packages (argon2, sharp) are built again for Linux and the Windows ones stay untouched.
@@ -20,16 +21,19 @@ export const DEFAULT_IMAGE = 'node:26-bookworm-slim';
 export const PG_IMAGE = 'postgres:17-alpine';
 export const PG_NAME = 'das-forge-test-pg';
 export const PG_NET = 'das-forge-test-net';
+export const MARIA_IMAGE = 'mariadb:11';
+export const MARIA_NAME = 'das-forge-test-maria';
+export const MARIA_URL = `mariadb://root:dastest@${MARIA_NAME}:3306/dastest`;
 export const PG_URL = `postgres://postgres:dastest@${PG_NAME}:5432/dastest`;
 
 /** The container script: copy the tree without node_modules, install, run the tests. */
-export function containerScript({ core = false, postgres = false } = {}) {
+export function containerScript({ core = false, postgres = false, mariadb = false } = {}) {
   return [
     'mkdir /app',
     'tar --exclude=node_modules -C /src -cf - . | tar -C /app -xf -',
     'cd /app',
     'npm install',
-    ...(postgres ? ['npm install pg --no-save', 'npm test --workspace @das-forge/db-postgres'] : [core ? 'npm run test:core' : 'npm test']),
+    ...(mariadb ? ['npm install mariadb --no-save', 'npm test --workspace @das-forge/db-mariadb'] : postgres ? ['npm install pg --no-save', 'npm test --workspace @das-forge/db-postgres'] : [core ? 'npm run test:core' : 'npm test']),
   ].join(' && ');
 }
 
@@ -42,6 +46,19 @@ export function buildPostgresPlan({ cwd, image = DEFAULT_IMAGE, pgImage = PG_IMA
     ready: ['exec', PG_NAME, 'pg_isready', '-U', 'postgres', '-d', 'dastest'],
     test: ['run', '--rm', ...(tty ? ['-it'] : []), '--network', PG_NET, '-e', `DAS_TEST_POSTGRES_URL=${PG_URL}`, '-v', `${cwd}:/src:ro`, image, 'bash', '-c', containerScript({ postgres: true })],
     stop: ['rm', '-f', PG_NAME],
+    dropNetwork: ['network', 'rm', PG_NET],
+  };
+}
+
+/** The same for MariaDB: a throwaway server next to the test container (the live test runs because DAS_TEST_MARIADB_URL is set). */
+export function buildMariadbPlan({ cwd, image = DEFAULT_IMAGE, mariaImage = MARIA_IMAGE, tty = false } = {}) {
+  if (!cwd) throw new TypeError('buildMariadbPlan: cwd is required');
+  return {
+    network: ['network', 'create', PG_NET],
+    start: ['run', '-d', '--rm', '--name', MARIA_NAME, '--network', PG_NET, '-e', 'MARIADB_ROOT_PASSWORD=dastest', '-e', 'MARIADB_DATABASE=dastest', mariaImage],
+    ready: ['exec', MARIA_NAME, 'mariadb-admin', 'ping', '-h', '127.0.0.1', '-uroot', '-pdastest'],
+    test: ['run', '--rm', ...(tty ? ['-it'] : []), '--network', PG_NET, '-e', `DAS_TEST_MARIADB_URL=${MARIA_URL}`, '-v', `${cwd}:/src:ro`, image, 'bash', '-c', containerScript({ mariadb: true })],
+    stop: ['rm', '-f', MARIA_NAME],
     dropNetwork: ['network', 'rm', PG_NET],
   };
 }
@@ -59,12 +76,13 @@ export function buildDockerArgs({ cwd, image = DEFAULT_IMAGE, core = false, tty 
 }
 
 export function parseArgs(argv) {
-  const out = { core: false, postgres: false, image: DEFAULT_IMAGE };
+  const out = { core: false, postgres: false, mariadb: false, image: DEFAULT_IMAGE };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--core') out.core = true;
     else if (argv[i] === '--postgres') out.postgres = true;
+    else if (argv[i] === '--mariadb') out.mariadb = true;
     else if (argv[i] === '--image' && argv[i + 1]) out.image = argv[++i];
-    else throw new Error(`unknown argument "${argv[i]}" (use --core, --postgres, --image <name>)`);
+    else throw new Error(`unknown argument "${argv[i]}" (use --core, --postgres, --mariadb, --image <name>)`);
   }
   return out;
 }
@@ -92,13 +110,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`could not download ${image}: check the internet connection / VPN and that Docker Desktop is signed in.`);
     return false;
   };
-  if (!ensureImage(opts.image) || (opts.postgres && !ensureImage(PG_IMAGE))) process.exit(1);
-  if (!opts.postgres) {
+  if (!ensureImage(opts.image) || (opts.postgres && !ensureImage(PG_IMAGE)) || (opts.mariadb && !ensureImage(MARIA_IMAGE))) process.exit(1);
+  if (!opts.postgres && !opts.mariadb) {
     const r = docker(buildDockerArgs({ cwd: root, ...opts, tty }));
     if (r.error) fail(r);
     process.exit(r.status ?? 1);
   }
-  const plan = buildPostgresPlan({ cwd: root, image: opts.image, tty });
+  const plan = (opts.mariadb ? buildMariadbPlan : buildPostgresPlan)({ cwd: root, image: opts.image, tty });
   docker(plan.stop, 'ignore'); docker(plan.dropNetwork, 'ignore'); // leftovers of an interrupted run
   let code = 1;
   try {
@@ -110,8 +128,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       ready = docker(plan.ready, 'ignore').status === 0;
       if (!ready) spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},1000)']);
     }
-    if (!ready) console.error('PostgreSQL did not become ready in 60 seconds.');
-    else code = docker(plan.test).status ?? 1;
+    if (!ready) console.error('The database did not become ready in 60 seconds.');
+    else if (opts.mariadb) { spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},2000)']); code = docker(plan.test).status ?? 1; } else code = docker(plan.test).status ?? 1;
   } finally {
     docker(plan.stop, 'ignore'); docker(plan.dropNetwork, 'ignore');
   }

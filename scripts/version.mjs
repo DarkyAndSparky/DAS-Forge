@@ -81,6 +81,30 @@ if (cmd === 'get') {
     const pdfPkg = readJson(pdfPkgPath); pdfPkg.version = arg; writeJson(pdfPkgPath, pdfPkg);
     if (lock.packages?.['packages/documents-pdf']) lock.packages['packages/documents-pdf'].version = arg;
   }
+  // the WebAuthn package as well
+  const waPkgPath = path.join(root, 'packages/auth-webauthn/package.json');
+  if (existsSync(waPkgPath)) {
+    const waPkg = readJson(waPkgPath); waPkg.version = arg; writeJson(waPkgPath, waPkg);
+    if (lock.packages?.['packages/auth-webauthn']) lock.packages['packages/auth-webauthn'].version = arg;
+  }
+  // the MariaDB driver as well
+  const mdPkgPath = path.join(root, 'packages/db-mariadb/package.json');
+  if (existsSync(mdPkgPath)) {
+    const mdPkg = readJson(mdPkgPath); mdPkg.version = arg; writeJson(mdPkgPath, mdPkg);
+    if (lock.packages?.['packages/db-mariadb']) lock.packages['packages/db-mariadb'].version = arg;
+  }
+  // the digital-signature package as well
+  const esPkgPath = path.join(root, 'packages/auth-esign/package.json');
+  if (existsSync(esPkgPath)) {
+    const esPkg = readJson(esPkgPath); esPkg.version = arg; writeJson(esPkgPath, esPkg);
+    if (lock.packages?.['packages/auth-esign']) lock.packages['packages/auth-esign'].version = arg;
+  }
+  // the spreadsheet package as well
+  const ssPkgPath = path.join(root, 'packages/spreadsheets/package.json');
+  if (existsSync(ssPkgPath)) {
+    const ssPkg = readJson(ssPkgPath); ssPkg.version = arg; writeJson(ssPkgPath, ssPkg);
+    if (lock.packages?.['packages/spreadsheets']) lock.packages['packages/spreadsheets'].version = arg;
+  }
   writeJson(lockPath, lock);
   console.log(`version ${arg}; documentation files updated: ${stamp(arg)}`);
 } else if (cmd === 'stamp') {

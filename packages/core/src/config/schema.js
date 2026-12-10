@@ -91,18 +91,19 @@ const EnvRef = z.string().regex(/^env:[A-Za-z_][A-Za-z0-9_]*$/, 'must be an env:
 
 export const DatabaseConfigSchema = z
   .strictObject({
-    driver: z.enum(['node:sqlite', 'postgres']).default('node:sqlite'),
+    driver: z.enum(['node:sqlite', 'postgres', 'mariadb']).default('node:sqlite'),
     file: z.string().default('data/app.db'),
     walMode: z.boolean().default(true),
     // Opt-in: Date/boolean written as ISO string/1-0, BOOLEAN/DATE/DATETIME/TIMESTAMP columns read back as boolean/Date (see createSqliteAdapter).
     normalizeValues: z.boolean().default(false),
+    // driver "mariadb" (package @das-forge/db-mariadb) works the same way: database.url is an env:NAME reference to mariadb://user:password@host:3306/db.
     // driver "postgres" (package @das-forge/db-postgres): the connection string is never written here, only `env:NAME`.
     url: EnvRef.optional(),
     poolSize: z.number().int().min(1).max(200).default(10),
     ssl: z.boolean().default(false),
     statementTimeoutMs: z.number().int().min(0).optional(),
   })
-  .refine((c) => c.driver !== 'postgres' || Boolean(c.url), { message: 'database.url (an env:NAME reference) is required when database.driver is "postgres"', path: ['url'] });
+  .refine((c) => c.driver === 'node:sqlite' || Boolean(c.url), { message: 'database.url (an env:NAME reference) is required when database.driver is "postgres" or "mariadb"', path: ['url'] });
 
 // Secrets in a backup destination are never literals in the config file: `env:NAME` only.
 
@@ -200,15 +201,18 @@ export const BackupDestinationSchema = StorageTargetSchema;
 /**
  * External systems the app talks to (1С, Bitrix24). Secrets are `env:NAME` references, never the value itself.
  *  - `onec-odata`        url = `https://host/<publication>/odata/standard.odata`, user + password (service user of 1С)
+ *  - `onec-http`         url = `https://host/<publication>/hs/<root URL>` of an own HTTP service of 1С (module: docs/templates/onec-http-service.bsl), user + password
  *  - `bitrix24-webhook`  url = inbound webhook `https://portal/rest/<user>/<code>/`; `bucket: null` for a box without a limiter
+ *  `eventToken` (bitrix24-*, optional): the application token of the outgoing webhook, `env:NAME`; used by `createBitrix24EventReceiver` to check incoming events
  *  - `bitrix24-oauth`    a local application: portal, clientId, clientSecret + tokenKey (`env:`); the tokens live sealed in the database
  */
 const envRef = z.string().regex(/^env:[A-Za-z_][A-Za-z0-9_]*$/, 'must be an env:NAME reference');
 const IntegrationBase = { id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/), allowHttpHosts: z.array(z.string()).default([]), timeoutMs: z.number().int().min(1000).max(600_000).optional() };
 export const IntegrationSchema = z.discriminatedUnion('type', [
+  z.strictObject({ ...IntegrationBase, type: z.literal('onec-http'), url: z.url(), user: z.string().min(1), password: envRef }),
   z.strictObject({ ...IntegrationBase, type: z.literal('onec-odata'), url: z.url(), user: z.string().min(1), password: envRef, pageSize: z.number().int().min(1).max(1000).optional() }),
-  z.strictObject({ ...IntegrationBase, type: z.literal('bitrix24-oauth'), portal: z.url(), clientId: z.string().min(1), clientSecret: envRef, tokenKey: envRef, oauthServer: z.url().optional(), bucket: z.strictObject({ threshold: z.number().int().min(1).optional(), drainPerSec: z.number().min(0.1).optional() }).nullable().optional() }),
-  z.strictObject({ ...IntegrationBase, type: z.literal('bitrix24-webhook'), url: envRef, bucket: z.strictObject({ threshold: z.number().int().min(1).optional(), drainPerSec: z.number().min(0.1).optional() }).nullable().optional() }),
+  z.strictObject({ ...IntegrationBase, type: z.literal('bitrix24-oauth'), portal: z.url(), clientId: z.string().min(1), clientSecret: envRef, tokenKey: envRef, eventToken: envRef.optional(), oauthServer: z.url().optional(), bucket: z.strictObject({ threshold: z.number().int().min(1).optional(), drainPerSec: z.number().min(0.1).optional() }).nullable().optional() }),
+  z.strictObject({ ...IntegrationBase, type: z.literal('bitrix24-webhook'), url: envRef, eventToken: envRef.optional(), bucket: z.strictObject({ threshold: z.number().int().min(1).optional(), drainPerSec: z.number().min(0.1).optional() }).nullable().optional() }),
 ]);
 export const IntegrationsConfigSchema = z.strictObject({ targets: z.array(IntegrationSchema).default([]) }).superRefine((c, ctx) => {
   const seen = new Set();
@@ -245,6 +249,15 @@ export const ObservabilityConfigSchema = z.strictObject({
       token: z.string().min(16).optional(),
       allowIps: z.array(z.string().min(1)).default(['127.0.0.1', '::1', '::ffff:127.0.0.1']),
       defaultMetrics: z.boolean().default(true),
+    })
+    .prefault({}),
+  // Zabbix endpoint: the same gauges as one flat JSON document (no extra package). Closed like `metrics`.
+  zabbix: z
+    .strictObject({
+      enabled: z.boolean().default(false),
+      path: z.string().regex(/^\/[A-Za-z0-9._\/-]*$/).default('/zabbix'),
+      token: z.string().min(16).optional(),
+      allowIps: z.array(z.string().min(1)).default(['127.0.0.1', '::1', '::ffff:127.0.0.1']),
     })
     .prefault({}),
 });

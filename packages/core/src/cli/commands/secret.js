@@ -4,7 +4,7 @@ import { flagInt } from '../arg-parser.js';
  * `app secret generate [--bytes n] [--count n]`: prints random secrets (base64url) for auth.sessionSecret,
  * auth.totpEncryptionKey and backup.encryptionKey. Nothing is written anywhere; the person pastes the value into
  * the secret store or an environment variable.
- * @param {object} cli
+ * @param {Record<string, any>} cli
  * @param {{generate?: (bytes:number)=>string}} [o] - `generate` is replaceable in tests
  */
 export function registerSecretCommands(cli, { generate } = {}) {

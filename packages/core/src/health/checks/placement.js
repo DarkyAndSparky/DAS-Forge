@@ -28,7 +28,7 @@ export async function placementChecks({ appConfig = {}, db = null, env = process
   for (const issue of reg.issues) out.push({ name: 'Storage settings', status: 'warn', message: issue });
 
   // A log file that is never rotated grows until the disk is full (and keeps old personal data forever).
-  let changed = {};
+  let changed;
   try { const row = await db?.get('SELECT value FROM app_settings WHERE key = ?', ['logs.fileLimits']); changed = row ? JSON.parse(row.value) : {}; } catch { changed = {}; } // limits changed in the admin / console win
   for (const sink of (appConfig?.logging?.sinks ?? []).filter((x) => x.type === 'file')) {
     const k = { ...sink, ...(changed[path.resolve(sink.path)] ?? {}) };

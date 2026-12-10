@@ -80,7 +80,7 @@ function checkText(locale, kind, body) {
 export async function ensurePolicyTableAsync(db) {
   const a = asyncDb(db);
   // the old CHECK constraint exists only in SQLite databases made by earlier versions
-  const old = a.dialect === 'postgres' ? undefined : (await a.get(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'policy_texts'`))?.sql;
+  const old = a.dialect !== 'sqlite' ? undefined : (await a.get(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'policy_texts'`))?.sql;
   if (needsRebuild(old)) {
     await a.transaction(async (tx) => {
       await tx.exec('ALTER TABLE policy_texts RENAME TO policy_texts_old');
@@ -129,9 +129,9 @@ export function ensurePolicyTable(db) {
  *   `bannerHtml(req,res)` / `pageEnd(req,res)` are inserted by the shell, error pages and admin pages.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {string} [o.appName='DAS-Forge']
- * @param {object} [o.theme] - {tokens, darkTokens, cssUrl}
+ * @param {Record<string, any>} [o.theme] - {tokens, darkTokens, cssUrl}
  * @param {{packageJsonPath:string, nodeModulesDir?:string|string[]}[]} [o.dependencySources] - package.json files whose dependencies are listed with their licences
  * @param {string} [o.basePath='/policy']
  * @param {boolean} [o.secureCookie] - force the Secure flag (default: from req.secure)

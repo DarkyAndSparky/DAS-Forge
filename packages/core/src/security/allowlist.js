@@ -23,7 +23,7 @@ const ldapHost = (u) => { const m = /^ldaps?:\/\/([^\s/]+)$/.exec(String(u ?? ''
 
 /** Host an integration talks to (null when it cannot be read, e.g. the variable is not set). */
 export function integrationHost(t, env = process.env) {
-  try { return hostOf(t.type === 'onec-odata' ? t.url : t.type === 'bitrix24-oauth' ? t.portal : resolveEnvRef(t.url, env)); } catch { return null; }
+  try { return hostOf(t.type.startsWith('onec-') ? t.url : t.type === 'bitrix24-oauth' ? t.portal : resolveEnvRef(t.url, env)); } catch { return null; }
 }
 
 /** What the configuration switches on, in a canonical form. `env` resolves `env:NAME` addresses of integrations. */

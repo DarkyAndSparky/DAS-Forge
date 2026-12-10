@@ -30,9 +30,9 @@ export function notificationsBodyHtml({ items, basePath, locale = 'ru' }) {
 
 /**
  * Mounts the page and the "read" action. The application owns its page frame, so it passes `render`.
- * @param {object} app - Express app
+ * @param {Record<string, any>} app - Express app
  * @param {object} o
- * @param {object} o.notifications - createNotifications() result
+ * @param {Record<string, any>} o.notifications - createNotifications() result
  * @param {Function} o.requireAuth - the application's login guard factory result, e.g. `requireAuth()`
  * @param {(req, res, {title: string, bodyHtml: string}) => void} o.render - sends the framed page
  * @param {string} [o.basePath='/ui/notifications']

@@ -12,7 +12,7 @@ export function senderDomain(from) {
  * and trustworthy. Never throws; a disabled mailer is reported as fine
  * (it is a choice, not a fault).
  *
- * @param {object} config - appConfig.email
+ * @param {Record<string, any>} config - appConfig.email
  * @param {{verify: Function}} service - from createEmailService
  * @param {{resolver?: object}} [opts] - DNS resolver for tests
  * @returns {Promise<Array<{name: string, status: 'ok'|'warn'|'fail', message: string}>>}

@@ -116,7 +116,7 @@ export async function ensureAlertsTableAsync(db) {
 
 /**
  * @param {object} opts
- * @param {object} opts.db - DatabaseAdapter
+ * @param {Record<string, any>} opts.db - DatabaseAdapter
  * @param {{enabled?: boolean, sendAlert: Function}} [opts.email]
  * @param {string[]} [opts.contacts] - recipients (`security.incidentContacts`)
  * @param {{info?: Function, warn?: Function, error?: Function}} [opts.logger]

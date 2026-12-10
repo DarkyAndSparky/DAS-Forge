@@ -125,7 +125,7 @@ export async function ensureIncidentTableAsync(db) {
 }
 
 /**
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {object} [o]
  * @param {number} [o.firstNoticeHours=24]
  * @param {number} [o.detailsHours=72]

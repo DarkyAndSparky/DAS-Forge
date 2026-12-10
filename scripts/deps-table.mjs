@@ -66,7 +66,7 @@ export function updateDependencyGuide() {
 }
 
 // ---- README: the "stack" block (badges with logo, name and version, grouped), versions come from package.json / Cargo.toml ----
-const PKG_FILES = ['package.json', 'packages/core/package.json', 'packages/db-postgres/package.json', 'packages/documents-pdf/package.json', 'examples/workshop/package.json', 'templates/app/package.json', 'templates/client/package.json'];
+const PKG_FILES = ['package.json', 'packages/core/package.json', 'packages/db-postgres/package.json', 'packages/db-mariadb/package.json', 'packages/documents-pdf/package.json', 'packages/auth-webauthn/package.json', 'packages/auth-esign/package.json', 'packages/spreadsheets/package.json', 'examples/workshop/package.json', 'templates/app/package.json', 'templates/client/package.json'];
 
 /** The version floor of a package as written in any package.json ("^4.6.7" -> "4.6"). */
 function npmVersion(name) {

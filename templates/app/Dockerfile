@@ -3,15 +3,16 @@
 # Image of the application (copy of templates/app). Not built or run by its author: the first `docker build`
 # is the real test. Things to check on it: the Node tag exists on Docker Hub; argon2 and sharp load on this
 # base; package-lock.json is committed (without one `npm install` is not reproducible).
-ARG NODE_VERSION=26
-FROM node:${NODE_VERSION}-bookworm-slim AS deps
+# Base image pinned by digest (OpenSSF Scorecard); Dependabot (docker) bumps tag and digest together.
+ARG NODE_IMAGE=node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi \
  && npm install-scripts approve argon2 \
  && npm rebuild argon2
 
-FROM node:${NODE_VERSION}-bookworm-slim
+FROM ${NODE_IMAGE}
 ENV NODE_ENV=production \
     DAS_ENV=production \
     UV_THREADPOOL_SIZE=8 \

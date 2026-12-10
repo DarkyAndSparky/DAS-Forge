@@ -101,4 +101,12 @@ describe('createCors', () => {
     expect(() => createCors({ origins: ['not a url'] })).toThrow(/not a valid origin/);
     expect(() => createCors({ origins: ['ftp://files.example.com'] })).toThrow(/http or https/);
   });
+
+  it('always sends Vary: Origin when CORS is on, also for a foreign or missing Origin (shared caches)', async () => {
+    const port = await boot({ origins: ['https://a.example'] });
+    for (const headers of [{ Origin: 'https://a.example' }, { Origin: 'https://evil.example' }, {}]) {
+      const r = await call(port, { headers });
+      expect(String(r.headers.vary)).toMatch(/Origin/i);
+    }
+  });
 });

@@ -55,7 +55,7 @@ async function sha256File(file) {
 
 /**
  * @param {object} o
- * @param {object} o.db - a synchronous adapter or an async one
+ * @param {Record<string, any>} o.db - a synchronous adapter or an async one
  * @param {Array<{id: string, type: string}>} o.destinations - destination objects (as in `backup.destinations`)
  * @param {string[]} o.targetIds - which of them receive the audit trail
  * @param {(destination: object, opts: object) => object} o.createTarget - `scheduler.createRemoteTarget`-compatible factory

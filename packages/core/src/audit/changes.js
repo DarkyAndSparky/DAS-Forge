@@ -15,8 +15,8 @@ const show = (v) => {
 const clip = (s) => (s.length > 200 ? `${s.slice(0, 200)}…` : s);
 
 /**
- * @param {object} before
- * @param {object} after
+ * @param {Record<string, any>} before
+ * @param {Record<string, any>} after
  * @param {{fields?: string[], secret?: string[]}} [opts] - `fields`: only these; `secret`: extra names to mask
  * @returns {Record<string, {from: any, to: any}>} only the fields whose value differs; `{}` when nothing changed
  */

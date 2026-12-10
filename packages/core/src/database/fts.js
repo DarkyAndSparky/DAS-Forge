@@ -142,7 +142,7 @@ export function tsEscape(userInput, { prefix = false, foldYo: fold = false } = {
  * The result has the same shape as `createFtsIndex`: `searchSql(limit)` (one `?` — the escaped text) and `escapeQuery`.
  * It also has `searchAsync(text, { limit, prefix, foldYo })`, which escapes, runs the query and returns the rows.
  *
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {string} table
  * @param {string[]} columns
  * @param {object} [opts]

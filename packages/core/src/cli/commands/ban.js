@@ -6,7 +6,7 @@ import { asyncView } from '../../util/async-view.js';
 /**
  * `app ban add <ip|user> <value> [--reason text] [--duration 2h]`, `app ban lift <ip|user> <value>`,
  * `app ban list [--all] [--json]`. A running server picks changes up within a few seconds.
- * @param {object} opts.bans - createBans() instance
+ * @param {Record<string, any>} opts.bans - createBans() instance
  */
 export function registerBanCommands(cli, { bans: bansIn }) {
   const bans = asyncView(bansIn);

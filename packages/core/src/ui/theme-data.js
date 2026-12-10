@@ -81,7 +81,7 @@ export function buildThemeData({ tokens = {}, darkTokens = {}, bundles = UI_TEXT
 /**
  * Mounts the routes on an Express app. Public on purpose (no data of anyone; the login page needs them too).
  * @param {{get: Function}} app
- * @param {object} [o] - as `buildThemeData`, plus `basePath` (default '/ui')
+ * @param {Record<string, any>} [o] - as `buildThemeData`, plus `basePath` (default '/ui')
  * @returns {{paths: {css: string, i18n: Record<string,string>}}} the content-addressed addresses
  */
 export function mountThemeData(app, { basePath = '/ui', ...data } = {}) {

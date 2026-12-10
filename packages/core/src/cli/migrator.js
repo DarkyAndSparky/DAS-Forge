@@ -132,7 +132,7 @@ async function backupBefore(db, { pending, maxApplied, backupDir, keep, skipBack
  * transaction. Stops at the first failure (does not attempt later
  * migrations out of order) and reports which version failed.
  *
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {string} migrationsDir
  * @param {object} [opts]
  * @param {string} [opts.backupDir] - when set and something is pending, a consistent copy of the database is made there BEFORE the

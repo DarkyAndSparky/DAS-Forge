@@ -8,6 +8,7 @@
 |---|---|---|
 | `config` | схема, загрузка и проверка конфигурации | — |
 | `database` | адаптеры SQLite и PostgreSQL (`createDatabase`), FTS, перенос данных, миграции, мягкое удаление | `@das-forge/db-postgres` (для PostgreSQL) |
+| `@das-forge/db-mariadb` | База MariaDB вместо SQLite/PostgreSQL (первая версия, см. её README) | `database.driver: "mariadb"` |
 | `auth` | пароли, сессии, TOTP, recovery-коды, управление пользователями | `express-session` (peer), `argon2`, `otplib` |
 | `http` | сессии, CSRF, заголовки, CORS, лимиты, сериализация, страницы ошибок | `express`, `cookie-parser` (peer), `helmet`, `express-rate-limit` |
 | `security` | баны IP и пользователей | — |
@@ -31,9 +32,9 @@
 | `announcement` | объявление: строка над страницами приложения, состояние в базе | — |
 | `accounts` | маршруты входа и учётной записи: пароль, TOTP, коды восстановления, смена и сброс пароля | — |
 | `admin` | админ-панель | — |
-| `xlsx` | выгрузка и загрузка Excel (.xlsx): писатель, строгий читатель, сопоставление строк с полями | `yauzl`, `yazl` |
+| `xlsx` (пакет `@das-forge/spreadsheets`, с 0.1.520 не в ядре) | выгрузка и загрузка таблиц (.xlsx, .xlsm, .xlsb, .ods, .xls): писатель, строгий читатель, сопоставление строк с полями | `yauzl`, `yazl` (общий слой — `@das-forge/core/office`) |
 | `csv` | CSV для выгрузок и загрузок: защита от формул по умолчанию, кодировки (UTF-8, windows-1251), разделитель `;` | — |
-| `observability` | метрики Prometheus: `GET /metrics` | `@prometheus-io/client` (по требованию) |
+| `observability` | метрики Prometheus (`GET /metrics`) и JSON для Zabbix (`GET /zabbix`) | `@prometheus-io/client` (по требованию) |
 | `i18n` | переводы на i18next | `i18next` |
 | `cli` | каркас командной строки | — |
 | `notifications` | уведомления людям: общее хранилище, колокольчик, настройка категорий | — |
@@ -47,7 +48,7 @@
 **Главное правило.** Ничего не включается само. Модуль работает, когда приложение его создало и подключило (в примере это `context.js` и `server.js`); не создали и не подключили — модуля в приложении нет. Рычагов четыре:
 
 1. **Настройки** (`app.config.js`, переменные окружения): переключатель `enabled` или значение. Проверка: `npm run cli -- config check`; что в итоге действует — `config show`; предупреждения — `doctor` и раздел админки «О системе».
-2. **Состав приложения**: вызвать `createX(...)` и `mount(app)` либо не вызывать. Для админки каждый раздел включается опцией `createAdmin` (таблица в [«Администрирование»](05-administration.md)): нет опции — нет раздела.
+2. **Состав приложения**: вызвать `createX(...)` и `mount(app)` либо не вызывать. Для админки каждый раздел включается опцией `createAdmin` (разделы из других пакетов — списком `extensions`, у каждого свой пункт меню и маршруты за той же защитой) (таблица в [«Администрирование»](05-administration.md)): нет опции — нет раздела.
 3. **Админка во время работы**: часть модулей включается и настраивается кнопкой без перезапуска — автобэкап, режим обслуживания, объявление, автобан адресов, парольная политика, расписания задач, оформление, тексты политик. Значение в настройках для них — начальное.
 4. **Свои модули приложения**: список `modules` в настройках и метод реестра `registerConfigured` (ниже).
 
@@ -78,9 +79,11 @@
 | `realtime` (SSE, WebSocket) | подключает приложение; поток закрыт без `authorize` | `createEventBus` + маршрут с `authorize` | не подключать маршрут |
 | `admin` | подключает приложение | `createAdmin({...}).mount(app, ...)`; отдельный порт — `server.admin.port`, сети — `server.admin.allowedNets` | не подключать; закрыть сетью |
 | `outbox` (надёжная отправка событий и вебхуков) | подключает приложение | `outbox.createOutbox({ db, handlers })`, `await box.ready()`, `box.start()` | не создавать; остановить — `box.stop()` |
-| `files`, `xlsx`, `csv`, `documents`, `qr` | библиотеки без состояния | просто использовать в маршрутах; тяжёлые пакеты загружаются при первом использовании | не использовать: ничего не работает «в фоне» |
+| `files`, `csv`, `documents`, `qr` (и `xlsx` из пакета `@das-forge/spreadsheets`) | библиотеки без состояния | просто использовать в маршрутах; тяжёлые пакеты загружаются при первом использовании | не использовать: ничего не работает «в фоне» |
 | `@das-forge/db-postgres` | не установлен | `npm install pg`, база — через `createDatabase` | остаться на SQLite |
 | `@das-forge/documents-pdf` | не установлен | `npm install @das-forge/documents-pdf unpdf`, читалка — в `readers.pdf` | не подключать: PDF отклоняется (`PDF_READER_MISSING`) |
+| `@das-forge/auth-webauthn` (вход физическим ключом, черновик) | не установлен | `npm install @das-forge/auth-webauthn`; `createWebAuthn({ db, rpId, origins })`, обработчики `createWebauthnHandlers` в маршрутах входа, в админке `createAdmin({ extensions: [webauthnAdminExtension({ webauthn })] })`, в консоли `registerWebauthnCommands`; второй шаг после ключа — `requireSecondFactor` (по умолчанию выключен) | не подключать маршруты; ключи пользователя — в разделе админки «Физические ключи» |
+| `@das-forge/auth-esign` (вход по сертификату ЭЦП, черновик) | не установлен | `npm install @das-forge/auth-esign`; `createEsignAuth({ db, verifier })` с проверяющим по стране (SIGEX, E-IMZO, внешний OpenSSL, свой HTTP-сервис), обработчики `createEsignHandlers`, раздел админки через `extensions: [esignAdminExtension({ esign })]`, консоль `registerEsignCommands`; список принятых центров `allowIssuers`; второй шаг — `requireSecondFactor` (по умолчанию выключен). Порядок подключения по странам — README пакета | не подключать маршруты; сертификат можно заблокировать или отвязать в «Входе по ЭЦП» |
 
 Не уверены, что действует у вас, — смотрите `config show` и `doctor`, а не документацию: они показывают итог по вашему файлу.
 
@@ -334,6 +337,8 @@ registry.registerConfigured(appConfig.modules, {
 
 ## xlsx
 
+С версии 0.1.520 модуль таблиц живёт в отдельном пакете `@das-forge/spreadsheets` (каталог `packages/spreadsheets`), а не в ядре: `npm install @das-forge/spreadsheets`, затем `import * as xlsx from '@das-forge/spreadsheets'` (раньше было `import { xlsx } from '@das-forge/core'`). Все функции ниже те же; общий слой (архив, XML, ошибка `XlsxError`) остался в ядре как `@das-forge/core/office`, им пользуется и чтение документов Word.
+
 Excel без внешних библиотек (SheetJS и exceljs отвергнуты: открытые уязвимости и размер); архив читают и пишут `yauzl` и `yazl`, которые в ядре уже есть, и подгружаются при первом использовании.
 
 ### Запись
@@ -424,7 +429,7 @@ Excel без внешних библиотек (SheetJS и exceljs отверг�
 
 ### Пределы
 
-**Все пределы в одном файле.** `src/xlsx/limits.js` (`xlsx.DEFAULT_LIMITS`, `xlsx.STREAM_LIMITS`, `xlsx.WRITE_LIMITS`, `xlsx.LIMIT_NOTES`): значения чтения можно поднимать через `limits: {…}` при вызове, пределы записи повторяют потолки Excel и не меняются. В `LIMIT_NOTES` для каждого предела сказано простыми словами, от чего он защищает.
+**Все пределы в одном файле.** `packages/spreadsheets/src/limits.js` (`xlsx.DEFAULT_LIMITS`, `xlsx.STREAM_LIMITS`, `xlsx.WRITE_LIMITS`, `xlsx.LIMIT_NOTES`): значения чтения можно поднимать через `limits: {…}` при вызове, пределы записи повторяют потолки Excel и не меняются. В `LIMIT_NOTES` для каждого предела сказано простыми словами, от чего он защищает.
 
 **Внимание.** Читатель не доверяет файлу, но и не заменяет проверок приложения: значения из файла проходят ту же проверку (Zod), что и ввод в форме.
 

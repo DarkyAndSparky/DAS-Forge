@@ -88,7 +88,7 @@ export { KEY as PASSWORD_POLICY_KEY };
  * sharing the database. Administrators (accounts with the `admin.access` permission) may get a longer minimum.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {{minLength?: number, adminMinLength?: number, requireClasses?: number, maxLength?: number}} [o.config]
  * @param {string} [o.appName] - a password containing it is refused
  * @param {string} [o.blocklistFile] - leaked-password list ("Pwned Passwords" format, sorted by hash); a password found in it is refused

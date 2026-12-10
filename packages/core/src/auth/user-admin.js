@@ -242,7 +242,7 @@ export function forceUserLogout(db, id, { requirePasswordChange = false } = {}) 
 /**
  * Makes every active account choose a new password at its next login and signs it out everywhere
  * (use it after a leak or when the password rules get stricter). Accounts that have no password yet are skipped.
- * @param {object} db
+ * @param {Record<string, any>} db
  * @param {object} [o]
  * @param {string[]} [o.roles] - only these roles (default: all)
  * @param {number|null} [o.exceptId] - this account is left alone (the administrator who runs it)

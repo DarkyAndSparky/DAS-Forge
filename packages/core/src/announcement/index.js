@@ -85,7 +85,7 @@ export function renderBanner(s, locale = 'ru', { nonce } = {}) {
  * most every `cacheMs`.
  *
  * @param {object} o
- * @param {object} o.db
+ * @param {Record<string, any>} o.db
  * @param {number} [o.cacheMs=2000]
  * @param {() => number} [o.now]
  */

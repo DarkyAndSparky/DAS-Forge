@@ -16,7 +16,7 @@ const L = {
     state: 'Состояние', pid: 'Процесс', uptime: 'Работает, с', restarts: 'Перезапусков', health: 'Проверка состояния', healthOk: 'отвечает', healthFail: 'не отвечает подряд', lastExit: 'Последний выход',
     restart: 'Перезапустить приложение', stop: 'Остановить приложение', stopConfirm: 'Я понимаю: после остановки эта страница станет недоступна, запустить можно только из консоли (`supervisor start`)',
     restartDone: 'Команда отправлена. Приложение перезапускается, страница станет доступна через несколько секунд.', stopDone: 'Команда отправлена. Приложение останавливается.', needConfirm: 'Поставьте галочку подтверждения.', stopConsole: 'Остановка отсюда выключена настройкой надсмотрщика: останавливайте из консоли (`supervisor stop`).', failed: 'Не удалось отправить команду',
-    stStarting: 'запускается', stRunning: 'работает', stBackoff: 'ждёт перед перезапуском', stFailed: 'сдался: слишком частые перезапуски', stStopped: 'остановлено', stStopping: 'останавливается',
+    stStarting: 'запускается', stRunning: 'работает', stBackoff: 'ждёт перед перезапуском', stFailed: 'сдался: слишком частые перезапуски', stBlocked: 'запуск запрещён: файлы не совпадают с подписанным списком', stStopped: 'остановлено', stStopping: 'останавливается',
   },
   en: {
     protection: 'Installation protection', alTitle: 'Allow-list (modules, integrations, LDAP)', igTitle: 'Application file integrity', svTitle: 'Restart and stop',
@@ -27,7 +27,7 @@ const L = {
     state: 'State', pid: 'Process', uptime: 'Up for, s', restarts: 'Restarts', health: 'Health check', healthOk: 'answers', healthFail: 'failing in a row', lastExit: 'Last exit',
     restart: 'Restart the application', stop: 'Stop the application', stopConfirm: 'I understand: after the stop this page is unavailable; it can be started from the console only (`supervisor start`)',
     restartDone: 'Command sent. The application is restarting; the page will be back in a few seconds.', stopDone: 'Command sent. The application is stopping.', needConfirm: 'Tick the confirmation box.', stopConsole: 'Stopping from this page is switched off by the supervisor setting: stop from the console (`supervisor stop`).', failed: 'The command could not be sent',
-    stStarting: 'starting', stRunning: 'running', stBackoff: 'waiting before a restart', stFailed: 'gave up: restarting too often', stStopped: 'stopped', stStopping: 'stopping',
+    stStarting: 'starting', stRunning: 'running', stBackoff: 'waiting before a restart', stFailed: 'gave up: restarting too often', stBlocked: 'start refused: files do not match the signed list', stStopped: 'stopped', stStopping: 'stopping',
   },
 };
 
@@ -35,7 +35,7 @@ export function mountProtectionSection({ app, db, guard, page: render, basePath,
   const p = `${basePath}/protection`;
   const tx = (req) => pickTexts(L, texts['admin-protection'], localeOf(req), 'admin-protection');
   const modeName = (l, m) => ({ off: l.modeOff, warn: l.modeWarn, enforce: l.modeEnforce }[m] ?? m);
-  const stateName = (l, s) => ({ starting: l.stStarting, running: l.stRunning, backoff: l.stBackoff, failed: l.stFailed, stopped: l.stStopped, stopping: l.stStopping }[s] ?? s);
+  const stateName = (l, s) => ({ starting: l.stStarting, running: l.stRunning, backoff: l.stBackoff, failed: l.stFailed, blocked: l.stBlocked, stopped: l.stStopped, stopping: l.stStopping }[s] ?? s);
   const card = (title, inner, bad = false) => `<div class="adm-card" style="margin-bottom:1rem${bad ? ';border-left:4px solid var(--adm-danger,#b42318)' : ''}"><h2>${esc(title)}</h2>${inner}</div>`;
 
   function checkCard(l, req, title, r, okText) {

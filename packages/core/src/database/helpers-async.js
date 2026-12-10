@@ -11,6 +11,7 @@ import { buildWhere } from './query-by-example.js';
 const NOW = {
   sqlite: "strftime('%Y-%m-%dT%H:%M:%fZ','now')",
   postgres: "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')",
+  mariadb: "DATE_FORMAT(UTC_TIMESTAMP(3), '%Y-%m-%dT%H:%i:%s.%fZ')",
 };
 const nowSql = (a) => NOW[a.dialect] ?? NOW.sqlite;
 function onlySqlite(a, what) {
@@ -38,6 +39,8 @@ export async function tableExistsAsync(db, name) {
   const a = asyncDb(db);
   const sql = a.dialect === 'postgres'
     ? 'SELECT 1 AS x FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = ?'
+    : a.dialect === 'mariadb'
+    ? 'SELECT 1 AS x FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?'
     : "SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = ?";
   return Boolean(await a.get(sql, [name]));
 }
@@ -52,6 +55,12 @@ export async function columnsAsync(db, table) {
   if (a.dialect === 'postgres') {
     return (await a.all(
       `SELECT column_name AS name, CASE WHEN is_nullable = 'NO' THEN 1 ELSE 0 END AS notnull FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? ORDER BY ordinal_position`,
+      [table]
+    )).map((c) => ({ name: c.name, notnull: Number(c.notnull) }));
+  }
+  if (a.dialect === 'mariadb') {
+    return (await a.all(
+      `SELECT column_name AS name, CASE WHEN is_nullable = 'NO' THEN 1 ELSE 0 END AS notnull FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ? ORDER BY ordinal_position`,
       [table]
     )).map((c) => ({ name: c.name, notnull: Number(c.notnull) }));
   }

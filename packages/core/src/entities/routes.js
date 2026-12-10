@@ -55,7 +55,7 @@ function mapError(res, e) {
 }
 
 /**
- * @param {object} app Express app or router (needs get/post/patch/delete)
+ * @param {Record<string, any>} app Express app or router (needs get/post/patch/delete)
  * @param {{entity: object, store: object, basePath?: string, getScope: (req:object)=>Promise<object>|object}} o
  */
 export function mountEntityApi(app, { entity, store, basePath = `/api/${entity.table}`, getScope }) {
