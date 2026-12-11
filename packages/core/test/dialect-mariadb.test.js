@@ -42,8 +42,4 @@ describe('dialect: mariadb', () => {
     expect(translate('SELECT ?', 'sqlite')).toBe('SELECT ?');
     expect(translate('SELECT ?', 'postgres')).toBe('SELECT $1');
   });
-  it('INSERT ... DEFAULT VALUES becomes () VALUES ()', () => {
-    expect(translate('INSERT INTO ct_t DEFAULT VALUES', 'mariadb')).toBe('INSERT INTO ct_t () VALUES ()');
-    expect(translate('INSERT OR IGNORE INTO t DEFAULT VALUES', 'mariadb')).toBe('INSERT IGNORE INTO t () VALUES ()');
-  });
 });

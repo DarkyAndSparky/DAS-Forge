@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/auth-esign",
-  "version": "0.1.549",
+  "version": "0.1.542",
   "description": "Sign-in and identification by a digital signature certificate (ЭЦП, EDS) for DAS-Forge: one-time challenge, a signature checked by an EXTERNAL verifier (connectors: SIGEX, any HTTP service), binding of the certificate owner to an account, audit. Draft.",
   "type": "module",
   "license": "MIT",

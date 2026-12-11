@@ -59,11 +59,7 @@ const tableOfWrite = (sql) => /^\s*(?:INSERT(?:\s+IGNORE)?\s+INTO|REPLACE\s+INTO
 
 /** `CREATE [UNIQUE] INDEX [IF NOT EXISTS] name ON table (cols)` -> its parts, or null for anything else. */
 export function parseCreateIndex(sql) {
-  // The tail (spaces, ';') is cut by a loop, not by the pattern: `\s*;?\s*$` after a greedy `[\s\S]*` backtracks polynomially (ReDoS).
-  let end = sql.length;
-  while (end > 0 && (sql[end - 1] === ';' || /\s/.test(sql[end - 1]))) end -= 1;
-  if (sql[end - 1] !== ')') return null;
-  const m = /^(\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?[\w$]+"?\s+ON\s+"?([\w$]+)"?\s*)\(([\s\S]*)$/i.exec(sql.slice(0, end - 1));
+  const m = /^(\s*CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?"?[\w$]+"?\s+ON\s+"?([\w$]+)"?\s*)\(([\s\S]*)\)\s*;?\s*$/i.exec(sql);
   if (!m) return null;
   const parts = []; let depth = 0; let cur = '';
   for (const ch of m[3]) {

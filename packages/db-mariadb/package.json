@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/db-mariadb",
-  "version": "0.1.549",
+  "version": "0.1.542",
   "description": "MariaDB driver for DAS-Forge (ADR-0010): the asynchronous database contract over a `mariadb` pool.",
   "type": "module",
   "license": "MIT",

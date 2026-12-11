@@ -46,15 +46,13 @@ function createFacade(sync) {
   const als = new AsyncLocalStorage();
   let current = null; // the open transaction: { released: Promise, release: () => void }
   let seq = 0;
-  sync.setWriteGuard?.(() => {
-    if (outside()) throw new Error('a synchronous write while an asynchronous transaction is open on this database: it would be rolled back with that transaction; use the async API (asyncDb) for it');
-  });
 
   const outside = () => current !== null && als.getStore() !== current;
-  // The wait and the statement must be one synchronous step: with a separate `await idle()` another waiting transaction could
-  // start in the gap between "free" and "run", and the statement would land inside it.
-  const call = (name) => async (sql, params = []) => {
+  async function idle() {
     while (outside()) await current.released;
+  }
+  const call = (name) => async (sql, params = []) => {
+    await idle();
     return sync[name](sql, params);
   };
 
@@ -64,7 +62,7 @@ function createFacade(sync) {
     all: call('all'),
     run: call('run'),
     async exec(sql) {
-      while (outside()) await current.released;
+      await idle();
       return sync.exec(sql);
     },
     /**

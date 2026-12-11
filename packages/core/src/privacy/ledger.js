@@ -50,7 +50,7 @@ export function createErasureLedger(file) {
     const reapplied = [];
     let skipped = 0;
     for (const e of list) {
-      const user = await findUserByIdFn(db, e.userId);
+      const user = findUserByIdFn(db, e.userId);
       if (!user || !user.username || hashOf(salt, user.username) !== e.h) { skipped++; continue; }
       await erase({ userId: e.userId, mode: e.mode });
       reapplied.push(e.userId);

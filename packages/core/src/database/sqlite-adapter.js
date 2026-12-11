@@ -122,12 +122,7 @@ export function createSqliteAdapter({ file, walMode = true, readonly = false, bu
     return row;
   }
 
-  // Set by asyncDb(): a synchronous write that arrives while an asynchronous transaction is open on this connection would
-  // silently join it (and be rolled back with it), so the facade makes it fail loudly instead.
-  let writeGuard = null;
-
   function run(sql, params = []) {
-    if (writeGuard) writeGuard();
     if (DDL_RE.test(sql)) stmtCache.clear();
     return prep(sql).run(...toParams(params));
   }
@@ -144,7 +139,6 @@ export function createSqliteAdapter({ file, walMode = true, readonly = false, bu
   }
 
   function exec(sql) {
-    if (writeGuard) writeGuard();
     stmtCache.clear();
     return db.exec(sql);
   }
@@ -247,7 +241,6 @@ export function createSqliteAdapter({ file, walMode = true, readonly = false, bu
 
   const adapter = {
     run,
-    setWriteGuard(fn) { writeGuard = fn; },
     get,
     all,
     exec,

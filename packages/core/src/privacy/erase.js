@@ -48,7 +48,7 @@ export async function eraseUserData({
     throw new TypeError(`eraseUserData: mode must be 'anonymize' or 'delete', got: ${mode}`);
   }
 
-  const user = await findUserByIdFn(db, userId); // sync (SQLite) or async (PostgreSQL/MariaDB) callbacks both work
+  const user = findUserByIdFn(db, userId);
   if (!user) {
     throw new Error(`No user with id ${userId}`);
   }
@@ -71,13 +71,13 @@ export async function eraseUserData({
   let auditSubjects = null;
   if (eraseAuditSubjectsFn) {
     try {
-      auditSubjects = await eraseAuditSubjectsFn(db, { usernames: [user.username].filter(Boolean) });
+      auditSubjects = eraseAuditSubjectsFn(db, { usernames: [user.username].filter(Boolean) });
     } catch (err) {
       auditSubjects = `error: ${err.message}`;
     }
   }
 
-  const erased = mode === 'delete' ? await deleteUserFn(db, userId) : Boolean(await anonymizeUserFn(db, userId));
+  const erased = mode === 'delete' ? deleteUserFn(db, userId) : Boolean(anonymizeUserFn(db, userId));
   if (erased && erasureLedger) {
     try { erasureLedger.record({ userId, username: user.username, mode }); } catch { /* the erase itself already happened */ }
   }
@@ -87,7 +87,7 @@ export async function eraseUserData({
     // the account-level action both happened and belong in the trail;
     // per-module failures are in the returned result for the caller to
     // act on, not hidden from the audit entry's result status.
-    await auditLogFn(db, {
+    auditLogFn(db, {
       actor,
       action: 'privacy.erase',
       entity: 'user',

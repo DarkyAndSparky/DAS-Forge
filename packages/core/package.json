@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/core",
-  "version": "0.1.549",
+  "version": "0.1.542",
   "description": "DAS-Forge shared platform core",
   "license": "MIT",
   "repository": {
@@ -16,7 +16,6 @@
     ".": "./src/index.js",
     "./config": "./src/config/index.js",
     "./database": "./src/database/index.js",
-    "./database/contract": "./src/database/contract.js",
     "./branding": "./src/branding/index.js",
     "./auth": "./src/auth/index.js",
     "./audit": "./src/audit/index.js",
@@ -82,7 +81,7 @@
     "express-rate-limit": "^8.7.5",
     "cors": "^2.8.6",
     "compression": "^1.8.2",
-    "nodemailer": "^10.6.4",
+    "nodemailer": "^10.6.3",
     "@prometheus-io/client": "0.16.1",
     "otplib": "^13.6.0",
     "pino": "^10.4.0",
@@ -91,7 +90,7 @@
     "yazl": "^3.3.1",
     "multer": "^2.5.0",
     "uuid": "^14.0.3",
-    "libheif-js": "^1.23.7",
+    "libheif-js": "^1.23.5",
     "docx": "^9.16.2",
     "i18next": "^27.2.10"
   },

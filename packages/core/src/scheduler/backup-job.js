@@ -53,8 +53,8 @@ function integrityOk(file) {
 }
 
 async function backupToLocal(db, destination, timestamp, uploadsDir, encryptionKey) {
-  if (typeof db.snapshotTo !== 'function' && typeof db.snapshotToAsync !== 'function') {
-    throw new Error('backup requires a DatabaseAdapter with snapshotTo() or snapshotToAsync() (SQLite, PostgreSQL and MariaDB drivers provide one)');
+  if (typeof db.snapshotTo !== 'function') {
+    throw new Error('backup requires a DatabaseAdapter with snapshotTo() (core createSqliteAdapter provides it)');
   }
   mkdirSync(destination.path, { recursive: true });
   const finalPath = path.join(destination.path, `backup-${timestamp}.zip`);
@@ -64,11 +64,8 @@ async function backupToLocal(db, destination, timestamp, uploadsDir, encryptionK
   try {
     // A file database is copied and checked in a worker thread, so the event loop keeps serving requests (audit I03).
     let checked = null;
-    // PostgreSQL/MariaDB dumps are not SQLite files: the driver checks its own dump (check:true) and no PRAGMA is run on it.
-    const foreign = db.dialect && db.dialect !== 'sqlite';
-    if (typeof db.snapshotToAsync === 'function') ({ integrityOk: checked } = await db.snapshotToAsync(tmpDb, { check: true }));
+    if (typeof db.snapshotToAsync === 'function') ({ integrityOk: checked } = await db.snapshotToAsync(tmpDb));
     else db.snapshotTo(tmpDb);
-    if (foreign && checked == null) throw new Error('driver did not report an integrity result for the dump');
     if (!(checked ?? integrityOk(tmpDb))) throw new Error('integrity_check failed on the new backup copy');
     // backups hold hashes and PII: owner-only (writeBackupArchive applies the mode)
     const { uploadsIncluded } = await writeBackupArchive({ dbFile: tmpDb, uploadsDir, zipPath: tmpZip });

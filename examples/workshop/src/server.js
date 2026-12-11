@@ -490,7 +490,7 @@ async function main() {
       stopAuditMirror();
       await closeLockouts?.(); // sign-in lock-outs survive the restart (audit S-02)
       metrics.close();
-      await db.close(); // PostgreSQL/MariaDB pools close asynchronously; sync SQLite returns undefined
+      db.close();
       releaseServerLock?.();
       await logDestination?.close(); // last chance to deliver buffered log lines
     },

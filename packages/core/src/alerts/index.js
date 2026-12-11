@@ -354,7 +354,6 @@ export function createAlerts({ db, email = null, contacts = [], logger = null, c
     if (r.errors.length) await a.run('UPDATE alerts SET notify_error = ? WHERE id = ?', [clip(r.errors.join('; '), 200), id]);
   }
 
-  const syncWatch = api.watch;
   Object.assign(api, {
     async raiseAsync({ key, severity = 'warning', title, message = '' }) {
       try {
@@ -416,31 +415,6 @@ export function createAlerts({ db, email = null, contacts = [], logger = null, c
       return (await a.run('DELETE FROM alerts WHERE created_at < ?', [iso(now() - keepDays * 86_400_000)])).changes ?? 0;
     },
     onJobErrorAsync(name, err) { return api.raiseAsync(jobErrorOf(name, err)); },
-    async checkDoctorAsync(runDoctor, { skip = ['Port availability'] } = {}) {
-      let report;
-      try { report = await runDoctor(); } catch (err) {
-        await api.raiseAsync({ key: 'doctor:run', severity: 'warning', title: 'Diagnostics could not run', message: err?.message ?? String(err) });
-        return null;
-      }
-      for (const c of report?.categories ?? []) {
-        for (const k of c.checks ?? []) {
-          if (k.status === 'fail' && !skip.includes(k.name)) {
-            await api.raiseAsync({ key: `doctor:${c.name}:${k.name}`, severity: 'critical', title: `${c.name}: ${k.name}`, message: k.message });
-          }
-        }
-      }
-      return report;
-    },
-    /** `watch` that runs the async operations: on PostgreSQL/MariaDB (and chosen automatically there) or by `{ async: true }`. */
-    watch(scheduler, opts = {}) {
-      const { doctor, doctorSchedule, auditSchedule, purgeSchedule = '40 3 * * *', escalateAfterMs = 0, escalateSchedule = '*/5 * * * *', heartbeatUrl = '', heartbeatSchedule = '* * * * *' } = opts;
-      if (!(opts.async ?? isAsyncOnly(db))) return syncWatch(scheduler, opts);
-      if (doctor && doctorSchedule) scheduler.registerJob('alerts-doctor', doctorSchedule, () => api.checkDoctorAsync(doctor));
-      if (auditSchedule) scheduler.registerJob('alerts-audit-chain', auditSchedule, () => api.checkAuditChainAsync());
-      if (purgeSchedule) scheduler.registerJob('alerts-purge', purgeSchedule, async () => { await api.purgeAsync(); });
-      if (escalateAfterMs > 0) scheduler.registerJob('alerts-escalate', escalateSchedule, () => api.escalateAsync({ afterMs: escalateAfterMs }));
-      if (heartbeatUrl) scheduler.registerJob('alerts-heartbeat', heartbeatSchedule, async () => { try { await api.heartbeat(heartbeatUrl); } catch { /* the monitor notices the silence */ } });
-    },
     async checkAuditChainAsync({ anchor } = {}) {
       let r;
       try { r = await verifyChainAsync(a, { anchor }); } catch (err) { r = { ok: false, reason: `verification failed: ${err?.message}`, brokenAtId: null }; }

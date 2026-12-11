@@ -10,22 +10,13 @@ export class ClientError extends Error {
   }
 }
 
-/** Bearer tokens travel to this server: HTTPS only, plain HTTP just for the machine itself (local development). */
-export function isSecureServer(url) {
-  try {
-    const u = new URL(String(url));
-    if (u.protocol === 'https:') return true;
-    return u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
-  } catch { return false; }
-}
-
 /** `dasforge://pair?s=<server>&c=<code>` -> `{ server, code }`, or null. */
 export function parsePairingUri(text) {
   try {
     const u = new URL(String(text).trim());
     if (u.protocol !== 'dasforge:' || u.hostname !== 'pair') return null;
     const server = u.searchParams.get('s'); const code = u.searchParams.get('c');
-    return server && code && isSecureServer(server) ? { server, code } : null;
+    return server && code ? { server, code } : null;
   } catch { return null; }
 }
 
@@ -56,10 +47,7 @@ export function createClient({ fetch: doFetch, storage, clientName = 'das-client
   return {
     get server() { return state.server ?? null; },
     get signedIn() { return Boolean(state.token); },
-    setServer(url) {
-      if (!isSecureServer(url)) throw new Error('the server address must start with https:// (http:// only for localhost)');
-      save({ server: new URL(url).origin });
-    },
+    setServer(url) { save({ server: new URL(url).origin }); },
 
     /** The look of the server (company name, accents, logos): public. The last answer is kept, so the screens look right offline. */
     async branding() { const b = await call('GET', '/api/branding', { auth: false }); save({ branding: b }); return b; },
