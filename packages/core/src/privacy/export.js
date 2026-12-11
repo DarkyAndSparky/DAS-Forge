@@ -20,7 +20,7 @@
  * @param {string|null} [opts.actor] - who requested the export, for the audit entry
  */
 export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userId, auditLogFn, auditQueryFn, listAuthenticatorsFn, actor = null }) {
-  const user = findUserByIdFn(db, userId);
+  const user = await findUserByIdFn(db, userId);
   if (!user) {
     throw new Error(`No user with id ${userId}`);
   }
@@ -47,7 +47,7 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
   } catch (err) { core.sessions = { error: err.message }; }
   if (listAuthenticatorsFn) {
     try {
-      core.authenticators = listAuthenticatorsFn(db, userId).map((a) => ({ type: a.type, status: a.status, label: a.label ?? null, createdAt: a.createdAt ?? a.created_at ?? null }));
+      core.authenticators = (await listAuthenticatorsFn(db, userId)).map((a) => ({ type: a.type, status: a.status, label: a.label ?? null, createdAt: a.createdAt ?? a.created_at ?? null }));
     } catch (err) { core.authenticators = { error: err.message }; }
   }
   if (auditQueryFn) {
@@ -55,7 +55,7 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
       const entries = [];
       let beforeId;
       while (entries.length < 5000) {
-        const batch = auditQueryFn(db, { actor: user.username, beforeId, limit: 1000 });
+        const batch = await auditQueryFn(db, { actor: user.username, beforeId, limit: 1000 });
         entries.push(...batch);
         if (batch.length < 1000) break;
         beforeId = batch[batch.length - 1].id;
@@ -81,7 +81,7 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
     // The request itself is part of the audit trail, per §4.5k - "сам
     // факт запроса на приватность тоже часть аудита", not just the
     // outcome.
-    auditLogFn(db, { actor, action: 'privacy.export', entity: 'user', entityId: userId });
+    await auditLogFn(db, { actor, action: 'privacy.export', entity: 'user', entityId: userId });
   }
 
   return result;
