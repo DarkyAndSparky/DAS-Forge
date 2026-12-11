@@ -6,6 +6,22 @@
 
 ## [Unreleased]
 
+## [0.1.542] — 2026-12-11
+### Added
+- `scripts/check-tracked.mjs` (`npm run check:tracked`, a CI step): in a Git checkout no source file may be ignored by `.gitignore` while present on disk (the `logs/` incident of 0.1.484). Test `check-tracked.test.js`.
+### Documentation
+- `docs/internal/open-work.md`: section "Внешний обзор (ChatGPT, 2026-12-11)": what is done, planned, rejected.
+
+## [0.1.541] — 2026-12-11
+### Added
+- `health.mountProbes(app, { db, isShuttingDown, checks, timeoutMs })`: `GET /livez` (alive, always 200, even while draining) and `GET /readyz` (200 ready; 503 when shutting down with `Retry-After`, when the database does not answer in time, or when an extra check fails); only the status is reported. Wired into `templates/app` and the workshop example; the access log skips both. `/health` is unchanged. Test `health-probes.test.js`.
+
+## [0.1.540] — 2026-12-10
+### Added
+- `http.cachePolicy()`: a default `Cache-Control` for responses that set none: `no-store`, and `public, max-age=31536000, immutable` for found GET files whose name carries a content hash (`app.3f9a1c7e.js`). A handler's own header wins. Wired into `templates/app` and the workshop example. Test `cache-policy.test.js`.
+### Fixed
+- `.gitleaks.toml`: the secret scanner flagged a public WebAuthn test vector in `auth-webauthn/test/webauthn.test.js` (false positive); a narrow path exception for that one file.
+
 ## [0.1.539] — 2026-12-10
 ### Fixed
 - CORS: `Vary: Origin` is now always sent when CORS is on (the `cors` package added it only for an allowed origin, so a shared cache could keep an answer without CORS headers and give it to the allowed site). Test in `cors.test.js`.

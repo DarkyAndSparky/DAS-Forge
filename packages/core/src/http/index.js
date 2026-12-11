@@ -15,6 +15,7 @@ export { createSessionMiddleware, sessionCookieName, attachUser, establishSessio
 export { renderErrorPage, notFoundHandler, errorPageHandler, errorResponder } from './error-pages.js';
 export { sendError } from './respond.js';
 export { ERROR_CATALOG, errorText, resolveLocale } from './error-catalog.js';
+export { cachePolicy } from './cache-policy.js';
 export { requestId, securityHeaders, registerGracefulShutdown, registerFatalHandlers } from './bootstrap.js';
 export { createRateLimiter, createFailureTracker, clientKey } from './rate-limit.js';
 export { createDbRateStore } from './rate-limit-store.js';

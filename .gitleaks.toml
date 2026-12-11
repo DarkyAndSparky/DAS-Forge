@@ -1,0 +1,9 @@
+# gitleaks: the default rules plus one narrow exception.
+title = "DAS-Forge"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "WebAuthn test vector: a public sample assertion (authenticator data and signature of a throw-away test key), not a secret"
+paths = ['''packages/auth-webauthn/test/webauthn\.test\.js''']

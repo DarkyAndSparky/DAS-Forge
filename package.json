@@ -36,6 +36,7 @@
     "test:e2e": "npm run test:e2e --workspace=workshop",
     "test:template": "node scripts/test-template.mjs",
     "typecheck": "node scripts/typecheck.mjs",
+    "check:tracked": "node scripts/check-tracked.mjs",
     "sync-db": "node scripts/sync-db-report.mjs",
     "sync-db:check": "node scripts/sync-db-report.mjs --check"
   },

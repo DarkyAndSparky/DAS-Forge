@@ -214,7 +214,7 @@ registry.registerConfigured(appConfig.modules, {
 | Группа | Функции |
 |---|---|
 | Сервер | `applyServerSettings`, `createHttpServer`, `listenServer`, `loadOrCreateTls`, `defaultCertDir`, `secureCookiePolicy` |
-| Запрос | `requestId`, `securityHeaders`, `createCompression`, `createCors`, `csrfProtection`, `createRateLimiter`, `createFailureTracker`, `clientKey` |
+| Запрос | `requestId`, `securityHeaders`, `cachePolicy` (по умолчанию `no-store`, файлы с хэшем в имени — `immutable`), `createCompression`, `createCors`, `csrfProtection`, `createRateLimiter`, `createFailureTracker`, `clientKey` |
 | Сессии | `createSessionMiddleware`, `attachUser`, `establishSession`, `endSession`, `requireAuth`, `requirePermission`, `deriveCookieSecret` |
 | Данные | `serialize`, `findUnmappedFields`, `validateBody`, `validateQuery` |
 | Ответы | `sendError`, `ERROR_CATALOG`, `errorText`, `resolveLocale`, `renderErrorPage`, `notFoundHandler`, `errorPageHandler`, `errorResponder` |
@@ -227,6 +227,8 @@ registry.registerConfigured(appConfig.modules, {
 **Помощь на странице ошибки.** Под текстом ошибки страница показывает шаги «что можно сделать» (по ситуации: бан, лимит, устаревшая форма, нет входа, нет прав, не найдено, ошибка сервера, сервис недоступен), код запроса и блок «Собрать диагностику». Диагностика собирается только после согласия, показывается целиком и не отправляется страницей: пользователь копирует её или скачивает файлом и сам пишет администратору. Адрес администратора задаётся в админке («Оформление» → «Почта поддержки»); приложение передаёт его опцией `supportEmail: (req) => branding.supportEmailOf(db)` в `errorResponder`, `notFoundHandler`, `errorPageHandler` и `maintenance.middleware`. На странице бана собираются только код, код запроса и время. Отключить блок: `renderErrorPage({ help: false })`.
 
 **Формат ошибки.** Ошибки валидации и отказы — `{ error: 'КОД', fields: ['имя поля'], message? }`; браузер получает брендированную страницу, API — JSON (`errorResponder` решает по заголовку `Accept`). Коды ошибок стабильны, тексты берутся из каталога по языку запроса.
+
+**Пробы для Docker и Kubernetes.** `health.mountProbes(app, { db, isShuttingDown })` добавляет `GET /livez` (процесс жив, всегда 200, даже пока он закрывается) и `GET /readyz` (готов принимать запросы: 503 при остановке, при недоступной базе или при провале своей проверки из `checks`). В ответе только статус. Для `HEALTHCHECK` в Docker берите `/readyz`, для перезапуска оркестратором — `/livez`.
 
 **Порядок подключения** (как в `examples/workshop/src/server.js`): `requestId` → `ui.localeMiddleware` → `errorResponder` → `securityHeaders` → сжатие → тела запросов → `cookie-parser` → `csrfProtection` → сессии → `attachUser` → баны → маршруты → страницы 404 и 500 **последними**.
 

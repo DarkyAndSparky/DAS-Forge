@@ -104,8 +104,9 @@ export function createApp(ctx) {
   }
   const metrics = adminModule.createMetrics(db);
   app.use(metrics.middleware());
-  app.use(logs.accessLog(logger, { skip: (req) => req.path === '/health', ipMode: 'truncate' }));
+  app.use(logs.accessLog(logger, { skip: (req) => ['/health', '/livez', '/readyz'].includes(req.path), ipMode: 'truncate' }));
   app.use(http.securityHeaders({ reportOnly: security.csp?.reportOnly ? { reportUri: (security.csp?.reportPath ?? '/csp-report') } : false }));
+  app.use(http.cachePolicy()); // default Cache-Control: no-store, hashed files immutable; a handler's own header wins
   app.use(http.createCompression());
   app.use(http.createCors({ origins: security.cors.origins })); // empty list = no CORS headers at all
   app.use(cookieParser());
@@ -145,6 +146,7 @@ export function createApp(ctx) {
   // the thing that is broken. `isShuttingDown` flips the probe to 503 as soon as the shutdown starts.
   app.use(http.securityTxt(security.securityTxt)); // public; nothing is served until a contact is configured
   app.get('/health', health.healthHandler(db, { version: PACKAGE.version, minimal: true, isShuttingDown: ctx.isShuttingDown }));
+  health.mountProbes(app, { db, isShuttingDown: ctx.isShuttingDown }); // /livez (alive) and /readyz (ready for traffic) for Docker and Kubernetes
   const rateStore = security.rateLimit.store === 'database' ? http.createDbRateStore({ db }) : null;
   app.use(http.createRateLimiter({ ...security.rateLimit, store: rateStore ?? undefined }));
 

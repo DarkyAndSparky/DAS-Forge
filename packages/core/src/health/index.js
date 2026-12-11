@@ -1,5 +1,6 @@
 export { checkHealth, checkHealthAsync } from './check.js';
 export { healthHandler } from './route.js';
+export { mountProbes } from './probes.js';
 export { runDoctor } from './doctor.js';
 export { formatDoctorText, formatDoctorJson } from './format.js';
 export { localizeDoctor, localizeName, localizeMessage, localizeCategory } from './localize.js';
