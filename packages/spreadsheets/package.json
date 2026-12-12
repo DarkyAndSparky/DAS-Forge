@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/spreadsheets",
-  "version": "0.1.551",
+  "version": "0.1.552",
   "description": "Spreadsheets for DAS-Forge: own strict reader and writer for .xlsx, and readers for .xlsm, .xlsb, .ods, .xls (limits, no macros, no external links, no formula evaluation), number formats, row mapping, isolated reading in a worker.",
   "type": "module",
   "license": "MIT",
