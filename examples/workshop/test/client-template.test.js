@@ -123,6 +123,12 @@ describe('client template (templates/client/ui/api.js) against the workshop', ()
     const snap = await b.c.syncSnapshot('assets', { limit: 1 }); // the whole table, a page at a time
     expect(snap.items.length).toBeGreaterThan(1);
     expect(snap.items[0].etag).toMatch(/^"/);
+    // page by page without collecting: every page reaches the callback, nothing is kept in the result
+    const pages = [];
+    const streamed = await b.c.syncSnapshot('assets', { limit: 1, onPage: (items) => { pages.push(items.length); } });
+    expect(streamed.items).toEqual([]);
+    expect(streamed.count).toBe(snap.items.length);
+    expect(pages.length).toBe(snap.items.length);
 
     const created = await a.c.request('POST', '/assets', { name: 'Offline kit', org: 'Warehouse' });
     const feed = await b.c.syncChanges(snap.head, { entity: 'assets' });

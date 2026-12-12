@@ -3,7 +3,7 @@ import { requirePasswordChangeForAllAsync } from '../auth/index.js';
 import { diffChanges } from '../audit/changes.js';
 import { pickTexts } from '../i18n/overrides.js';
 import { PasswordPolicyError } from '../auth/password-policy-store.js';
-import { logAsync } from '../audit/async.js';
+import { logAsync, withAudit } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm } from './sections.js';
 import { versionField, isStale } from './edit-version.js';
@@ -55,7 +55,8 @@ const policyState = (v) => ({ minLength: v.minLength, adminMinLength: v.adminMin
 export function mountPasswordPolicySection({ app, db, guard, page: render, basePath, localeOf, texts = {}, stepUp = [], passwordPolicy, adminRoles = [], roles = [], mfaRoles = null, mfaFixedRole = null, emailService = null }) {
   const p = `${basePath}/password-policy`;
   const tx = (req) => pickTexts(PASSWORD_TEXTS, texts['admin-password'], localeOf(req), 'admin-password');
-  const audit = async (req, action, meta) => await logAsync(db, { ...contextFromRequest(req), action, entity: 'password_policy', meta });
+  const entryOf = (req, action, meta) => ({ ...contextFromRequest(req), action, entity: 'password_policy', meta });
+  const audit = async (req, action, meta) => await logAsync(db, entryOf(req, action, meta));
   const num = (name, label, v, min, max) => `<label class="adm-field">${esc(label)}<input class="adm-input" type="number" name="${name}" value="${esc(v)}" min="${min}" max="${max}" style="width:8rem;height:2.4rem;box-sizing:border-box"></label>`;
 
   const dict = passwordPolicy.dictionary ? mountPasswordDictionary({ app, db, guard, stepUp, p, dictionary: passwordPolicy.dictionary, tx, localeOf }) : null;
@@ -88,9 +89,8 @@ ${num('minLength', l.minLength, v.minLength, 8, v.maxLength)}${num('adminMinLeng
       const before = await passwordPolicy.get();
       if (isStale(f, policyState(before))) return res.redirect(303, `${p}?msg=bad&e=CONFLICT`);
       const typed = { minLength: f.minLength, adminMinLength: f.adminMinLength, requireClasses: f.requireClasses, maxAgeDays: f.maxAgeDays, historyCount: f.historyCount };
-      const after = await passwordPolicy.set({ profile: 'custom', ...typed });
       const keys = ['minLength', 'adminMinLength', 'requireClasses', 'maxAgeDays', 'historyCount'];
-      await audit(req, 'admin.passwordpolicy.set', { changes: diffChanges(before, after, { fields: keys }) });
+      await withAudit(db, () => passwordPolicy.set({ profile: 'custom', ...typed }), (after) => entryOf(req, 'admin.passwordpolicy.set', { changes: diffChanges(before, after, { fields: keys }) }));
       res.redirect(303, `${p}?msg=ok`);
     } catch (err) {
       if (err instanceof PasswordPolicyError) return res.redirect(303, `${p}?msg=bad&e=${encodeURIComponent(err.code)}`);
@@ -100,8 +100,7 @@ ${num('minLength', l.minLength, v.minLength, 8, v.maxLength)}${num('adminMinLeng
 
   app.post(`${p}/reset`, ...guard, ...stepUp, async (req, res, next) => {
     try {
-      await passwordPolicy.reset();
-      await audit(req, 'admin.passwordpolicy.reset');
+      await withAudit(db, () => passwordPolicy.reset(), entryOf(req, 'admin.passwordpolicy.reset'));
       res.redirect(303, `${p}?msg=ok`);
     } catch (err) { next(err); }
   });
@@ -110,8 +109,7 @@ ${num('minLength', l.minLength, v.minLength, 8, v.maxLength)}${num('adminMinLeng
     try {
       const f = await readForm(req);
       const scope = f.scope === 'admins' && adminRoles.length ? 'admins' : 'all';
-      const r = await requirePasswordChangeForAllAsync(db, { roles: scope === 'admins' ? adminRoles : null, exceptId: req.user?.id ?? null });
-      await audit(req, 'admin.passwordpolicy.require_change', { scope, affected: r.affected, revokedSessions: r.revokedSessions });
+      const r = await withAudit(db, () => requirePasswordChangeForAllAsync(db, { roles: scope === 'admins' ? adminRoles : null, exceptId: req.user?.id ?? null }), (x) => entryOf(req, 'admin.passwordpolicy.require_change', { scope, affected: x.affected, revokedSessions: x.revokedSessions }));
       res.redirect(303, `${p}?msg=ok&n=${r.affected}`);
     } catch (err) { next(err); }
   });
@@ -123,9 +121,8 @@ ${num('minLength', l.minLength, v.minLength, 8, v.maxLength)}${num('adminMinLeng
       if (!mfaRoles || !roles.includes(role)) return res.redirect(303, `${p}?msg=bad`);
       const required = f.required === '1';
       if (!required && mfaFixedRole?.(role)) return res.redirect(303, `${p}?msg=bad`);
-      const r = mfaRoles.setRole(role, required);
+      const r = await withAudit(db, async () => mfaRoles.setRole(role, required), (x) => (x.changed ? entryOf(req, 'admin.mfaroles.set', { role, required }) : null));
       if (!r.changed) return res.redirect(303, `${p}?msg=ok`);
-      await audit(req, 'admin.mfaroles.set', { role, required });
       // Switching a role ON: tell the users of that role who have no second factor yet and an address to write to.
       let mailed = 0;
       if (required && emailService?.enabled && typeof emailService.sendMfaRequired === 'function') {

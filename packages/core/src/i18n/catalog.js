@@ -16,6 +16,7 @@ import { EMAIL_TEXTS } from '../email/templates.js';
 import { UI_TEXTS } from '../ui/texts.js';
 import { PASSWORD_TEXTS } from '../admin/sections-password.js';
 import { INCIDENT_TEXTS } from '../admin/sections-incidents.js';
+import { ERASURE_TEXTS } from '../admin/sections-erasures.js';
 import { REGISTRY_TEXTS } from '../admin/sections-registry.js';
 import { BROADCAST_TEXTS } from '../admin/sections-broadcast.js';
 import { ALERT_TEXTS } from '../admin/sections-alerts.js';
@@ -31,6 +32,7 @@ export function coreNamespaces() {
     'admin-alerts': ALERT_TEXTS,
     'admin-password': PASSWORD_TEXTS,
     'admin-incidents': INCIDENT_TEXTS,
+    'admin-erasures': ERASURE_TEXTS,
     'admin-registry': REGISTRY_TEXTS,
     'admin-broadcast': BROADCAST_TEXTS,
     'admin-system': SYSTEM_TEXTS,

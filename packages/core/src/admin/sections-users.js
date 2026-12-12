@@ -4,7 +4,8 @@ import { pickTexts } from '../i18n/overrides.js';
 import { timeHtml } from '../ui/time.js';
 import { UserAdminError, isAnonymizedUser, generateTempPassword } from '../auth/user-admin.js';
 import { createHash } from 'node:crypto';
-import { logAsync } from '../audit/async.js';
+import { logAsync, withAudit } from '../audit/async.js';
+import { afterCommit, inTransaction } from '../database/after-commit.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm, emptyRow } from './sections.js';
 import { inactiveUsersAsync, userCardAsync } from './user-activity.js';
@@ -74,6 +75,8 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
   const mailReady = Boolean(mailService?.enabled && manage?.email?.baseUrl);
   const tx = (req) => pickTexts(L, texts['admin-ops'], localeOf(req), 'admin-ops');
   const audit = async (req, action, id, meta) => await logAsync(db, { ...contextFromRequest(req), action, entity: 'user', entityId: id, meta });
+  // A critical change and its audit entry are one transaction (audit B2): if the entry cannot be written the change is undone.
+  const audited = (req, action, id, work, metaOf) => withAudit(db, work, (r) => ({ ...contextFromRequest(req), action, entity: 'user', entityId: id, meta: metaOf(r) }));
   const isSelf = (req, id) => req.user?.id === id;
 
   /**
@@ -86,14 +89,15 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
     const l = tx(req);
     const locale = localeOf(req);
     const fill = (t) => String(t).replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? '');
-    try {
+    const send = async () => {
       if (kind === 'disable') await mailService.sendAccountBanned({ to: user.email, reason: l.mailBanReason, until: null, locale });
       else if (kind === 'enable') await mailService.sendAccountUnbanned({ to: user.email, locale });
       else await mailService.sendSystemNotice({ to: user.email, subject: l[`mail${kind}Subject`], message: fill(l[`mail${kind}Body`]), locale });
-      return true;
-    } catch {
-      return false;
-    }
+    };
+    // Inside the transaction of a change the letter goes out only after COMMIT (a rolled-back change sends nothing);
+    // the audit entry then says `notified: true` = "a letter is on its way". Outside one it is sent at once.
+    if (inTransaction()) { afterCommit(send); return true; }
+    try { await send(); return true; } catch { return false; }
   }
 
   function toast(l, query) {
@@ -239,9 +243,10 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
     app.post(`${path_}/:id/${verb}`, ...guard, ...stepUp, act(async (req, res) => {
       const id = await targetId(req);
       if (flag) notSelf(req, id);
-      const r = await setUserDisabledAsync(db, id, flag, { adminRole });
-      const notified = await notifyUser(req, await findUserByIdAsync(db, id), verb);
-      await audit(req, `admin.user.${verb}`, id, { username: r.user?.username, revokedSessions: r.revokedSessions, notified });
+      await audited(req, `admin.user.${verb}`, id, async () => {
+        const r = await setUserDisabledAsync(db, id, flag, { adminRole });
+        return { r, notified: await notifyUser(req, await findUserByIdAsync(db, id), verb) };
+      }, ({ r, notified }) => ({ username: r.user?.username, revokedSessions: r.revokedSessions, notified }));
       ok(res);
     }, { form: false }));
   }
@@ -253,14 +258,14 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
   app.post(`${path_}/create`, ...guard, ...stepUp, act(async (req, res, form) => {
     const l = tx(req);
     const temporaryPassword = generateTempPassword();
-    const user = await createManagedUserAsync(db, {
+    const passwordHash = await manage.authProvider.hashPassword(temporaryPassword);
+    const user = await withAudit(db, () => createManagedUserAsync(db, {
       username: String(form.username ?? '').trim(),
       email: String(form.email ?? '').trim() || null,
       role: String(form.role ?? ''),
-      passwordHash: await manage.authProvider.hashPassword(temporaryPassword),
+      passwordHash,
       allowedRoles: roles,
-    });
-    await audit(req, 'admin.user.create', user.id, { username: user.username, role: user.role });
+    }), (u) => ({ ...contextFromRequest(req), action: 'admin.user.create', entity: 'user', entityId: u.id, meta: { username: u.username, role: u.role } }));
     await showPassword(req, res, l, { title: l.accountCreated, username: user.username, password: temporaryPassword });
   }));
 
@@ -293,9 +298,10 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
     if (form._v && form._v !== userVersion(before)) throw new Refuse('CONFLICT');
     const role = String(form.role ?? '');
     if (role !== before.role) {
-      await changeUserRoleAsync(db, id, role, { adminRole, allowedRoles: roles });
-      const notified = await notifyUser(req, before, 'Role', { from: before.role, to: role });
-      await audit(req, 'admin.user.update', id, { changes: { role: { from: before.role, to: role } }, notified });
+      await audited(req, 'admin.user.update', id, async () => {
+        await changeUserRoleAsync(db, id, role, { adminRole, allowedRoles: roles });
+        return { notified: await notifyUser(req, before, 'Role', { from: before.role, to: role }) };
+      }, ({ notified }) => ({ changes: { role: { from: before.role, to: role } }, notified }));
     }
     ok(res);
   }));
@@ -322,10 +328,12 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
     }
     notSelf(req, id); // resetting your own password here would end this very session; use the account page
     const temporaryPassword = generateTempPassword();
-    const r = await resetUserPasswordAsync(db, id, await manage.authProvider.hashPassword(temporaryPassword));
-    manage.onPasswordReset?.(user);
-    const notified = await notifyUser(req, user, 'Reset');
-    await audit(req, 'admin.user.reset_password', id, { mode: 'temporary', revokedSessions: r.revokedSessions, notified });
+    const newHash = await manage.authProvider.hashPassword(temporaryPassword);
+    await audited(req, 'admin.user.reset_password', id, async () => {
+      const r = await resetUserPasswordAsync(db, id, newHash);
+      manage.onPasswordReset?.(user);
+      return { r, notified: await notifyUser(req, user, 'Reset') };
+    }, ({ r, notified }) => ({ mode: 'temporary', revokedSessions: r.revokedSessions, notified }));
     await showPassword(req, res, l, { title: l.tempTitle, username: user.username, password: temporaryPassword });
   }));
 
@@ -342,9 +350,10 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
   app.post(`${path_}/:id/logout`, ...guard, ...stepUp, act(async (req, res, form) => {
     const id = await targetId(req);
     notSelf(req, id);
-    const r = await forceUserLogoutAsync(db, id, { requirePasswordChange: form.requireChange === '1' });
-    const notified = await notifyUser(req, await findUserByIdAsync(db, id), 'Logout');
-    await audit(req, 'admin.user.force_logout', id, { revokedSessions: r.revokedSessions, requirePasswordChange: r.mustChangePassword, notified });
+    await audited(req, 'admin.user.force_logout', id, async () => {
+      const r = await forceUserLogoutAsync(db, id, { requirePasswordChange: form.requireChange === '1' });
+      return { r, notified: await notifyUser(req, await findUserByIdAsync(db, id), 'Logout') };
+    }, ({ r, notified }) => ({ revokedSessions: r.revokedSessions, requirePasswordChange: r.mustChangePassword, notified }));
     ok(res);
   }));
 
@@ -352,9 +361,10 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
     const id = await targetId(req);
     notSelf(req, id); // your own factor is changed on the account page
     const user = await findUserByIdAsync(db, id);
-    const r = await resetUserMfaAsync(db, id);
-    const notified = await notifyUser(req, user, 'Mfa');
-    await audit(req, 'admin.user.reset_mfa', id, { removedAuthenticators: r.removedAuthenticators, revokedSessions: r.revokedSessions, notified });
+    await audited(req, 'admin.user.reset_mfa', id, async () => {
+      const r = await resetUserMfaAsync(db, id);
+      return { r, notified: await notifyUser(req, user, 'Mfa') };
+    }, ({ r, notified }) => ({ removedAuthenticators: r.removedAuthenticators, revokedSessions: r.revokedSessions, notified }));
     ok(res);
   }, { form: false }));
 
@@ -377,8 +387,7 @@ export function mountUsersSection({ app, db, guard, page: render, basePath, loca
     if (form.confirm !== '1') throw new Refuse('CONFIRM');
     const mode = form.mode === 'delete' ? 'delete' : 'anonymize';
     if (mode === 'delete' && !manage.allowDelete) throw new Refuse('FORBIDDEN');
-    const r = await removeUserAsync(db, id, { mode, adminRole });
-    await audit(req, 'admin.user.delete', id, { username: r.username, mode });
+    await audited(req, 'admin.user.delete', id, () => removeUserAsync(db, id, { mode, adminRole }), (r) => ({ username: r.username, mode }));
     ok(res);
   }));
 }

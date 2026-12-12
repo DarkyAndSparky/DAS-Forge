@@ -16,6 +16,7 @@ export function buildDoctorCategories(ctx, getDb, { inProcess = false, logger = 
   );
   return [
     { name: 'Runtime', run: () => health.runtimeChecks() },
+    { name: 'Erasure ledger', run: () => health.erasureLedgerChecks({ ledgerFile: ctx.erasureLedger?.file ?? null, backupDirs: Object.values(localBackupDirs).map((d) => d.path) }) },
     { name: 'Database', run: () => health.databaseChecks(getDb(), { migrationsDir: ctx.migrationsDir }) },
     { name: 'Storage', run: () => health.storageChecks({ data: path.dirname(path.resolve(ctx.repoRoot, ctx.appConfig.database.file)), ...localBackupDirs }) },
     { name: 'Security', run: () => health.securityChecks(ctx.appConfig) },

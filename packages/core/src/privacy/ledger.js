@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, existsSync, readFileSync, writeFileSync, chmodSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, chmodSync, mkdirSync, openSync, writeSync, fsyncSync, closeSync, renameSync } from 'node:fs';
 import path from 'node:path';
 
 /**
@@ -10,6 +10,16 @@ import path from 'node:path';
  * account is never touched. Back this file up separately from the database backups (it is tiny).
  */
 const hashOf = (salt, username) => createHash('sha256').update(`${salt}\0${String(username).toLowerCase()}`).digest('hex');
+
+function durableWrite(target, text, flag) {
+  const fd = openSync(target, flag, 0o600);
+  try {
+    writeSync(fd, text);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export function createErasureLedger(file) {
   function load() {
@@ -31,10 +41,14 @@ export function createErasureLedger(file) {
     let { salt } = load();
     mkdirSync(path.dirname(file), { recursive: true });
     if (!salt) {
+      // A new ledger appears whole or not at all: written to a temporary file, flushed to disk, then renamed.
       salt = randomBytes(16).toString('hex');
-      writeFileSync(file, `${JSON.stringify({ salt })}\n`, { mode: 0o600 });
+      const tmp = `${file}.${process.pid}.tmp`;
+      durableWrite(tmp, `${JSON.stringify({ salt })}\n`, 'w');
+      renameSync(tmp, file);
     }
-    appendFileSync(file, `${JSON.stringify({ userId, h: hashOf(salt, username), mode, at })}\n`);
+    // The entry is on disk (fsync) before `record` returns; an error is thrown, never swallowed.
+    durableWrite(file, `${JSON.stringify({ userId, h: hashOf(salt, username), mode, at })}\n`, 'a');
     try { chmodSync(file, 0o600); } catch { /* not supported on this platform */ }
   }
 

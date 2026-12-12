@@ -61,7 +61,7 @@ export function renderHomeBody(user, locale, stats = {}) {
     { k: 'realtime', links: [['/ui/realtime', 'realtimeLink']] },
     { k: 'data', links: can('read:finance') ? [['/ui/reporting', 'dataLink']] : [] },
     { k: 'admin', show: admin, links: [['/admin', 'adminLink'], ['/admin/audit', 'adminAudit'], ['/admin/users', 'adminUsers'], ['/admin/password-policy', 'adminPolicy'], ['/control/backups', 'adminBackups'], ['/control/tasks', 'adminTasks'], ['/admin/about', 'adminAbout']] },
-    { k: 'privacy', show: admin, links: [['/admin/registry', 'privacyRegistry'], ['/admin/incidents', 'privacyIncidents']] },
+    { k: 'privacy', show: admin, links: [['/admin/registry', 'privacyRegistry'], ['/admin/incidents', 'privacyIncidents'], ['/admin/erasures', 'privacyErasures']] },
     { k: 'public', links: [['/policy', 'publicPolicy'], ['/policy/cookies', 'publicCookies'], ['/policy/license', 'publicLicense'], ['/policy/components', 'publicComponents']] },
     { k: 'ops', show: admin, links: [['/admin/about', 'adminAbout'], ['/health', 'opsHealth']] },
   ].filter((g) => g.show !== false);
@@ -131,7 +131,12 @@ export function registerRoutes(app, { sync = null, deviceTokens = null, onLock =
   // serialize() strips fields the viewer lacks permission for on every
   // read, same fieldPermissions map the old in-memory version used ---
   // Offline clients: every change of an asset goes into the change feed (core/sync) and is read back as the asking person may see it.
-  const feed = (id, op = 'upsert') => { sync?.record('assets', id, op).catch(() => {}); };
+  // The change and its feed entry are ONE transaction: if the entry cannot be written the change is undone and the request fails (never a change without an event).
+  const withFeed = (work, op = 'upsert', idOf = (r) => r.id) => database.asyncDb(db).transaction(async () => {
+    const r = await work();
+    if (r && sync) await sync.record('assets', idOf(r), op);
+    return r;
+  });
   const showAsset = (user, asset) => http.serialize(asset, { viewerPermissions: user.permissions, fieldPermissions });
   sync?.register('assets', {
     get: async (user, id) => { const a = await getAsset(db, Number(id)); return a ? showAsset(user, a) : null; },
@@ -176,9 +181,8 @@ export function registerRoutes(app, { sync = null, deviceTokens = null, onLock =
   // can never smuggle a cost value past the finance-only endpoint
   // below, even for a viewer who otherwise has read:finance too.
   app.post('/assets', http.requireAuth(), http.validateBody(CreateAssetSchema), async (req, res) => {
-    const asset = await createAsset(db, req.body);
+    const asset = await withFeed(() => createAsset(db, req.body));
     eventBus.publish('assets', { type: 'asset-created', id: asset.id });
-    feed(asset.id);
     await logAudit(req, { actor: req.user.username, action: 'asset.create', entity: 'asset', entityId: asset.id });
     res.status(201).json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
@@ -187,10 +191,9 @@ export function registerRoutes(app, { sync = null, deviceTokens = null, onLock =
     // an offline edit carries If-Match: somebody else changed the record meanwhile -> 412
     const before = await getAsset(db, Number(req.params.id));
     if (before && !syncModule.checkIfMatch(req, res, showAsset(req.user, before))) return;
-    const asset = await updateAsset(db, Number(req.params.id), req.body);
+    const asset = await withFeed(() => updateAsset(db, Number(req.params.id), req.body));
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
-    feed(asset.id);
     await logAudit(req, { actor: req.user.username, action: 'asset.update', entity: 'asset', entityId: asset.id });
     res.json(http.serialize(asset, { viewerPermissions: req.user.permissions, fieldPermissions }));
   });
@@ -199,20 +202,18 @@ export function registerRoutes(app, { sync = null, deviceTokens = null, onLock =
   // spirit: the more an action can't be undone, the higher the bar) -
   // a non-admin gets a real 403 here, not a hidden delete button.
   app.delete('/assets/:id', http.requireAuth(), http.requirePermission('admin:write'), async (req, res) => {
-    const existed = await deleteAsset(db, Number(req.params.id));
+    const existed = await withFeed(() => deleteAsset(db, Number(req.params.id)), 'delete', () => Number(req.params.id));
     if (!existed) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-deleted', id: Number(req.params.id) });
-    feed(Number(req.params.id), 'delete');
     await logAudit(req, { actor: req.user.username, action: 'asset.delete', entity: 'asset', entityId: Number(req.params.id) });
     res.json({ ok: true });
   });
 
   // --- Finance-only mutation - requirePermission(), not a body flag -
   app.post('/assets/:id/cost', http.requireAuth(), http.requirePermission('read:finance'), http.validateBody(SetCostSchema), async (req, res) => {
-    const asset = await setAssetCost(db, Number(req.params.id), req.body.cost);
+    const asset = await withFeed(() => setAssetCost(db, Number(req.params.id), req.body.cost));
     if (!asset) return res.status(404).json({ error: 'NOT_FOUND', fields: [] });
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
-    feed(asset.id);
     // meta carries the new cost, not the viewer's permission state -
     // the audit log itself is admin-only below, so recording the
     // actual value here doesn't create a NEW leak beyond who can
@@ -487,7 +488,7 @@ export function registerRoutes(app, { sync = null, deviceTokens = null, onLock =
     const previousLogo = asset.logo_filename;
     let updated;
     try {
-      updated = await setAssetLogo(db, asset.id, result.filename);
+      updated = await withFeed(() => setAssetLogo(db, asset.id, result.filename));
     } catch {
       // The DB write failed after the file was stored: don't leave an orphan.
       await files.removeUploadFrom(uploadStore, result.filename);
@@ -496,7 +497,6 @@ export function registerRoutes(app, { sync = null, deviceTokens = null, onLock =
     // The row now points at the new file; the old one is garbage.
     if (previousLogo && previousLogo !== result.filename) await files.removeUploadFrom(uploadStore, previousLogo);
     eventBus.publish('assets', { type: 'asset-updated', id: asset.id });
-    feed(asset.id);
     await logAudit(req, {
       actor: req.user.username,
       action: 'asset.logo_set',

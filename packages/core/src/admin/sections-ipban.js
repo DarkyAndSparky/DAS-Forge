@@ -1,7 +1,7 @@
 import { IpBanPolicyError, IP_BAN_LIMITS, banSchedule } from '../security/ip-ban.js';
 import { pickTexts } from '../i18n/overrides.js';
 import { diffChanges } from '../audit/changes.js';
-import { logAsync } from '../audit/async.js';
+import { logAsync, withAudit } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm } from './sections.js';
 import { versionField, isStale } from './edit-version.js';
@@ -96,8 +96,7 @@ export function mountIpBan({ app, db, guard, stepUp = [], path, ipBan, texts = {
         maxBanMs: toMs(f.maxBanDays, DAY), recidiveCount: f.recidiveCount, recidiveWindowMs: toMs(f.recidiveWindowMin, MIN), recidiveBanMs: toMs(f.recidiveBanDays, DAY), historyRetentionMs: toMs(f.historyDays, DAY),
         ignore: String(f.ignore ?? '').slice(0, 4000),
       };
-      const after = await ipBan.set(patch);
-      await audit(req, 'admin.ipban.set', { changes: diffChanges(before, after, { fields: KEYS }) });
+      await withAudit(db, () => ipBan.set(patch), (after) => ({ ...contextFromRequest(req), action: 'admin.ipban.set', entity: 'ip_ban_policy', meta: { changes: diffChanges(before, after, { fields: KEYS }) } }));
       back(res, 'msg=ok&s=ip');
     } catch (e) {
       if (e instanceof IpBanPolicyError) return back(res, `msg=bad&s=ip&e=${encodeURIComponent(e.code)}`);
@@ -107,8 +106,7 @@ export function mountIpBan({ app, db, guard, stepUp = [], path, ipBan, texts = {
 
   app.post(`${base}/reset`, ...guard, ...stepUp, async (req, res, next) => {
     try {
-      await ipBan.reset();
-      await audit(req, 'admin.ipban.reset');
+      await withAudit(db, () => ipBan.reset(), { ...contextFromRequest(req), action: 'admin.ipban.reset', entity: 'ip_ban_policy' });
       back(res, 'msg=ok&s=ip');
     } catch (e) { next(e); }
   });

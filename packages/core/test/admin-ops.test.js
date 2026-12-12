@@ -9,7 +9,7 @@ import { ensureAuthTables } from '../src/auth/schema.js';
 import { createUser } from '../src/auth/users.js';
 import { createAdmin, compareVersions, checkLatest } from '../src/admin/index.js';
 import { userVersion } from '../src/admin/sections-users.js';
-import { query, log as auditLog } from '../src/audit/index.js';
+import { query, log as auditLog, ensureAuditTable } from '../src/audit/index.js';
 
 function build(opts = {}) {
   const db = createSqliteAdapter({ file: ':memory:' });
@@ -217,6 +217,19 @@ describe('users section: account administration', () => {
       db.run('INSERT INTO totp_credentials (authenticator_id, secret) VALUES (?, ?)', [a.lastInsertRowid, 'sealed']);
       db.run("INSERT INTO recovery_codes (user_id, code_hash) VALUES (?, 'h')", [userId]);
     };
+
+    it('audit unavailable: the reset is undone, nothing changes (critical audit, B2)', async () => {
+      notices.length = 0;
+      const { db, routes } = mailed();
+      createUser(db, { username: 'bob', email: 'bob@example.com', passwordHash: 'h', role: 'operator' });
+      const bob = byName(db, 'bob').id;
+      enrol(db, bob);
+      ensureAuditTable(db);
+      db.exec("CREATE TRIGGER audit_down BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'audit down'); END");
+      await Promise.race([call(routes['POST /admin/users/:id/reset-mfa'], { user: actor, params: { id: String(bob) }, body: {} }), new Promise((r) => setTimeout(r, 300))]); // the error goes to the error handler: no redirect
+      expect(db.get('SELECT COUNT(*) AS c FROM authenticators WHERE user_id = ?', [bob]).c).toBe(1);
+      expect(notices.length).toBe(0); // the change was undone, so no letter goes out
+    });
 
     it('reset removes factors and codes, signs the user out, writes audit and mails the user', async () => {
       notices.length = 0;

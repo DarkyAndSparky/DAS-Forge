@@ -34,7 +34,8 @@ field.ref = (entity, opts = {}) => Object.freeze({ type: 'ref', entity, ...opts 
 
 export const RESERVED_FIELDS = new Set(['id', 'tenantId', 'createdAt', 'updatedAt', 'deletedAt', 'version', 'attrs']);
 const FEATURES = { audit: false, softDelete: false, optimisticLock: true, history: false, attachments: false };
-const HOOKS = new Set(['beforeCreate', 'afterCreate', 'beforeUpdate', 'afterUpdate', 'beforeDelete', 'afterDelete']);
+// before*/after* run INSIDE the transaction of the change (an error undoes it); afterCommit* run once it has committed (for letters, calls to other systems): they never undo the change.
+const HOOKS = new Set(['beforeCreate', 'afterCreate', 'beforeUpdate', 'afterUpdate', 'beforeDelete', 'afterDelete', 'afterCommitCreate', 'afterCommitUpdate', 'afterCommitDelete']);
 // Words that are reserved in SQLite or PostgreSQL: the generated SQL does not quote names, so a column of this name would not run.
 const SQL_RESERVED = new Set(('all analyse analyze and any array as asc asymmetric authorization between binary both case cast check collate column constraint create cross '
   + 'current_catalog current_date current_role current_schema current_time current_timestamp current_user default deferrable desc distinct do else end except false fetch for '

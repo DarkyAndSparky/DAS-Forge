@@ -123,6 +123,7 @@ async function main() {
     findUserByUsernameFn: (username) => auth.findUserByUsername(ctx.db, username),
     exportUserDataFn: ctx.exportUserData,
     eraseUserDataFn: ctx.eraseUserData,
+    erasureOperations: ctx.erasureOperations,
     reapplyErasuresFn: ctx.reapplyErasures,
     incidents: privacy.createIncidentRegister(ctx.db),
     registryFn: () => privacy.buildProcessingRegistry({ moduleRegistry: ctx.moduleRegistry, config: ctx.appConfig }),

@@ -131,7 +131,8 @@ export function createApp(ctx) {
   // The API clients are written against: version, the minimum version of each client application (ctx.minClientVersions, e.g. { desktop: '1.2.0' }), the OpenAPI document.
   const apiVersion = '1.0.0';
   const api = http.createApiDescription({ title: 'Workshop API', version: apiVersion, description: 'Device sign-in and the routes a desktop or mobile application uses.' });
-  const syncFeed = syncModule.createSync({ db, api }); // change feed for offline clients
+  const feedFailed = prom?.addCounter?.({ name: 'sync_feed_failures_total', help: 'Changes that could not be written to the offline change feed (the change itself was rolled back)' });
+  const syncFeed = syncModule.createSync({ db, api, onFailure: () => feedFailed?.() }); // change feed for offline clients
   app.use(http.clientVersionGate({ apiVersion, minimum: ctx.minClientVersions ?? {} }));
   app.get('/api/meta', http.apiMetaHandler({ apiVersion, serverVersion: PACKAGE_VERSION, minimum: ctx.minClientVersions ?? {} }));
   app.use(devices.bearerAuth({ loadUser: async (id) => { const u = await auth.findUserByIdAsync(databaseModule.asyncDb(db), id); return u && !u.disabled ? { id: u.id, username: u.username, role: u.role, permissions: permissionsForRole(u.role) } : null; } }));
@@ -222,6 +223,7 @@ export function createApp(ctx) {
     integrations: integrationsRegistry,
     stepUp: stepUp ? [stepUp.middleware] : [],
     incidents: privacy.createIncidentRegister(db),
+    erasures: { operations: ctx.erasureOperations, resume: (id, o) => ctx.eraseUserData({ resumeId: id, ...o }) },
     devices, // section "Devices" (list, revoke, QR pairing)
     processingRegistry: () => privacy.buildProcessingRegistry({ moduleRegistry: ctx.moduleRegistry, config: ctx.appConfig }),
     db, metrics, bans, ipBan, policy, maintenance, announcement, vendorIdentity,
@@ -323,6 +325,12 @@ async function main() {
   if (reErased.reapplied.length > 0) logger.warn('re-applied erasures after a restore', { count: reErased.reapplied.length });
 
   const alertSet = buildAlerts(ctx, logger);
+  // Audit entries that could not be written: counted per category and raised as an alert (critical ones also fail their operation).
+  const auditFailed = ctx.prom?.addCounter?.({ name: 'audit_write_failures_total', help: 'Audit entries that could not be written, by category', labelNames: ['category'] });
+  audit.setAuditFailureHandler(({ category, action, error }) => {
+    auditFailed?.({ category });
+    void alertSet?.alerts.raise({ key: `audit-write:${category}`, severity: category === 'critical' ? 'critical' : 'warning', title: 'An audit entry could not be written', message: `${category}: ${action}: ${error?.message ?? error}` });
+  });
   const schedulerHolder = { current: null }; // the scheduler is created after the app; the admin "Tasks" section reads it through this
   const promSettings = appConfig.observability?.metrics;
   const prom = promSettings?.enabled ? await observability.createPrometheusMetrics({ defaultMetrics: promSettings.defaultMetrics }) : null;

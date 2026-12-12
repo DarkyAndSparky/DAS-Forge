@@ -43,7 +43,8 @@ export function createDeviceTokens({ db, tokenTtlMs = 90 * 86400_000, requestTtl
 
   const note = async (action, { actor = null, result = 'success', entityId = null, meta = {}, ip = null } = {}) => {
     if (!audit) return;
-    try { await logAsync(db, { actor, action, entity: 'device', entityId, result, meta, ip }); } catch { /* a failed note must not fail the action */ }
+    // `logAsync` follows the audit category: for critical actions (revoke, freeze) a failure is thrown and the caller's transaction undoes the change; for the others it is reported and the action goes on.
+    await logAsync(db, { actor, action, entity: 'device', entityId, result, meta, ip });
   };
   const limited = (key) => {
     const t = now();
@@ -172,10 +173,12 @@ export function createDeviceTokens({ db, tokenTtlMs = 90 * 86400_000, requestTtl
   /** Freezes a device (it is refused, but the record and its history stay). @returns {Promise<boolean>} false when nothing changed */
   async function freeze(id, { actor = null, ip = null } = {}) {
     await init();
-    const r = await a.run('UPDATE device_tokens SET frozen_at = ? WHERE id = ? AND revoked_at IS NULL AND frozen_at IS NULL', [now(), id]);
-    const ok = Number(r.changes) === 1;
-    if (ok) await note('device.token.freeze', { actor, entityId: id, ip });
-    return ok;
+    return a.transaction(async () => {
+      const r = await a.run('UPDATE device_tokens SET frozen_at = ? WHERE id = ? AND revoked_at IS NULL AND frozen_at IS NULL', [now(), id]);
+      const ok = Number(r.changes) === 1;
+      if (ok) await note('device.token.freeze', { actor, entityId: id, ip });
+      return ok;
+    });
   }
   /** Lifts the freeze. @returns {Promise<boolean>} false when it was not frozen */
   async function unfreeze(id, { actor = null, ip = null } = {}) {
@@ -196,13 +199,15 @@ export function createDeviceTokens({ db, tokenTtlMs = 90 * 86400_000, requestTtl
   async function revoke({ id = null, userId = null, exceptId = null, actor = null, ip = null } = {}) {
     await init();
     if (id == null && userId == null) throw new TypeError('revoke: give id or userId');
-    const t = now();
-    const r = id != null
-      ? await a.run('UPDATE device_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL' + (userId != null ? ' AND user_id = ?' : ''), userId != null ? [t, id, userId] : [t, id])
-      : await a.run('UPDATE device_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?' + (exceptId != null ? ' AND id <> ?' : ''), exceptId != null ? [t, userId, t, exceptId] : [t, userId, t]);
-    const n = Number(r.changes);
-    if (n > 0) await note('device.token.revoke', { actor, entityId: id ?? userId, ip, meta: { count: n, scope: id != null ? 'device' : 'all' } });
-    return n;
+    return a.transaction(async () => {
+      const t = now();
+      const r = id != null
+        ? await a.run('UPDATE device_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL' + (userId != null ? ' AND user_id = ?' : ''), userId != null ? [t, id, userId] : [t, id])
+        : await a.run('UPDATE device_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?' + (exceptId != null ? ' AND id <> ?' : ''), exceptId != null ? [t, userId, t, exceptId] : [t, userId, t]);
+      const n = Number(r.changes);
+      if (n > 0) await note('device.token.revoke', { actor, entityId: id ?? userId, ip, meta: { count: n, scope: id != null ? 'device' : 'all' } });
+      return n;
+    });
   }
 
   // ---- approval on another device ----

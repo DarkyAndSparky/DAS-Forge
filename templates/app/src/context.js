@@ -122,10 +122,11 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
   // Personal data (core/privacy): export and erase one person, bound once here so the CLI does not know the wiring.
   const exportUserData = (opts) =>
     privacy.exportUserData({ db, findUserByIdFn: auth.findUserById, moduleRegistry, auditLogFn: audit.log, auditQueryFn: audit.query, listAuthenticatorsFn: auth.listAuthenticators, ...opts });
+  const erasureOperations = privacy.createErasureOperations(db);
   const erasureLedger = inMemory ? null : privacy.createErasureLedger(path.join(dataDir, '.erasures.jsonl'));
   let emailQueue = null; // created below; the closure reads it when an erase actually runs
   const eraseUserData = async (opts) => {
-    const subject = auth.findUserById(db, opts.userId);
+    const subject = opts.userId == null ? null : auth.findUserById(db, opts.userId);
     if (subject?.email) emailQueue?.cancelForAddress(subject.email); // mail still waiting for this person must not go out
     return privacy.eraseUserData({
       db,
@@ -136,6 +137,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
       auditLogFn: audit.log,
       eraseAuditSubjectsFn: audit.eraseSubjects,
       erasureLedger,
+      operations: erasureOperations,
       ...opts,
     });
   };
@@ -185,6 +187,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
     moduleRegistry,
     exportUserData,
     eraseUserData,
+    erasureOperations,
     reapplyErasures,
     erasureLedger,
     emailService,

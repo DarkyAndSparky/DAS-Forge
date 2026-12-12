@@ -16,7 +16,7 @@ describe('core texts are complete in every language', () => {
 
   it('lists the expected namespaces', () => {
     expect(Object.keys(ns).sort()).toEqual(
-      ['accounts', 'admin-alerts', 'admin-appearance', 'admin-audit', 'admin-broadcast', 'admin-incidents', 'admin-ops', 'admin-overview', 'admin-password', 'admin-registry', 'admin-system', 'email', 'errors', 'policy-defaults', 'policy-ui', 'ui'],
+      ['accounts', 'admin-alerts', 'admin-appearance', 'admin-audit', 'admin-broadcast', 'admin-erasures', 'admin-incidents', 'admin-ops', 'admin-overview', 'admin-password', 'admin-registry', 'admin-system', 'email', 'errors', 'policy-defaults', 'policy-ui', 'ui'],
     );
   });
 

@@ -6,6 +6,54 @@
 
 ## [Unreleased]
 
+## [0.1.561] — 2026-12-12
+### Added
+- `database.transactional(db, work)` and `database.afterCommit(fn)`: side effects that run only after the outermost COMMIT (nothing runs on rollback; a failing callback does not undo the change and goes to `setAfterCommitErrorHandler`). Entity hooks `afterCommitCreate/afterCommitUpdate/afterCommitDelete`; the existing `before*/after*` hooks stay inside the transaction (documented).
+### Changed
+- `audit.withAudit` uses it: the letters of the administration of users (role, disable/enable, sign-out, second factor and password reset) are sent after the change and its audit entry are committed - a rolled-back change sends no letter. `notified: true` in the entry now means "a letter is on its way".
+
+## [0.1.560] — 2026-12-12
+### Changed
+- Critical changes and their audit entries are now one transaction: administration of users (create, disable/enable, role, sign-out, second factor reset, password reset, delete), password policy and second-factor requirements, address auto-ban settings, device revoke/freeze. If the audit entry cannot be written, the change is undone and the administrator sees an error (and an alert is raised). Bans (`security.ban`/`unban`) already did this and are now critical by category.
+- `device-tokens`: `note()` no longer swallows a failure of a critical entry.
+- `withAudit`: an entry function returning null writes nothing.
+
+## [0.1.559] — 2026-12-12
+### Added
+- Audit categories `critical` / `normal` / `low` (`audit.categoryOf`, `audit.setAuditPolicy`, default lists). `audit.logAsync(db, entry, { category })`: a critical entry that cannot be written throws; normal and low report the failure (`audit.setAuditFailureHandler`), normal is kept for a retry (bounded in-memory queue, drained by the next successful write). `audit.withAudit(db, work, entry)` runs an operation and its critical entry in one transaction.
+- Workshop and app template: metric `audit_write_failures_total{category}` and an alert `audit-write:<category>`.
+### Changed
+- `privacy erase`: the `privacy.erase` audit entry is a part of the erase; if it cannot be written the erase is `partial` and `--resume` writes it.
+
+## [0.1.558] — 2026-12-12
+### Changed
+- Offline change feed: in the workshop example an asset change and its feed entry are one transaction (`withFeed`); the `.catch(() => {})` is gone. If the feed entry cannot be written the change is undone and the request fails. `createSync({ onFailure })` reports each failed write (the workshop counts them in `sync_feed_failures_total`); the error is never swallowed.
+- Client template: `syncSnapshot` and `syncChanges` accept `onPage(items)` and hand pages over as they arrive without collecting them.
+### Added
+- `createPrometheusMetrics().addCounter({ name, help, labelNames })`.
+
+## [0.1.557] — 2026-12-12
+### Changed
+- `backup restore` is one consistent operation: the uploads are unpacked next to their folder BEFORE the database is replaced; if replacing the files, the health check or any earlier step fails, the previous database AND the previous files are put back (never "new database, old files"). The result has `status`: `ok`, `unchanged`, `rolled-back` or `failed-needs-attention` (exit code 2, with the path of the previous copy). Failure injection tests cover staging, swapping the files and the health check.
+
+## [0.1.556] — 2026-12-12
+### Changed
+- Erasure ledger: the entry is written with `fsync` (a new file appears whole via a temporary file and rename, owner-only mode). A ledger write error no longer disappears: the erase becomes `partial` and `--resume` retries it.
+### Added
+- `doctor`: category "Erasure ledger" (`health.erasureLedgerChecks`): writable, and not inside a backup folder.
+
+## [0.1.555] — 2026-12-12
+### Added
+- Admin panel: section "Data erasures" (`/admin/erasures`, option `erasures` of `createAdmin`): the register of erasures with state and the missing parts, and a "Finish" button (same as `privacy erase --resume`). Enabled in the workshop example and the app template.
+
+## [0.1.554] — 2026-12-12
+### Added
+- Register of erasures (`erasure_operations`, `createErasureOperations`): every `privacy erase` is stored with its state and the result of each part (modules, audit pseudonyms, account). `privacy erase --resume <id>` finishes only the missing parts; `privacy erase status` lists unfinished ones (exit 2 when any). Wired into the workshop example and the app template.
+
+## [0.1.553] — 2026-12-12
+### Changed
+- `privacy erase` now reports a state: `completed`, `partial` (account erased, a required part is left) or `failed`. A module erase handler is required unless it sets `dataSubject.required: false`. The audit entry result is `success|partial|failure`; the CLI exits 0 only for `completed` (2 for `partial`, 1 for `failed`).
+
 ## [0.1.552] — 2026-12-12
 ### Security
 - `templates/client/src-tauri/Cargo.lock`: `serde_json` 1.0.156 → 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). RUSTSEC-2026-0543 (`chrono`, transitive via Tauri) cannot be fixed on our side.

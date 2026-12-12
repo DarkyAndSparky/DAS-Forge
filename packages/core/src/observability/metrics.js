@@ -67,6 +67,16 @@ export async function createPrometheusMetrics({ prefix = 'das_', defaultMetrics 
     });
   }
 
+  /**
+   * A counter the application or the core increments itself. Returns the function that adds to it: `inc(labels?, by = 1)`.
+   * @param {{name: string, help: string, labelNames?: string[]}} c
+   */
+  function addCounter({ name, help, labelNames = [] }) {
+    if (!SAFE_NAME.test(name)) throw new TypeError(`bad metric name: ${name}`);
+    const counter = new Counter({ name: `${prefix}${name}`, help, labelNames, registers: [registry] });
+    return (labels = {}, by = 1) => counter.inc(labels, by);
+  }
+
   const render = () => registry.metrics();
 
   /**
@@ -93,5 +103,5 @@ export async function createPrometheusMetrics({ prefix = 'das_', defaultMetrics 
     };
   }
 
-  return { registry, middleware, addGauge, handler, render };
+  return { registry, middleware, addGauge, addCounter, handler, render };
 }

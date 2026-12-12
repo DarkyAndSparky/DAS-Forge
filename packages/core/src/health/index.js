@@ -9,6 +9,7 @@ export { databaseChecks, databaseChecksAsync } from './checks/database.js';
 export { storageChecks } from './checks/storage.js';
 export { securityChecks } from './checks/security.js';
 export { hardeningChecks } from './checks/hardening.js';
+export { erasureLedgerChecks } from './checks/erasure-ledger.js';
 export { placementChecks } from './checks/placement.js';
 export { externalToolChecks } from './checks/external.js';
 export { integrationChecks } from './checks/integrations.js';

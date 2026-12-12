@@ -4,6 +4,7 @@ import { createSqliteAdapter } from '../src/database/index.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
 import { createDeviceTokens, pairingUri, parsePairingUri, normalizeCode } from '../src/device-tokens/index.js';
 import { csrfProtection } from '../src/http/csrf.js';
+import { ensureAuditTableAsync } from '../src/audit/async.js';
 
 const servers = [];
 afterEach(async () => { while (servers.length) await new Promise((r) => servers.pop().close(r)); });
@@ -158,5 +159,19 @@ describe('revoking all but one device', () => {
     expect(await dt.revoke({ userId: 1, exceptId: keepId })).toBe(1);
     expect(await dt.verifyToken(keep.token)).not.toBeNull();
     expect(await dt.verifyToken(gone.token)).toBeNull();
+  });
+});
+
+describe('device tokens: critical audit (B2)', () => {
+  it('revoke and freeze are undone when the audit entry cannot be written', async () => {
+    const { db, dt } = setup();
+    const { id } = await dt.issueToken({ userId: 1, name: 'Phone', platform: 'android' });
+    await ensureAuditTableAsync(db);
+    db.exec("CREATE TRIGGER audit_down BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'audit down'); END");
+    await expect(dt.revoke({ id })).rejects.toThrow(/audit down/);
+    await expect(dt.freeze(id)).rejects.toThrow(/audit down/);
+    expect(db.get('SELECT revoked_at, frozen_at FROM device_tokens WHERE id = ?', [id])).toEqual({ revoked_at: null, frozen_at: null });
+    db.exec('DROP TRIGGER audit_down');
+    expect(await dt.revoke({ id })).toBe(1);
   });
 });

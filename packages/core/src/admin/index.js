@@ -18,6 +18,7 @@ import { mountMaintenanceSection, mountAnnouncementSection } from './sections-ma
 import { mountPasswordPolicySection } from './sections-password.js';
 import { createMfaRoleStore } from '../auth/mfa-roles.js';
 import { mountIncidentsSection } from './sections-incidents.js';
+import { mountErasuresSection } from './sections-erasures.js';
 import { mountRegistrySection } from './sections-registry.js';
 import { mountBroadcastSection } from './sections-broadcast.js';
 import { mountDevicesSection } from './sections-devices.js';
@@ -95,6 +96,7 @@ function duration(sec) {
  * @param {{list:Function, run?:Function}} [o.backups] - "Backups" section: list() -> rows, run() -> starts a backup
  * @param {Record<string, any>} [o.announcement] - `announcement.createAnnouncement()` result; adds the "Announcement" section and shows the banner above every admin page
  * @param {() => {entries: object[], gaps: string[]}} [o.processingRegistry] - e.g. `() => privacy.buildProcessingRegistry({ moduleRegistry, config })`; adds the "Processing register" section (table and md/csv/json downloads)
+ * @param {{operations: Record<string, any>, resume: (id:number, o?:{actor?:string|null}) => Promise<any>}} [o.erasures] - register of erasures (`privacy.createErasureOperations()`) and the function that finishes one; adds the "Data erasures" section
  * @param {Record<string, any>} [o.incidents] - `privacy.createIncidentRegister()` result; adds the "Incidents" section (register of security incidents with notice deadlines)
  * @param {Record<string, any>} [o.passwordPolicy] - `auth.createPasswordPolicy()` result; adds the "Password policy" section (profile, lengths, character classes, "require a new password")
  * @param {Record<string, any>} [o.maintenance] - `maintenance.createMaintenance()` result; adds the "Maintenance mode" section and a notice on the overview while it is on
@@ -120,7 +122,7 @@ function duration(sec) {
  * @param {{registry: Function, offsite?: object, test: Function}|null} [o.storage] - "Storage" page (`storage.createStorageAdmin`): where backups, audit and logs go, and a connection check per place
  * @param {Function[]} [o.stepUp] - extra middleware for dangerous POST actions (e.g. a fresh-MFA check)
  */
-export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {}, incidents = null, processingRegistry = null, db, metrics, dbFilePath, theme = {}, brandHtml = '', permission = 'admin.access', sections = [], extensions = [], basePath = '/admin', startedAt = Date.now(), bans = null, devices = null, devicesPublicUrl = null, integrations = null, integrationsPublicUrl = null, stepUp = [], vendorIdentity = null, users = true, userManagement = null, maintenance = null, announcement = null, scheduler = null, mail = null, config = null, configSources = null, auditAccess = null, backups = null, storage = null, protection = null, logDestination = null, alerts = null, alertsMail = false, about = null, appearance = null, policy = null, bodyEnd = null, appUrl = '/ui', taskSchedules = null, managedTasks = {}, migrations = null, accountUrl = '/ui/account', passwordPolicy = null, mfaFixedRole = null, controlPath = null, limits = null, notifications = null, notificationsUrl = '/ui/notifications' } = {}) {
+export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {}, incidents = null, erasures = null, processingRegistry = null, db, metrics, dbFilePath, theme = {}, brandHtml = '', permission = 'admin.access', sections = [], extensions = [], basePath = '/admin', startedAt = Date.now(), bans = null, devices = null, devicesPublicUrl = null, integrations = null, integrationsPublicUrl = null, stepUp = [], vendorIdentity = null, users = true, userManagement = null, maintenance = null, announcement = null, scheduler = null, mail = null, config = null, configSources = null, auditAccess = null, backups = null, storage = null, protection = null, logDestination = null, alerts = null, alertsMail = false, about = null, appearance = null, policy = null, bodyEnd = null, appUrl = '/ui', taskSchedules = null, managedTasks = {}, migrations = null, accountUrl = '/ui/account', passwordPolicy = null, mfaFixedRole = null, controlPath = null, limits = null, notifications = null, notificationsUrl = '/ui/notifications' } = {}) {
   // The sections below `await` these: each may be synchronous or work over an asynchronous database.
   ipBan = asyncView(ipBan);
   bans = asyncView(bans);
@@ -158,7 +160,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
         ...(users ? [{ path: `${basePath}/users`, label: 'users' }] : []),
         ...group(GROUPS.security, [
           item(true, `${basePath}/audit`, 'audit'), item(bans, `${basePath}/security`, 'security'), item(passwordPolicy, `${basePath}/password-policy`, 'passwordPolicy'),
-          ...extensions.filter((e) => e?.nav?.path).map((e) => ({ path: `${basePath}${e.nav.path}`, label: e.nav.label })), item(incidents, `${basePath}/incidents`, 'incidents'), item(devices, `${basePath}/devices`, 'devices'), item(processingRegistry, `${basePath}/registry`, 'registry'), item(policy, `${basePath}/policy`, 'policy'),
+          ...extensions.filter((e) => e?.nav?.path).map((e) => ({ path: `${basePath}${e.nav.path}`, label: e.nav.label })), item(incidents, `${basePath}/incidents`, 'incidents'), item(erasures, `${basePath}/erasures`, 'erasures'), item(devices, `${basePath}/devices`, 'devices'), item(processingRegistry, `${basePath}/registry`, 'registry'), item(policy, `${basePath}/policy`, 'policy'),
         ]),
         ...group(GROUPS.system, [item(alerts, `${basePath}/alerts`, 'alerts'), item(integrations, `${basePath}/integrations`, 'integrations'), item(logDestination, `${basePath}/logs`, 'logs'), item(config, `${basePath}/config`, 'config'), item(about, `${basePath}/about`, 'about')]),
         ...(split ? [] : group(GROUPS.operation, operation)),
@@ -168,8 +170,8 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     return {
       getNavigation: () => items,
       getTranslations: () => ({
-        ru: { protection: 'Защита установки', storage: 'Хранилища', overview: tt('ru').overview, audit: 'Аудит', security: 'Безопасность', users: 'Пользователи', passwordPolicy: 'Парольная политика', incidents: 'Инциденты', registry: 'Реестр обработки', devices: 'Устройства', integrations: 'Интеграции', broadcast: 'Рассылка', backups: 'Резервные копии', maintenance: 'Режим обслуживания', announcement: 'Объявление', tasks: 'Задачи', mail: 'Почта', config: 'Конфигурация', alerts: 'Алерты', logs: 'Логи', about: 'О системе', appearance: 'Оформление', policy: 'Политики' },
-        en: { protection: 'Installation protection', storage: 'Storage', overview: tt('en').overview, audit: 'Audit', security: 'Security', users: 'Users', passwordPolicy: 'Password policy', incidents: 'Incidents', registry: 'Processing register', devices: 'Devices', integrations: 'Integrations', broadcast: 'Broadcast', backups: 'Backups', maintenance: 'Maintenance', announcement: 'Announcement', tasks: 'Tasks', mail: 'Mail', config: 'Configuration', alerts: 'Alerts', logs: 'Logs', about: 'About', appearance: 'Appearance', policy: 'Policies' },
+        ru: { protection: 'Защита установки', storage: 'Хранилища', overview: tt('ru').overview, audit: 'Аудит', security: 'Безопасность', users: 'Пользователи', passwordPolicy: 'Парольная политика', incidents: 'Инциденты', erasures: 'Стирания данных', registry: 'Реестр обработки', devices: 'Устройства', integrations: 'Интеграции', broadcast: 'Рассылка', backups: 'Резервные копии', maintenance: 'Режим обслуживания', announcement: 'Объявление', tasks: 'Задачи', mail: 'Почта', config: 'Конфигурация', alerts: 'Алерты', logs: 'Логи', about: 'О системе', appearance: 'Оформление', policy: 'Политики' },
+        en: { protection: 'Installation protection', storage: 'Storage', overview: tt('en').overview, audit: 'Audit', security: 'Security', users: 'Users', passwordPolicy: 'Password policy', incidents: 'Incidents', erasures: 'Data erasures', registry: 'Processing register', devices: 'Devices', integrations: 'Integrations', broadcast: 'Broadcast', backups: 'Backups', maintenance: 'Maintenance', announcement: 'Announcement', tasks: 'Tasks', mail: 'Mail', config: 'Configuration', alerts: 'Alerts', logs: 'Logs', about: 'About', appearance: 'Appearance', policy: 'Policies' },
       }),
       locale,
     };
@@ -410,6 +412,7 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
     if (users) mountUsersSection({ ...ctx, manage: userManagement });
     if (passwordPolicy) mountPasswordPolicySection({ ...ctx, passwordPolicy, adminRoles: userManagement?.adminRole ? [userManagement.adminRole] : [], roles: userManagement?.roles ?? [], mfaRoles: createMfaRoleStore({ db }), mfaFixedRole, emailService: mail?.service ?? null });
     if (incidents) mountIncidentsSection({ ...ctx, incidents });
+    if (erasures) mountErasuresSection({ ...ctx, erasures });
     if (devices) mountDevicesSection({ ...ctx, devices, publicUrl: devicesPublicUrl });
     if (integrations) mountIntegrationsSection({ ...ctx, integrations, publicUrl: integrationsPublicUrl });
     if (processingRegistry) mountRegistrySection({ ...ctx, build: processingRegistry });
