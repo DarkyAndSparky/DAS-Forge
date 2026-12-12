@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.1.552] — 2026-12-12
+### Security
+- `templates/client/src-tauri/Cargo.lock`: `serde_json` 1.0.156 → 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650). RUSTSEC-2026-0543 (`chrono`, transitive via Tauri) cannot be fixed on our side.
+
 ## [0.1.551] — 2026-12-12
 ### Docs
 - `docs/internal/open-work.md`: detailed checklist of the audit work (blocks A–I, items with acceptance criteria and recommended order).
