@@ -122,23 +122,31 @@ export function createSqliteAdapter({ file, walMode = true, readonly = false, bu
     return row;
   }
 
+  // Set by asyncDb(): a synchronous write that arrives while an asynchronous transaction is open on this connection would
+  // silently join it (and be rolled back with it), so the facade makes it fail loudly instead.
+  let writeGuard = null;
+
   function run(sql, params = []) {
+    if (writeGuard) writeGuard();
     if (DDL_RE.test(sql)) stmtCache.clear();
     return prep(sql).run(...toParams(params));
   }
 
   function get(sql, params = []) {
+    if (writeGuard) writeGuard(); // a read must not see another handler's uncommitted rows either
     const stmt = prep(sql);
     return readRow(stmt, stmt.get(...toParams(params)));
   }
 
   function all(sql, params = []) {
+    if (writeGuard) writeGuard(); // a read must not see another handler's uncommitted rows either
     const stmt = prep(sql);
     const rows = stmt.all(...toParams(params));
     return normalizeValues ? rows.map((r) => readRow(stmt, r)) : rows;
   }
 
   function exec(sql) {
+    if (writeGuard) writeGuard();
     stmtCache.clear();
     return db.exec(sql);
   }
@@ -241,6 +249,7 @@ export function createSqliteAdapter({ file, walMode = true, readonly = false, bu
 
   const adapter = {
     run,
+    setWriteGuard(fn) { writeGuard = fn; },
     get,
     all,
     exec,

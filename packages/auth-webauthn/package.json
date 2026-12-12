@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/auth-webauthn",
-  "version": "0.1.542",
+  "version": "0.1.551",
   "description": "Physical key / passkey (WebAuthn, FIDO2) as a second factor for DAS-Forge: own code on node:crypto, attestation none, ES256/EdDSA/RS256. Draft, not independently reviewed.",
   "type": "module",
   "license": "MIT",

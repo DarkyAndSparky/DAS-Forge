@@ -148,22 +148,25 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
   // audit so bin/app.js's CLI commands don't need to know any of that
   // wiring themselves - same "bind once in context.js" pattern as
   // runBackupJob above.
+  // Async variants all the way (they work on SQLite too): the same wiring serves PostgreSQL and MariaDB.
+  const A = (d) => database.asyncDb(d);
+  const findUserByIdA = (d, id) => auth.findUserByIdAsync(A(d), id);
   const exportUserData = (opts) =>
-    privacy.exportUserData({ db, findUserByIdFn: auth.findUserById, moduleRegistry, auditLogFn: audit.log, auditQueryFn: audit.query, listAuthenticatorsFn: auth.listAuthenticators, ...opts });
+    privacy.exportUserData({ db, findUserByIdFn: findUserByIdA, moduleRegistry, auditLogFn: (d, /** @type {any} */ e) => audit.logAsync(A(d), e), auditQueryFn: (d, /** @type {any} */ q) => audit.queryAsync(A(d), q), listAuthenticatorsFn: (d, id) => auth.listAuthenticatorsAsync(A(d), id), ...opts });
   const erasureLedger = appConfig.database.file === ':memory:' ? null : privacy.createErasureLedger(path.join(path.dirname(path.resolve(REPO_ROOT, appConfig.database.file)), '.erasures.jsonl'));
   // The queue is created below; the closure reads it when an erase actually runs.
   const eraseUserData = async (opts) => {
     // Mail still waiting for this person must not go out after the erase (audit F05).
-    const subject = auth.findUserById(db, opts.userId);
+    const subject = await findUserByIdA(db, opts.userId);
     if (subject?.email) emailQueue?.cancelForAddress(subject.email);
     return privacy.eraseUserData({
       db,
-      findUserByIdFn: auth.findUserById,
-      anonymizeUserFn: auth.anonymizeUser,
-      deleteUserFn: auth.deleteUser,
+      findUserByIdFn: findUserByIdA,
+      anonymizeUserFn: (d, id) => auth.anonymizeUserAsync(A(d), id),
+      deleteUserFn: (d, id) => auth.deleteUserAsync(A(d), id),
       moduleRegistry,
-      auditLogFn: audit.log,
-      eraseAuditSubjectsFn: audit.eraseSubjects,
+      auditLogFn: (d, /** @type {any} */ e) => audit.logAsync(A(d), e),
+      eraseAuditSubjectsFn: (d, /** @type {any} */ o) => audit.eraseSubjectsAsync(A(d), o),
       erasureLedger,
       ...opts,
     });
@@ -172,7 +175,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
   // backup can erase them again (run at server start and by `privacy reapply-erasures`).
   const reapplyErasures = () =>
     erasureLedger
-      ? erasureLedger.reapply({ db, findUserByIdFn: auth.findUserById, erase: (o) => eraseUserData({ ...o, actor: 'system', erasureLedger: null }) })
+      ? erasureLedger.reapply({ db, findUserByIdFn: findUserByIdA, erase: (o) => eraseUserData({ ...o, actor: 'system', erasureLedger: null }) })
       : Promise.resolve({ checked: 0, reapplied: [], skipped: 0 });
 
   // System mail: a disabled service (email.enabled=false) is a harmless no-op.

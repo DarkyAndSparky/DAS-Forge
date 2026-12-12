@@ -112,6 +112,15 @@ describe('entity store: the organization boundary', () => {
     expect((await store.list(await ScopeOf('admin1', null, { platformAdmin: true }))).total).toBe(4);
     expect((await store.list(await ScopeOf('admin1', ids.c, { platformAdmin: true }))).total).toBe(1);
   });
+  it('"all organizations" mode leaves out the switched-off ones (audit 0.1.549)', async () => {
+    const admin = await ScopeOf('admin1', null, { platformAdmin: true });
+    await store.create(await ScopeOf('admin1', ids.a, { platformAdmin: true }), { title: 'A1' });
+    await store.create(await ScopeOf('admin1', ids.c, { platformAdmin: true }), { title: 'C1' });
+    expect((await store.list(admin)).total).toBe(2);
+    await ten.setTenantActive(ids.c, false);
+    const after = await ScopeOf('admin1', null, { platformAdmin: true });
+    expect((await store.list(after)).total).toBe(1);
+  });
   it('a global entity is not fenced', async () => {
     const g = createEntityStore(db, asset({ name: 'unit', table: 'units', tenant: 'global', features: {} }), { newId: () => 'g1' });
     await g.ensureTable();

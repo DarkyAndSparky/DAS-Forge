@@ -43,7 +43,7 @@ describe('defineEntity: the definition is checked at start', () => {
     expect(Object.isFrozen(e)).toBe(true);
     expect(e.tenant).toBe('tenant');
     expect(e.list.pageSize).toBe(25);
-    expect(e.features.audit).toBe(true);
+    expect(e.features.audit).toBe(false);
     expect(e.features.optimisticLock).toBe(true);
     expect(e.list.columns).toEqual(['title']);
   });
