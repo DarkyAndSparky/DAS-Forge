@@ -1,3 +1,5 @@
+import { asyncDb } from '../database/async.js';
+
 /**
  * §4.5k: "the subject of the data is an employee, the request is
  * usually initiated by an admin/HR, not the employee themselves" - this
@@ -20,7 +22,7 @@
  * @param {string|null} [opts.actor] - who requested the export, for the audit entry
  */
 export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userId, auditLogFn, auditQueryFn, listAuthenticatorsFn, actor = null }) {
-  const user = findUserByIdFn(db, userId);
+  const user = await findUserByIdFn(db, userId);
   if (!user) {
     throw new Error(`No user with id ${userId}`);
   }
@@ -41,13 +43,13 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
   // Core-owned data about the person (audit F06): sessions (no ids/cookies), sign-in factors (no secrets), audit entries.
   const core = {};
   try {
-    core.sessions = db
-      .all(`SELECT created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 500`, [userId])
+    core.sessions = (await asyncDb(db)
+      .all(`SELECT created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? ORDER BY created_at DESC LIMIT 500`, [userId]))
       .map((s) => ({ createdAt: s.created_at, lastSeenAt: s.last_seen_at, expiresAt: s.expires_at }));
   } catch (err) { core.sessions = { error: err.message }; }
   if (listAuthenticatorsFn) {
     try {
-      core.authenticators = listAuthenticatorsFn(db, userId).map((a) => ({ type: a.type, status: a.status, label: a.label ?? null, createdAt: a.createdAt ?? a.created_at ?? null }));
+      core.authenticators = (await listAuthenticatorsFn(db, userId)).map((a) => ({ type: a.type, status: a.status, label: a.label ?? null, createdAt: a.createdAt ?? a.created_at ?? null }));
     } catch (err) { core.authenticators = { error: err.message }; }
   }
   if (auditQueryFn) {
@@ -55,7 +57,7 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
       const entries = [];
       let beforeId;
       while (entries.length < 5000) {
-        const batch = auditQueryFn(db, { actor: user.username, beforeId, limit: 1000 });
+        const batch = await auditQueryFn(db, { actor: user.username, beforeId, limit: 1000 });
         entries.push(...batch);
         if (batch.length < 1000) break;
         beforeId = batch[batch.length - 1].id;
@@ -64,8 +66,16 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
     } catch (err) { core.audit = { error: err.message }; }
   }
 
+  // A part that failed is reported as `{ error }` in place of its data; the export says so out loud instead of looking complete.
+  const failed = [
+    ...Object.entries(core).map(([k, v]) => [`core.${k}`, v]),
+    ...Object.entries(modules).map(([k, v]) => [`modules.${k}`, v]),
+  ].filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && typeof v.error === 'string').map(([k]) => k);
+
   const result = {
     exportedAt: new Date().toISOString(),
+    complete: failed.length === 0,
+    ...(failed.length ? { incomplete: failed } : {}),
     user: {
       id: user.id,
       username: user.username,
@@ -81,7 +91,7 @@ export async function exportUserData({ db, findUserByIdFn, moduleRegistry, userI
     // The request itself is part of the audit trail, per §4.5k - "сам
     // факт запроса на приватность тоже часть аудита", not just the
     // outcome.
-    auditLogFn(db, { actor, action: 'privacy.export', entity: 'user', entityId: userId });
+    await auditLogFn(db, { actor, action: 'privacy.export', entity: 'user', entityId: userId });
   }
 
   return result;

@@ -50,6 +50,10 @@ jobs:
       - name: Install the browser for the end-to-end tests
         if: matrix.os == 'ubuntu-latest'
         run: npx playwright install --with-deps chromium
+      # axe is kept out of package.json (the lock file); CI installs it for the run and the accessibility tests refuse to skip.
+      - name: Install axe (accessibility checks)
+        if: matrix.os == 'ubuntu-latest'
+        run: npm install --no-save --workspaces=false @axe-core/playwright@^4
       - name: End-to-end tests
         if: matrix.os == 'ubuntu-latest'
         run: npm run test:e2e --workspace=workshop

@@ -3,6 +3,7 @@ import { readdirSync, statSync, existsSync, copyFileSync, renameSync, unlinkSync
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { openSync, readSync, closeSync } from 'node:fs';
 
 import { migrationStatus } from '../cli/migrator.js';
 import { decryptBackupFile, isEncryptedBackup } from './backup-crypto.js';
@@ -80,8 +81,21 @@ function integrityCheckFile(createAdapterFn, filePath) {
  * sanity-check a backup at any time, not only mid-restore.
  *
  * @param {(opts:object) => object} createAdapterFn - core/database's createSqliteAdapter
- * @returns {Promise<{ok: boolean, message: string}>}
+ * @returns {Promise<{ok: boolean, message: string, foreign?: boolean}>}
  */
+/** pg_dump custom format starts with "PGDMP"; mariadb-dump is text starting with "-- MariaDB dump" / "-- MySQL dump". Anything else is judged as a SQLite file. */
+function isForeignDump(file) {
+  const fd = openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(32);
+    const n = readSync(fd, buf, 0, 32, 0);
+    const head = buf.toString('latin1', 0, n);
+    return head.startsWith('PGDMP') || /^-- (MariaDB|MySQL) dump/.test(head);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 async function verifyPlainBackupFile(createAdapterFn, filePath, { deep = true } = {}) {
   if (!existsSync(filePath)) {
     return { ok: false, message: `${filePath} does not exist` };
@@ -94,6 +108,10 @@ async function verifyPlainBackupFile(createAdapterFn, filePath, { deep = true } 
     tmpDir = mkdtempSync(path.join(os.tmpdir(), 'das-forge-verify-'));
     const dbCopy = path.join(tmpDir, 'database.db');
     await extractBackupDatabase(opened, dbCopy);
+    if (isForeignDump(dbCopy)) {
+      // A PostgreSQL (pg_dump) or MariaDB (mariadb-dump) copy: the driver checked it when the backup was made, and the archive CRC was just verified.
+      return { ok: true, foreign: true, message: `archive OK (${files} file(s), CRC verified); the database inside is a PostgreSQL/MariaDB dump - restore it manually with pg_restore / mariadb (see docs)` };
+    }
     const integrity = integrityCheckFile(createAdapterFn, dbCopy);
     if (!integrity.ok) return integrity;
     // Beyond "the file is whole": the same inspection a restore does (triggers and views are ordinary code, the audit chain
@@ -165,6 +183,7 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
   const verify = await verifyBackupFile(createAdapterFn, backupFilePath, { deep: false });
   if (!verify.ok) return fail('Verify backup', verify.message);
   recordOk('Verify backup', verify.message);
+  if (verify.foreign) return fail('Restore', 'automatic restore supports SQLite only; this backup holds a PostgreSQL/MariaDB dump - restore it manually with pg_restore / mariadb; nothing was changed');
 
   let archive;
   try {
@@ -442,7 +461,7 @@ async function withPlainArchive(filePath, encryptionKey, fn) {
  * @param {(opts:object) => object} createAdapterFn
  * @param {string} filePath
  * @param {{encryptionKey?: string|null, deep?: boolean}} [opts] `deep` (default true): also inspect the code and the audit chain in the database
- * @returns {Promise<{ok: boolean, message: string}>}
+ * @returns {Promise<{ok: boolean, message: string, foreign?: boolean}>}
  */
 export async function verifyBackupFile(createAdapterFn, filePath, { encryptionKey = null, deep = true } = {}) {
   const r = await withPlainArchive(filePath, encryptionKey, (plain) => verifyPlainBackupFile(createAdapterFn, plain, { deep }));

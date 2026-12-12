@@ -50,7 +50,7 @@
 - multer ^2.5.0 — в ядре с 0.1.67 (`files.createMultipartUpload`: один файл в память под жёстким лимитом, JSON-ошибки; загружается лениво). Загрузка логотипа в workshop — `multipart/form-data`.
 - pino-pretty ^13.1.3 — optional peer + dev с 0.1.67 (`createLogger({pretty: true})`; без пакета откат на JSON с предупреждением).
 - supertest ^7.3.2 (dev, workshop) и jsqr ^1.4.0 (dev, core) — с 0.1.67: реальный HTTP в тесте загрузки логотипа; тест QR декодирует настоящий SVG обратно.
-- libheif-js ^1.23.5 — в ядре с 0.1.69 (HEIC/HEIF-загрузки: WASM-декодер → обязательный re-encode через sharp, по умолчанию в JPEG; у готовых сборок sharp нет HEVC-декодера).
+- libheif-js ^1.23.7 — в ядре с 0.1.69 (HEIC/HEIF-загрузки: WASM-декодер → обязательный re-encode через sharp, по умолчанию в JPEG; у готовых сборок sharp нет HEVC-декодера).
 - docx ^9.15.3 — в ядре с 0.1.69 (`files.buildDocx`: отчёт .docx из данных; ленивая загрузка).
 - @playwright/test ^1.65.0 — dev, workshop, с 0.1.70 (`npm run test:e2e --workspace=workshop`: браузерный сценарий по учётным записям на одноразовой базе). `playwright` отдельно не подключён (достаточно `@playwright/test`).
 - adm-zip в ядре не используется (yauzl/yazl, см. выше).

@@ -6,6 +6,57 @@
 
 ## [Unreleased]
 
+## [0.1.551] — 2026-12-12
+### Docs
+- `docs/internal/open-work.md`: detailed checklist of the audit work (blocks A–I, items with acceptance criteria and recommended order).
+
+## [0.1.550] — 2026-12-12
+### Security
+- Client template: `request()` and every call accept only a path on the server (`/…`); an absolute, protocol-relative or other-origin address is refused (`BAD_PATH`) before the Bearer token is attached.
+- Tenancy: the entity store in "all organizations" mode no longer drops the tenant fence — switched-off organizations stay out for the platform administrator too.
+- SQLite `asyncDb`: synchronous **reads** are refused while an asynchronous transaction is open (no dirty reads of rows that may be rolled back), as writes already were.
+### Fixed
+- Privacy export read sessions with the sync API and lost them on PostgreSQL/MariaDB; it now uses the async path. The export carries `complete` / `incomplete`, and `privacy export` exits with 1 and a warning when a part failed.
+- Entity `features.audit` was `true` by default and did nothing. Default is now `false`; `audit`, `history`, `attachments` cannot be switched on until implemented (definition error). MariaDB `DEFAULT VALUES` already fixed in 0.1.549.
+### Added
+- `test/audit-0549.test.js` (3 tests), a tenant test, dirty-read assertions.
+
+## [0.1.549] — 2026-12-11
+### Fixed
+- MariaDB dialect: `INSERT INTO t DEFAULT VALUES` is translated to `() VALUES ()` (MariaDB has no `DEFAULT VALUES`). Found by the new driver contract on a real MariaDB 11 (the only failure of 11; PostgreSQL 11/11 and core 2277/2277 were green).
+
+## [0.1.548] — 2026-12-11
+### Changed
+- Dependencies: nodemailer ^10.6.4, libheif-js ^1.23.7 (same as Dependabot PR #14; the lock entries and hashes were taken from the registry and checked against that PR's diff). Dependabot's PR closes by itself once this is on `main`.
+
+## [0.1.547] — 2026-12-11
+### Security
+- `db-mariadb` `parseCreateIndex`: CodeQL "polynomial regular expression" (#127) — the trailing spaces/`;` are cut by a loop instead of `\s*;?\s*$` after a greedy group. Test with a 100 000-character hostile tail.
+
+## [0.1.546] — 2026-12-11
+### Fixed
+- `database/contract.js` tripped two house rules (SQL interpolation review list, synchronous-call ratchet): its async handles are now named `adb`/`atx` like everywhere else. No behaviour change.
+
+## [0.1.545] — 2026-12-11
+### Added
+- `@das-forge/core/database/contract`: `runDatabaseContract({ name, createDb, runner, skip })` — one behaviour contract (11 checks: types, clock, constraint messages, upsert, transactions, savepoints, isolation, lost update, append-only audit, backup capability) for every database driver. Wired for SQLite (core), PostgreSQL (`db-postgres/test/contract.test.js`, run on a real PostgreSQL 16 in the sandbox) and MariaDB (`db-mariadb/test/contract.test.js`, runs with `DAS_TEST_MARIADB_URL`, i.e. `docker-test.ps1 -Mariadb`).
+
+## [0.1.544] — 2026-12-11
+### Fixed
+- SQLite, mixed sync/async use of one connection (second audit): a synchronous write made while an asynchronous transaction was open silently joined it and vanished on rollback. Now it fails with a clear error (`setWriteGuard` on the adapter, set by `asyncDb`).
+- A real race in `asyncDb`: a statement that had waited for a transaction could start in the gap before the next waiting transaction and land inside it. The wait and the statement are now one synchronous step.
+### Added
+- `test/async-sync-isolation.test.js` (3 tests).
+
+## [0.1.543] — 2026-12-11
+### Fixed
+- Backup on PostgreSQL/MariaDB: `backupToLocal` no longer demands a sync `snapshotTo`; it uses `snapshotToAsync(dest, {check:true})` and the driver's own integrity result (no SQLite PRAGMA on a dump). `verifyBackupFile` recognises a non-SQLite dump (archive CRC checked); `restoreBackup` refuses it explicitly (restore manually with pg_restore / mariadb).
+- Workshop shutdown awaits `db.close()`.
+- Privacy export/erase: callbacks are awaited; workshop uses the async auth/audit functions.
+- `alerts.watch` runs the async checks on PostgreSQL/MariaDB (`checkDoctorAsync` added).
+- Client template: server must be `https:` (`http:` only for localhost/127.0.0.1/[::1]) in `setServer` and pairing links.
+- CI installs axe for the e2e run; a missing axe fails there instead of skipping.
+
 ## [0.1.542] — 2026-12-11
 ### Added
 - `scripts/check-tracked.mjs` (`npm run check:tracked`, a CI step): in a Git checkout no source file may be ignored by `.gitignore` while present on disk (the `logs/` incident of 0.1.484). Test `check-tracked.test.js`.

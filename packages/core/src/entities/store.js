@@ -55,7 +55,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
   function fence(scope, { withDeleted = false, onlyTenants } = {}) {
     const where = []; const params = [];
     const narrowed = tenanted && Array.isArray(onlyTenants);
-    if (tenanted && (narrowed || !(scope.all && scope.activeTenantId == null))) {
+    if (tenanted) {
       // `onlyTenants` narrows the query to the organizations where the person may read (never widens it)
       const ids = narrowed ? onlyTenants.filter((t) => scope.all || scope.visibleTenantIds.includes(t)) : scope.visibleTenantIds;
       if (ids.length === 0) where.push('1 = 0');

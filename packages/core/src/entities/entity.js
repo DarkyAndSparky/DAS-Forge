@@ -33,7 +33,7 @@ field.enum = (values, opts = {}) => Object.freeze({ type: 'enum', values: Object
 field.ref = (entity, opts = {}) => Object.freeze({ type: 'ref', entity, ...opts });
 
 export const RESERVED_FIELDS = new Set(['id', 'tenantId', 'createdAt', 'updatedAt', 'deletedAt', 'version', 'attrs']);
-const FEATURES = { audit: true, softDelete: false, optimisticLock: true, history: false, attachments: false };
+const FEATURES = { audit: false, softDelete: false, optimisticLock: true, history: false, attachments: false };
 const HOOKS = new Set(['beforeCreate', 'afterCreate', 'beforeUpdate', 'afterUpdate', 'beforeDelete', 'afterDelete']);
 // Words that are reserved in SQLite or PostgreSQL: the generated SQL does not quote names, so a column of this name would not run.
 const SQL_RESERVED = new Set(('all analyse analyze and any array as asc asymmetric authorization between binary both case cast check collate column constraint create cross '
@@ -119,6 +119,7 @@ export function defineEntity(def) {
   for (const [k, val] of Object.entries(def.features ?? {})) {
     if (!(k in FEATURES)) fail(`features.${k}`, 'unknown feature');
     features[k] = val === true;
+    if (features[k] && ['audit', 'history', 'attachments'].includes(k)) fail(`features.${k}`, 'is not implemented yet: the flag would promise something the store does not do (write the audit entry in the application, see audit.logAsync)');
   }
   for (const act of ['read', 'create', 'update', 'delete', ...(features.softDelete ? ['restore'] : [])]) {
     if (typeof permissions[act] !== 'string' || !/^[a-z][a-zA-Z0-9_.-]*$/.test(permissions[act])) fail(`permissions.${act}`, 'a permission name is required (there is no "everyone" default)');

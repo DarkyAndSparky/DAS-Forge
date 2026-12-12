@@ -186,5 +186,6 @@ function translateMariadb(sql) {
   out = mapCode(out, (code) => code.replace(/\bINTEGER\b/gi, 'BIGINT').replace(/\s+COLLATE\s+NOCASE\b/gi, ''));
   if (/^\s*CREATE\s+TABLE\b/i.test(out)) out = keyTextColumns(out);
   out = out.replace(/^(\s*)INSERT\s+OR\s+IGNORE\s+INTO\b/i, '$1INSERT IGNORE INTO').replace(/^(\s*)INSERT\s+OR\s+REPLACE\s+INTO\b/i, '$1REPLACE INTO');
+  out = out.replace(/^(\s*INSERT\s+(?:IGNORE\s+)?INTO\s+[\w"`.]+)\s+DEFAULT\s+VALUES\b/i, '$1 () VALUES ()'); // MariaDB has no DEFAULT VALUES
   return upsertToMariadb(out);
 }

@@ -92,7 +92,7 @@ export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserD
         return 1;
       }
 
-      const result = await exportUserDataFn({ userId: user.id, actor: cliActor() });
+      const result = /** @type {any} */ (await exportUserDataFn({ userId: user.id, actor: cliActor() }));
       const json = JSON.stringify(result, null, 2);
 
       if (out) {
@@ -102,6 +102,11 @@ export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserD
       } else {
         // eslint-disable-next-line no-console
         console.log(json);
+      }
+      if (result.complete === false) {
+        // eslint-disable-next-line no-console
+        console.error(`WARNING: the export is INCOMPLETE (${result.incomplete.join(', ')}). Fix the cause and run it again before sending it to anyone.`);
+        return 1;
       }
       return 0;
     },
