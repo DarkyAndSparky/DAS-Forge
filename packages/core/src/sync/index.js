@@ -13,6 +13,9 @@ import { sendError } from '../http/respond.js';
  *  3. A cursor older than the retention is answered 410 `CURSOR_EXPIRED`: start again from the snapshot.
  *  4. Offline edits are sent with `If-Match: <ETag>` (see `etagOf`, `checkIfMatch`) and `Idempotency-Key`: 412 means somebody changed it meanwhile.
  *
+ * Call `record` INSIDE the transaction that changes the record (`asyncDb(db).transaction(...)`): if the feed entry cannot be
+ * written, the change is rolled back and the caller sees the error - a record never changes without its feed entry.
+ *
  * The server side: the feed only says WHAT changed (entity, id, op); the data is read through the entity's provider at pull time, so
  * every person gets only what they may see. Writers call `record(...)`; for the entity store use `entityHooks(name)` as its `hooks`.
  *
@@ -24,8 +27,9 @@ import { sendError } from '../http/respond.js';
  * @param {Record<string, any>} o.db
  * @param {number} [o.retentionDays=30]
  * @param {Record<string, any>} [o.api] - a `createApiDescription()`
+ * @param {(err: Error, info: {entity: string, id: string|number, op: string}) => void} [o.onFailure] - called when a change could not be written to the feed (the error is still thrown): count it in a metric
  */
-export function createSync({ db, retentionDays = 30, api = null } = {}) {
+export function createSync({ db, retentionDays = 30, api = null, onFailure = null } = {}) {
   if (!db) throw new TypeError('createSync: db is required');
   const a = asyncDb(db);
   const providers = new Map();
@@ -54,8 +58,13 @@ export function createSync({ db, retentionDays = 30, api = null } = {}) {
   /** Notes that a record changed. @param {'upsert'|'delete'} [op='upsert'] */
   async function record(entity, id, op = 'upsert') {
     if (op !== 'upsert' && op !== 'delete') throw new TypeError('sync.record: op is upsert or delete');
-    await init();
-    await a.run('INSERT INTO change_feed (entity, entity_id, op, changed_at) VALUES (?, ?, ?, ?)', [entity, String(id), op, Date.now()]);
+    try {
+      await init();
+      await a.run('INSERT INTO change_feed (entity, entity_id, op, changed_at) VALUES (?, ?, ?, ?)', [entity, String(id), op, Date.now()]);
+    } catch (err) {
+      try { onFailure?.(/** @type {Error} */ (err), { entity, id, op }); } catch { /* a failing counter must not hide the error */ }
+      throw err; // never swallowed: call it inside the transaction of the change so both are undone together
+    }
   }
 
   /** `hooks` for an entity descriptor: every create, update and delete lands in the feed. */

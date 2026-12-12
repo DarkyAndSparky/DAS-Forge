@@ -165,14 +165,15 @@ async function verifyPlainBackupFile(createAdapterFn, filePath, { deep = true } 
  * @param {(opts:object) => object} opts.createAdapterFn
  * @param {(db, entry:object) => void} [opts.auditLogFn] - core/audit's log(), optional
  * @param {string|null} [opts.actor]
+ * @param {(step: string) => void} [opts.inject] - for tests: called at 'stage-uploads', 'swap-uploads', 'health-check'; throwing there simulates a failure of that step
  * @param {string|null} [opts.uploadsDir] - live uploads directory; if the archive contains uploads they replace this directory (the old one is kept as `<uploadsDir>.pre-restore-<ms>`)
- * @returns {Promise<{ok: boolean, steps: Array<{name,ok,message}>, db?: object, preRestorePath?: string|null}>}
+ * @returns {Promise<{ok: boolean, status?: 'ok'|'unchanged'|'rolled-back'|'failed-needs-attention', steps: Array<{name,ok,message}>, db?: object, preRestorePath?: string|null}>}
  *   `db` (when present) is a connection to the now-restored database,
  *   left OPEN for the caller to use/close - restoreBackup() doesn't
  *   close it itself since the caller usually wants to use it right away
  *   (e.g. to keep serving the health-check result).
  */
-async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, createAdapterFn, auditLogFn, actor = null, uploadsDir = null, allowBrokenAuditChain = false }) {
+async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, createAdapterFn, auditLogFn, actor = null, uploadsDir = null, allowBrokenAuditChain = false, inject = null }) {
   const steps = [];
   const recordOk = (name, message) => steps.push({ name, ok: true, message });
   const fail = (name, message, extra = {}) => {
@@ -229,10 +230,27 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
   }
   recordOk('Schema check', inspected.message);
 
+  // The files are prepared BEFORE the database is replaced (audit A3): a failure here changes nothing.
+  const stagedUploads = uploadsDir && archive.manifest.uploads ? `${uploadsDir}.restore-tmp` : null;
+  let stagedUploadsCount = 0;
+  if (stagedUploads) {
+    try {
+      rmSync(stagedUploads, { recursive: true, force: true });
+      inject?.('stage-uploads');
+      stagedUploadsCount = await extractBackupUploads(archive, stagedUploads);
+      recordOk('Stage uploads', `${stagedUploadsCount} file(s) unpacked next to ${uploadsDir}`);
+    } catch (err) {
+      rmSync(stagedUploads, { recursive: true, force: true });
+      safeUnlink(stagedPath);
+      return fail('Stage uploads', `${err.message}; nothing was changed`);
+    }
+  }
+  const dropStaged = () => { safeUnlink(stagedPath); if (stagedUploads) rmSync(stagedUploads, { recursive: true, force: true }); };
+
   try {
     removeSidecars(dbFilePath);
   } catch (err) {
-    safeUnlink(stagedPath);
+    dropStaged();
     return fail('Restore', `database appears to be in use by another process (${err.message}); nothing was changed`);
   }
 
@@ -240,12 +258,31 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
     renameSync(stagedPath, dbFilePath);
     recordOk('Restore', `extracted database from ${backupFilePath} -> ${dbFilePath}`);
   } catch (err) {
-    safeUnlink(stagedPath);
+    dropStaged();
     return fail('Restore', err.message);
   }
 
+  // Files: the old directory is moved aside, the prepared one moved in. `undoUploads` reverses it.
+  let uploadsMovedAside = null;
+  let uploadsSwapped = false;
+  const undoUploads = () => {
+    if (!uploadsSwapped) return true;
+    try {
+      rmSync(uploadsDir, { recursive: true, force: true });
+      if (uploadsMovedAside) renameSync(uploadsMovedAside, uploadsDir);
+      uploadsSwapped = false;
+      steps.push({ name: 'Rollback uploads', ok: true, message: `previous files put back${uploadsMovedAside ? ` from ${uploadsMovedAside}` : ''}` });
+      return true;
+    } catch (err) {
+      steps.push({ name: 'Rollback uploads', ok: false, message: `could not put the previous files back: ${err.message}${uploadsMovedAside ? `; they are at ${uploadsMovedAside}` : ''}` });
+      return false;
+    }
+  };
+
   /** Puts the pre-restore copy back; returns the extra step to record. */
   const rollback = (reason) => {
+    undoUploads();
+    if (stagedUploads) rmSync(stagedUploads, { recursive: true, force: true });
     if (!preRestorePath) {
       steps.push({ name: 'Rollback', ok: false, message: `no pre-restore copy to roll back to (${reason})` });
       return;
@@ -310,6 +347,27 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
     }
   }
 
+  if (stagedUploads) {
+    try {
+      if (existsSync(uploadsDir)) {
+        uploadsMovedAside = `${uploadsDir}.pre-restore-${Date.now()}`;
+        renameSync(uploadsDir, uploadsMovedAside);
+      }
+      inject?.('swap-uploads');
+      renameSync(stagedUploads, uploadsDir);
+      uploadsSwapped = true;
+      recordOk('Restore uploads', `replaced ${uploadsDir} with ${stagedUploadsCount} file(s) from the archive${uploadsMovedAside ? ` (previous files kept at ${uploadsMovedAside})` : ''}`);
+    } catch (err) {
+      steps.push({ name: 'Restore uploads', ok: false, message: err.message });
+      if (uploadsMovedAside && !existsSync(uploadsDir)) { try { renameSync(uploadsMovedAside, uploadsDir); } catch { /* the rollback step names it */ } }
+      try { db.close(); } catch { /* already unusable */ }
+      rollback('replacing the files failed');
+      return { ok: false, steps, preRestorePath };
+    }
+  } else if (uploadsDir) {
+    recordOk('Restore uploads', 'this backup was made without an uploads directory - uploads left as they are');
+  }
+
   if (auditLogFn) {
     try {
       auditLogFn(db, { actor, action: 'backup.restore', meta: { backupFilePath, preRestorePath } });
@@ -320,6 +378,7 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
   }
 
   try {
+    inject?.('health-check');
     db.get('SELECT 1 AS ok');
     recordOk('Health check', 'ok');
   } catch {
@@ -331,36 +390,6 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
     }
     rollback('health check failed');
     return { ok: false, steps, preRestorePath };
-  }
-
-  if (uploadsDir) {
-    if (archive.manifest.uploads) {
-      const staged = `${uploadsDir}.restore-tmp`;
-      let movedAside = null;
-      try {
-        rmSync(staged, { recursive: true, force: true });
-        const count = await extractBackupUploads(archive, staged);
-        if (existsSync(uploadsDir)) {
-          movedAside = `${uploadsDir}.pre-restore-${Date.now()}`;
-          renameSync(uploadsDir, movedAside);
-        }
-        renameSync(staged, uploadsDir);
-        recordOk('Restore uploads', `replaced ${uploadsDir} with ${count} file(s) from the archive${movedAside ? ` (previous files kept at ${movedAside})` : ''}`);
-      } catch (err) {
-        rmSync(staged, { recursive: true, force: true });
-        if (movedAside && !existsSync(uploadsDir)) {
-          try {
-            renameSync(movedAside, uploadsDir);
-          } catch {
-            /* leave it aside; the message below names it */
-          }
-        }
-        steps.push({ name: 'Restore uploads', ok: false, message: `${err.message}; the database WAS restored, uploads were not` });
-        return { ok: false, steps, db, preRestorePath };
-      }
-    } else {
-      recordOk('Restore uploads', 'this backup was made without an uploads directory - uploads left as they are');
-    }
   }
 
   return { ok: true, steps, db, preRestorePath };
@@ -484,6 +513,7 @@ export async function restoreBackup(options) {
       const owner = readLockOwner(options.serverLockFile);
       return {
         ok: false,
+        status: 'unchanged',
         steps: [{ name: 'Check server', ok: false, message: `the application server is running${owner ? ` (pid ${owner.pid})` : ''} - stop it first, then restore` }],
       };
     }
@@ -495,10 +525,22 @@ export async function restoreBackup(options) {
   }
 }
 
+/**
+ * `ok` - restored; `unchanged` - stopped before anything was replaced; `rolled-back` - a step failed and the previous
+ * database and files were put back; `failed-needs-attention` - something was replaced and could not be put back.
+ */
+function restoreStatus(r) {
+  if (r.ok) return 'ok';
+  const steps = r.steps ?? [];
+  const rollbacks = steps.filter((x) => x.name === 'Rollback' || x.name === 'Rollback uploads');
+  if (rollbacks.length) return rollbacks.every((x) => x.ok) ? 'rolled-back' : 'failed-needs-attention';
+  return steps.some((x) => x.name === 'Restore' && x.ok) ? 'failed-needs-attention' : 'unchanged';
+}
+
 async function restoreInner(options) {
   const r = await withPlainArchive(options.backupFilePath, options.encryptionKey ?? null, (plain) =>
     restorePlainBackup({ ...options, backupFilePath: plain })
   );
-  if (r.error) return { ok: false, steps: [{ name: 'Verify backup', ok: false, message: r.error }] };
-  return r.value;
+  if (r.error) return { ok: false, status: 'unchanged', steps: [{ name: 'Verify backup', ok: false, message: r.error }] };
+  return { ...r.value, status: restoreStatus(r.value) };
 }

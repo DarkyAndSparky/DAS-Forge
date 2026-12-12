@@ -135,7 +135,16 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
           console.log(JSON.stringify(result));
         }
 
-        return result.ok ? 0 : 1;
+        const r = /** @type {any} */ (result);
+        const verdict = {
+          ok: 'Restored: the database and the files come from the backup.',
+          unchanged: 'Nothing was changed: the restore stopped before replacing anything.',
+          'rolled-back': 'The restore failed and was rolled back: the previous database and files are back in place.',
+          'failed-needs-attention': `ATTENTION: the restore failed and could not be fully undone.${r.preRestorePath ? ` The previous database is kept at ${r.preRestorePath}.` : ''} See the steps above for the other paths.`,
+        }[r.status ?? (r.ok ? 'ok' : 'unchanged')];
+        // eslint-disable-next-line no-console
+        console.log(verdict);
+        return r.ok ? 0 : r.status === 'failed-needs-attention' ? 2 : 1;
       },
     });
   }

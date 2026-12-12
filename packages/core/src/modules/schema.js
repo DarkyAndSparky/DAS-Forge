@@ -108,6 +108,7 @@ export const ModuleRegistrationSchema = z.object({
       retentionDays: z.number().int().positive().optional(), // undefined = indefinite retention
       legalBasis: z.string().optional(),
       purpose: z.string().optional(),
+      required: z.boolean().optional(), // erase handler is mandatory unless set to false
     })
     .optional(),
 });

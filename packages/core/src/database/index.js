@@ -3,6 +3,7 @@ export { createDatabase } from './factory.js';
 export { assertDatabaseAdapter } from './adapter.js';
 export { asyncView } from '../util/async-view.js';
 export { asyncDb, assertAsyncDatabase, atomicAsync, isAsyncOnly } from './async.js';
+export { transactional, afterCommit, inTransaction, setAfterCommitErrorHandler } from './after-commit.js';
 export { createFtsIndex, createFtsIndexAsync, ftsEscape, tsEscape, foldYo, DEFAULT_FTS_TOKENIZER } from './fts.js';
 export { assertSafeIdentifier, normalizeLimit } from './identifiers.js';
 export { upsert, rebuildTable, addColumnIfMissing, addUpdatedAtTrigger, addSoftDelete, softDelete, restoreDeleted, purgeDeleted } from './helpers.js';

@@ -11,6 +11,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { asyncDb } from '../database/async.js';
+import { transactional, afterCommit } from '../database/after-commit.js';
 import { isScope } from '../tenancy/tenancy.js';
 import { z } from 'zod';
 import { zodSchemaOf, zodIssuesToErrors } from './zod.js';
@@ -135,7 +136,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
       gated('create', input, { mode: 'create' }); // validation 1 of 2 (Zod gate), before anything else
       const r = entity.validate(input, { mode: 'create' }); // validation 2 of 2 (the descriptor)
       if (!r.ok) throw new EntityValidationError(r.errors);
-      return a.transaction(async (q) => {
+      return transactional(a, async (q) => {
         const ctx = { entity, scope, actor, value: r.value };
         await hook('beforeCreate', ctx);
         const check = entity.validate(flat(ctx.value), { mode: 'create' }); // a hook may have changed the value: it is checked again
@@ -150,6 +151,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
         if (entity.idType !== 'text') id = Number(res.lastInsertRowid);
         const created = await load(scope, id, q);
         await hook('afterCreate', { entity, scope, actor, record: raw(created) });
+        afterCommit(() => hook('afterCommitCreate', { entity, scope, actor, record: raw(created) }));
         return shape(created);
       }, { mode: 'immediate' });
     },
@@ -161,7 +163,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
     async update(scope, id, patch, { expectedVersion, actor } = {}) {
       needScope(scope);
       gated('update', patch, { mode: 'update' }); // validation 1 of 2 (Zod gate), before the transaction opens
-      return a.transaction(async (q) => {
+      return transactional(a, async (q) => {
         const current = raw(await load(scope, id, q));
         if (features.optimisticLock && expectedVersion !== undefined && Number(expectedVersion) !== Number(current.version)) throw new EntityConflictError(`${entity.name} ${id} was changed by someone else (version ${current.version})`);
         const r = entity.validate(patch, { mode: 'update', current }); // validation 2 of 2 (the descriptor)
@@ -181,6 +183,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
         if (res.changes === 0) throw new EntityConflictError(`${entity.name} ${id} was changed by someone else`);
         const updated = await load(scope, id, q);
         await hook('afterUpdate', { entity, scope, actor, record: raw(updated), before: current });
+        afterCommit(() => hook('afterCommitUpdate', { entity, scope, actor, record: raw(updated), before: current }));
         return shape(updated);
       }, { mode: 'immediate' });
     },
@@ -188,7 +191,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
     /** Soft delete (`deleted_at`) when the entity has `softDelete`, else a real delete. */
     async remove(scope, id, { actor } = {}) {
       needScope(scope);
-      await a.transaction(async (q) => {
+      await transactional(a, async (q) => {
         const current = raw(await load(scope, id, q));
         await hook('beforeDelete', { entity, scope, actor, record: current });
         const f = fence(scope);
@@ -196,6 +199,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
         if (features.softDelete) await q.run(`UPDATE ${table} SET deleted_at = ?, updated_at = ? ${w}`, [stamp(), stamp(), id, ...f.params]);
         else await q.run(`DELETE FROM ${table} ${w}`, [id, ...f.params]);
         await hook('afterDelete', { entity, scope, actor, record: current });
+        afterCommit(() => hook('afterCommitDelete', { entity, scope, actor, record: current }));
       }, { mode: 'immediate' });
     },
 
@@ -203,7 +207,7 @@ export function createEntityStore(db, entity, { now = () => new Date(), newId = 
     async restore(scope, id, { actor } = {}) {
       needScope(scope);
       if (!features.softDelete) throw new TypeError(`${entity.name} has no soft delete`);
-      return a.transaction(async (q) => {
+      return transactional(a, async (q) => {
         const row = await load(scope, id, q, { withDeleted: true });
         if (!row.deleted_at) return shape(row);
         const f = fence(scope, { withDeleted: true });

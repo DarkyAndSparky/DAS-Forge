@@ -79,23 +79,30 @@ export function createClient({ fetch: doFetch, storage, clientName = 'das-client
     request: (method, path, body, headers) => call(method, path, { body, headers }),
 
     // --- offline work: snapshot + change feed (core/sync) and ETag ---
-    /** Every record of an entity, page by page. `head` is where to continue with `syncChanges`. */
-    async syncSnapshot(entity, { limit = 200 } = {}) {
-      const items = []; let cursor = null; let head = null;
+    /**
+     * Every record of an entity, page by page. `head` is where to continue with `syncChanges`.
+     * With `onPage(items)` each page is handed over (and awaited) as it arrives and nothing is collected: `items` stays empty and `count` says how many came.
+     */
+    async syncSnapshot(entity, { limit = 200, onPage = null } = {}) {
+      const items = []; let cursor = null; let head = null; let count = 0;
       do {
         const page = await call('GET', `/api/sync/snapshot/${encodeURIComponent(entity)}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-        items.push(...page.items); head ??= page.head; cursor = page.nextCursor;
+        count += page.items.length;
+        if (onPage) await onPage(page.items); else items.push(...page.items);
+        head ??= page.head; cursor = page.nextCursor;
       } while (cursor);
-      return { items, head };
+      return { items, head, count };
     },
-    /** The changes after `since` (all pages). Throws `CURSOR_EXPIRED` (410): start again with `syncSnapshot`. @returns {{ changes: object[], next: number }} */
-    async syncChanges(since, { entity, limit = 200 } = {}) {
-      const changes = []; let next = since; let more = true;
+    /** The changes after `since` (all pages). Throws `CURSOR_EXPIRED` (410): start again with `syncSnapshot`. With `onPage(changes)` the pages are handed over as they arrive (nothing is collected; a throw stops, the stored cursor stays where it was). @returns {{ changes: object[], next: number, count: number }} */
+    async syncChanges(since, { entity, limit = 200, onPage = null } = {}) {
+      const changes = []; let next = since; let more = true; let count = 0;
       while (more) {
         const r = await call('GET', `/api/sync/changes?since=${next}&limit=${limit}${entity ? `&entity=${encodeURIComponent(entity)}` : ''}`);
-        changes.push(...r.changes); next = r.next; more = r.hasMore;
+        count += r.changes.length;
+        if (onPage) await onPage(r.changes); else changes.push(...r.changes);
+        next = r.next; more = r.hasMore;
       }
-      return { changes, next };
+      return { changes, next, count };
     },
     /** GET with `If-None-Match`: `{ notModified: true }` when the copy is current. */
     getRecord: (path, etag) => call('GET', path, { headers: etag ? { 'if-none-match': etag } : {} }),

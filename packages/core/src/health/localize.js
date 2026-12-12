@@ -15,7 +15,7 @@ const CATEGORIES = {
 const NAMES = {
   'Node.js version': 'Версия Node.js', Platform: 'Платформа', Connection: 'Соединение', Integrity: 'Целостность', Migrations: 'Миграции',
   'Session secret': 'Секрет сессий', 'Backup key strength': 'Стойкость ключа копий', 'HTTPS mode': 'Режим HTTPS', 'HTTP to HTTPS': 'Переход с HTTP на HTTPS', 'Cleanup jobs': 'Задачи очистки', 'Step-up confirmation': 'Повторное подтверждение', 'Session secret age': 'Возраст секрета сессий', 'TOTP key age': 'Возраст ключа TOTP', 'Backup key age': 'Возраст ключа копий',
-  'Port availability': 'Порт', 'Process user': 'Пользователь процесса', 'Administrators: second factor': 'Администраторы: второй фактор', 'Host-name check': 'Проверка имени сайта (Host)', 'TOTP encryption key': 'Ключ шифрования TOTP', 'Audit seal': 'Печать журнала аудита',
+  'Port availability': 'Порт', 'Process user': 'Пользователь процесса', 'Administrators: second factor': 'Администраторы: второй фактор', 'Host-name check': 'Проверка имени сайта (Host)', 'TOTP encryption key': 'Ключ шифрования TOTP', 'Audit seal': 'Печать журнала аудита', 'Erasure ledger': 'Журнал стираний',
   'PostgreSQL TLS': 'PostgreSQL: шифрование', 'Process supervisor': 'Перезапуск при падении', 'Supervisor control files': 'Файлы управления надсмотрщика', 'Module allow-list': 'Список разрешённых модулей', 'Application integrity': 'Целостность файлов приложения',
   'Internet exposure: TLS': 'Выход в интернет: TLS', 'Internet exposure: administration': 'Выход в интернет: админка', 'Internet exposure: registration': 'Выход в интернет: регистрация', 'Internet exposure: encryption keys': 'Выход в интернет: ключи шифрования', 'Internet exposure: session cookie': 'Выход в интернет: cookie сессии',
   'Storage settings': 'Места хранения', 'Backup on another host': 'Копия на другом сервере', 'Logs off the host': 'Логи вне сервера', 'Audit journal off the host': 'Журнал аудита вне сервера', 'Backup key location': 'Где лежит ключ копий',
@@ -33,6 +33,10 @@ const sev = (s) => SEV[s] ?? s;
 
 /** [pattern, replacement]: a string with $1.. or a function of the match groups. */
 const MESSAGES = [
+  [/^not used \(in-memory database\)$/, 'не используется (база в памяти)'],
+  [/^writable, outside the backup folders$/, 'доступен для записи, лежит вне папок резервных копий'],
+  [/^the erasure ledger is not writable: (.*) - an erase would stay partial$/, 'журнал стираний недоступен для записи: $1 — стирание останется частичным'],
+  [/^the erasure ledger lies inside a backup folder \((.*)\): a restore would bring back an old ledger - keep it outside$/, 'журнал стираний лежит внутри папки резервных копий ($1): при восстановлении вернётся старый журнал — храните его вне этой папки'],
   [/^readable by other users: (.*) \(chmod 700 for the folder, 600 for the tokens\)$/, 'доступно другим пользователям: $1 (папке нужно chmod 700, файлам секретов 600)'],
   [/^the control folder and the token files are private to the service user$/, 'папка управления и файлы секретов доступны только пользователю службы'],
   [/^control folder (.*): on Windows give access only to the service account.*$/, 'папка управления $1: на Windows дайте доступ только учётной записи службы (icacls); защищает канал и секрет внутри'],

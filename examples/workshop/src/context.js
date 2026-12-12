@@ -153,11 +153,12 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
   const findUserByIdA = (d, id) => auth.findUserByIdAsync(A(d), id);
   const exportUserData = (opts) =>
     privacy.exportUserData({ db, findUserByIdFn: findUserByIdA, moduleRegistry, auditLogFn: (d, /** @type {any} */ e) => audit.logAsync(A(d), e), auditQueryFn: (d, /** @type {any} */ q) => audit.queryAsync(A(d), q), listAuthenticatorsFn: (d, id) => auth.listAuthenticatorsAsync(A(d), id), ...opts });
+  const erasureOperations = privacy.createErasureOperations(db);
   const erasureLedger = appConfig.database.file === ':memory:' ? null : privacy.createErasureLedger(path.join(path.dirname(path.resolve(REPO_ROOT, appConfig.database.file)), '.erasures.jsonl'));
   // The queue is created below; the closure reads it when an erase actually runs.
   const eraseUserData = async (opts) => {
     // Mail still waiting for this person must not go out after the erase (audit F05).
-    const subject = await findUserByIdA(db, opts.userId);
+    const subject = opts.userId == null ? null : await findUserByIdA(db, opts.userId);
     if (subject?.email) emailQueue?.cancelForAddress(subject.email);
     return privacy.eraseUserData({
       db,
@@ -168,6 +169,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
       auditLogFn: (d, /** @type {any} */ e) => audit.logAsync(A(d), e),
       eraseAuditSubjectsFn: (d, /** @type {any} */ o) => audit.eraseSubjectsAsync(A(d), o),
       erasureLedger,
+      operations: erasureOperations,
       ...opts,
     });
   };
@@ -233,6 +235,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
     moduleRegistry,
     exportUserData,
     eraseUserData,
+    erasureOperations,
     reapplyErasures,
     erasureLedger,
     emailService,

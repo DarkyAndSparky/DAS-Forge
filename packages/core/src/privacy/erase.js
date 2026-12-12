@@ -30,6 +30,8 @@ const VALID_MODES = new Set(['anonymize', 'delete']);
  * @param {{record: Function}} [opts.erasureLedger] - createErasureLedger(): remembers the erase outside the database so a
  *   later `backup restore` can re-apply it (audit F08)
  * @param {string|null} [opts.actor]
+ * @param {{begin: Function, update: Function, get: Function}} [opts.operations] - createErasureOperations(): keeps the state of each erase
+ * @param {number} [opts.resumeId] - finish an earlier `partial`/`failed` erase: only the parts not done yet run
  */
 export async function eraseUserData({
   db,
@@ -37,65 +39,120 @@ export async function eraseUserData({
   anonymizeUserFn,
   deleteUserFn,
   moduleRegistry,
-  userId,
-  mode = 'anonymize',
+  userId: userIdIn,
+  mode: modeIn = 'anonymize',
   auditLogFn,
   eraseAuditSubjectsFn,
   erasureLedger,
+  operations,
+  resumeId,
   actor = null,
 }) {
+  let userId = userIdIn;
+  let mode = modeIn;
+  /** @type {Record<string, string>} part name -> 'ok' | 'error: ...' */
+  let parts = {};
+  let username;
+  let opId = null;
+
+  if (resumeId != null) {
+    if (!operations) throw new Error('eraseUserData: resume needs the operations register');
+    const op = await operations.get(resumeId);
+    if (!op) throw new Error(`No erasure operation with id ${resumeId}`);
+    if (op.state === 'completed') throw new Error(`Erasure operation ${resumeId} is already completed`);
+    opId = op.id; userId = op.userId; mode = op.mode; username = op.username; parts = { ...(op.details?.parts ?? {}) };
+  }
   if (!VALID_MODES.has(mode)) {
     throw new TypeError(`eraseUserData: mode must be 'anonymize' or 'delete', got: ${mode}`);
   }
 
-  const user = await findUserByIdFn(db, userId); // sync (SQLite) or async (PostgreSQL/MariaDB) callbacks both work
-  if (!user) {
-    throw new Error(`No user with id ${userId}`);
+  let user = await findUserByIdFn(db, userId); // sync (SQLite) or async (PostgreSQL/MariaDB) callbacks both work
+  if (resumeId == null) {
+    if (!user) throw new Error(`No user with id ${userId}`);
+    username = user.username;
+    if (operations) opId = await operations.begin({ userId, username, mode, actor });
   }
+  const save = (state) => (operations && opId != null ? operations.update(opId, { state, details: { parts } }) : undefined);
+  const todo = (name) => parts[name] !== 'ok';
 
+  const requiredFailed = [];
+  const optionalFailed = [];
   const moduleResults = {};
+  // Every registered module's erase runs BEFORE the account is touched (it may need the intact record).
+  // A failing module is recorded and does not stop the others.
   for (const handler of moduleRegistry.getDataSubjectHandlers()) {
-    try {
-      await handler.erase(userId, { mode });
-      moduleResults[handler.moduleId] = 'ok';
-    } catch (err) {
-      // A module that fails to erase its own data is a real problem
-      // the operator needs to see and follow up on manually - NOT
-      // something to hide behind an overall "success" result, and NOT
-      // a reason to also skip erasing the other modules' data.
-      moduleResults[handler.moduleId] = `error: ${err.message}`;
+    const name = `module:${handler.moduleId}`;
+    if (todo(name)) {
+      try {
+        await handler.erase(userId, { mode });
+        parts[name] = 'ok';
+      } catch (err) {
+        parts[name] = `error: ${err.message}`;
+      }
+      await save('pending');
     }
+    moduleResults[handler.moduleId] = parts[name];
+    if (parts[name] !== 'ok') (handler.required === false ? optionalFailed : requiredFailed).push(handler.moduleId);
   }
 
   // Before the account changes: the audit trail knows the person by this login.
   let auditSubjects = null;
   if (eraseAuditSubjectsFn) {
-    try {
-      auditSubjects = await eraseAuditSubjectsFn(db, { usernames: [user.username].filter(Boolean) });
-    } catch (err) {
-      auditSubjects = `error: ${err.message}`;
+    if (todo('audit-subjects')) {
+      try {
+        auditSubjects = await eraseAuditSubjectsFn(db, { usernames: [username].filter(Boolean) });
+        parts['audit-subjects'] = 'ok';
+      } catch (err) {
+        parts['audit-subjects'] = `error: ${err.message}`;
+      }
+      await save('pending');
     }
+    if (parts['audit-subjects'] !== 'ok') { auditSubjects = parts['audit-subjects']; requiredFailed.push('audit-subjects'); }
   }
 
-  const erased = mode === 'delete' ? await deleteUserFn(db, userId) : Boolean(await anonymizeUserFn(db, userId));
-  if (erased && erasureLedger) {
-    try { erasureLedger.record({ userId, username: user.username, mode }); } catch { /* the erase itself already happened */ }
+  let erased = parts.account === 'ok';
+  if (!erased) {
+    user = user ?? (await findUserByIdFn(db, userId));
+    // On resume of a `delete` the account may already be gone: that part is done.
+    erased = mode === 'delete'
+      ? (user ? Boolean(await deleteUserFn(db, userId)) : resumeId != null)
+      : Boolean(await anonymizeUserFn(db, userId));
+    parts.account = erased ? 'ok' : 'error: account not erased';
   }
+  if (!erased) requiredFailed.push('account');
+  // The ledger lets a later `backup restore` erase the person again. If it cannot be written the erase is only
+  // `partial`: the next `--resume` tries the ledger again.
+  if (erased && erasureLedger) {
+    if (todo('ledger')) {
+      try { erasureLedger.record({ userId, username, mode }); parts.ledger = 'ok'; } catch (err) { parts.ledger = `error: ${err.message}`; }
+      await save('pending');
+    }
+    if (parts.ledger !== 'ok') requiredFailed.push('ledger');
+  }
+  // completed: every required part succeeded; partial: the account is gone but something required is left; failed: the account is intact
+  let state = requiredFailed.length === 0 ? 'completed' : erased ? 'partial' : 'failed';
 
   if (auditLogFn) {
-    // Logged regardless of per-module outcome above - the request and
-    // the account-level action both happened and belong in the trail;
-    // per-module failures are in the returned result for the caller to
-    // act on, not hidden from the audit entry's result status.
-    await auditLogFn(db, {
-      actor,
-      action: 'privacy.erase',
-      entity: 'user',
-      entityId: userId,
-      result: erased ? 'success' : 'failure',
-      meta: { mode, moduleResults, auditSubjects },
-    });
+    // `privacy.erase` is a critical audit entry: an erase without its entry is not complete. If the entry cannot be
+    // written the erase is `partial` (part `audit`) and `--resume` writes it.
+    if (todo('audit')) {
+      try {
+        await auditLogFn(db, {
+          actor,
+          action: 'privacy.erase',
+          entity: 'user',
+          entityId: userId,
+          result: state === 'completed' ? 'success' : state === 'partial' ? 'partial' : 'failure',
+          meta: { mode, state, operationId: opId, moduleResults, auditSubjects, missing: requiredFailed },
+        });
+        parts.audit = 'ok';
+      } catch (err) {
+        parts.audit = `error: ${err.message}`;
+      }
+    }
+    if (parts.audit !== 'ok') { requiredFailed.push('audit'); if (state === 'completed') state = 'partial'; }
   }
+  await save(state);
 
-  return { erasedAt: new Date().toISOString(), userId, mode, accountErased: erased, moduleResults, auditSubjects };
+  return { erasedAt: new Date().toISOString(), userId, mode, operationId: opId, accountErased: erased, state, missing: requiredFailed, optionalFailed, moduleResults, auditSubjects };
 }

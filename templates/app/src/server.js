@@ -162,6 +162,7 @@ export function createApp(ctx) {
   adminModule.createAdmin({
     integrations: integrationsRegistry,
     incidents: privacy.createIncidentRegister(db),
+    erasures: { operations: ctx.erasureOperations, resume: (id, o) => ctx.eraseUserData({ resumeId: id, ...o }) },
     processingRegistry: () => privacy.buildProcessingRegistry({ moduleRegistry: ctx.moduleRegistry, config: ctx.appConfig }),
     maintenance, announcement, vendorIdentity,
     db, metrics, bans, policy,
@@ -238,6 +239,12 @@ async function main() {
   if (reErased.reapplied.length > 0) logger.warn('re-applied erasures after a restore', { count: reErased.reapplied.length });
 
   const alertSet = buildAlerts(ctx, logger);
+  // Audit entries that could not be written: counted per category and raised as an alert (critical ones also fail their operation).
+  const auditFailed = ctx.prom?.addCounter?.({ name: 'audit_write_failures_total', help: 'Audit entries that could not be written, by category', labelNames: ['category'] });
+  audit.setAuditFailureHandler(({ category, action, error }) => {
+    auditFailed?.({ category });
+    void alertSet?.alerts.raise({ key: `audit-write:${category}`, severity: category === 'critical' ? 'critical' : 'warning', title: 'An audit entry could not be written', message: `${category}: ${action}: ${error?.message ?? error}` });
+  });
   const schedulerHolder = { current: null }; // the scheduler is created after the app; the admin "Tasks" section reads it through this
   const promSettings = appConfig.observability?.metrics;
   const prom = promSettings?.enabled ? await observability.createPrometheusMetrics({ defaultMetrics: promSettings.defaultMetrics }) : null;

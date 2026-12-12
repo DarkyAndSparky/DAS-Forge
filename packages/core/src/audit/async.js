@@ -1,4 +1,5 @@
 import { asyncDb } from '../database/async.js';
+import { transactional } from '../database/after-commit.js';
 import { columnsAsync } from '../database/helpers-async.js';
 import { normalizeLimit } from '../database/identifiers.js';
 import { AUDIT_DDL, AUDIT_HASH_COLUMNS, AUDIT_NO_UPDATE_DDL, AUDIT_NO_UPDATE_PG_DDL, AUDIT_NO_UPDATE_MARIADB_DDL } from './schema.js';
@@ -8,6 +9,7 @@ import { rowToEntry } from './mapper.js';
 import { whereFrom, MAX_AUDIT_LIMIT } from './query.js';
 import { notifyListeners, HAS_LABEL } from './log.js';
 import { purgeStaleSubjectsSql } from './subjects.js';
+import { categoryOf, reportAuditFailure, queueAuditRetry, takeAuditRetries } from './policy.js';
 
 /**
  * The asynchronous face of the audit trail (ADR-0010, step 3). Same behaviour and the same stored rows as log/query/verifyChain in
@@ -112,8 +114,58 @@ async function withTargetAsync(tx, { entity, entityId, entityLabel }, meta) {
   return meta;
 }
 
-/** `log()` for asynchronous code. Same arguments, same row, same hash chain; resolves to the written entry. */
-export async function logAsync(
+/**
+ * `log()` for asynchronous code. Same arguments, same row, same hash chain; resolves to the written entry.
+ *
+ * The category (`critical`, `normal`, `low`; by default from the action code, see policy.js) decides what a failed write means:
+ * `critical` throws - call it inside the transaction of the operation so both are undone; `normal` and `low` do not throw:
+ * the failure is reported (`setAuditFailureHandler`), `normal` is kept for a retry, and the result is null.
+ * @param {Record<string, any>} db
+ * @param {Record<string, any>} entry
+ * @param {{category?: 'critical'|'normal'|'low'}} [opts]
+ */
+export async function logAsync(db, entry, { category } = {}) {
+  const cat = category ?? categoryOf(entry?.action);
+  try {
+    const written = await writeEntryAsync(db, /** @type {any} */ (entry));
+    if (cat !== 'low') await drainRetries(db);
+    return written;
+  } catch (err) {
+    if (err instanceof TypeError && cat !== 'critical') throw err; // a malformed entry is a bug of the caller, not an outage
+    reportAuditFailure({ category: cat, action: entry?.action, error: err });
+    if (cat === 'critical') throw err;
+    if (cat === 'normal') queueAuditRetry(asyncDb(db), entry);
+    return null;
+  }
+}
+
+async function drainRetries(db) {
+  for (const queued of takeAuditRetries(asyncDb(db))) {
+    try { await writeEntryAsync(db, queued); } catch (err) { queueAuditRetry(asyncDb(db), queued); reportAuditFailure({ category: 'normal', action: queued.action, error: err }); break; }
+  }
+}
+
+/**
+ * Runs `work` and writes the critical audit entry in the same transaction: if the entry cannot be written the work is undone
+ * and the error is thrown. `entry` may be a function of the result of `work`; when it gives null/undefined nothing is written.
+ * @template T
+ * @param {Record<string, any>} db
+ * @param {(() => Promise<T>)} work
+ * @param {Record<string, any>|((r: T) => Record<string, any>)} entry
+ * @returns {Promise<T>}
+ */
+export async function withAudit(db, work, entry) {
+  const a = asyncDb(db);
+  // `transactional`: `afterCommit` callbacks registered by `work` (letters, notifications) run only once the change and its entry are committed.
+  return transactional(a, async () => {
+    const r = await work();
+    const e = typeof entry === 'function' ? entry(r) : entry;
+    if (e) await logAsync(a, e, { category: 'critical' }); // no entry: the work changed nothing worth recording
+    return r;
+  }, { mode: 'immediate' });
+}
+
+async function writeEntryAsync(
   db,
   { actor = null, action, entity = null, entityId = null, entityLabel = null, result = 'success', meta = {}, requestId = null, ip = null }
 ) {

@@ -23,13 +23,14 @@ import { asyncView } from '../../util/async-view.js';
  * @param {object} opts
  * @param {(username: string) => {id:number}|null} opts.findUserByUsernameFn - core/auth's findUserByUsername
  * @param {(opts:object) => Promise<object>} opts.exportUserDataFn - core/privacy's exportUserData, pre-bound to db/registry
+ * @param {{list: Function}} [opts.erasureOperations] - createErasureOperations(): the register behind `erase status` and `--resume`
  * @param {(opts:object) => Promise<object>} opts.eraseUserDataFn - core/privacy's eraseUserData, pre-bound to db/registry
  * @param {() => {entries: object[], gaps: string[]}} [opts.registryFn] - `privacy.buildProcessingRegistry` bound to the app; enables `privacy registry`
  * @param {(registry: object, o: {format: string, lang: string}) => string} [opts.formatRegistryFn] - `privacy.formatProcessingRegistry`
  * @param {Record<string, any>} [opts.incidents] - `privacy.createIncidentRegister()` result; enables `privacy incident declare|list|show|update`
  * @param {() => Promise<{checked:number, reapplied:number[], skipped:number}>} [opts.reapplyErasuresFn] - enables `privacy reapply-erasures` (audit F08)
  */
-export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserDataFn, eraseUserDataFn, reapplyErasuresFn, incidents: incidentsIn, registryFn, formatRegistryFn }) {
+export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserDataFn, eraseUserDataFn, erasureOperations, reapplyErasuresFn, incidents: incidentsIn, registryFn, formatRegistryFn }) {
   const incidents = asyncView(incidentsIn);
   if (incidents) registerIncidentCommands(cli, incidents);
   if (registryFn) {
@@ -112,11 +113,35 @@ export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserD
     },
   });
 
+  cli.command('privacy erase status', {
+    description: 'List erasures that are not completed (app privacy erase status [--all])',
+    async handler({ flags }) {
+      if (!erasureOperations) { console.error('The erasure register is not available in this application.'); return 1; } // eslint-disable-line no-console
+      const rows = await erasureOperations.list({ unfinished: flags.all !== true });
+      if (!rows.length) { console.log(flags.all === true ? 'No erasures recorded.' : 'No unfinished erasures.'); return 0; } // eslint-disable-line no-console
+      for (const o of rows) {
+        const bad = Object.entries(o.details?.parts ?? {}).filter(([, v]) => v !== 'ok').map(([k]) => k);
+        console.log(`#${o.id} [${o.state}] ${o.mode} user ${o.userId}${o.username ? ` (${o.username})` : ''} ${String(o.startedAt).slice(0, 16)}Z${bad.length ? `  missing: ${bad.join(', ')}` : ''}`); // eslint-disable-line no-console
+      }
+      return flags.all === true ? 0 : 2;
+    },
+  });
+
   cli.command('privacy erase', {
     description:
       'Erase (anonymize by default) a user and their data across all modules ' +
-      '(app privacy erase --user <username> [--mode anonymize|delete] --yes)',
+      '(app privacy erase --user <username> [--mode anonymize|delete] --yes; app privacy erase --resume <id> finishes an unfinished one)',
     async handler({ flags }) {
+      const resume = flagString(flags, 'resume');
+      if (resume) {
+        if (!erasureOperations) { console.error('The erasure register is not available in this application.'); return 1; } // eslint-disable-line no-console
+        const r = /** @type {any} */ (await eraseUserDataFn({ resumeId: Number(resume), actor: cliActor() }).catch((e) => ({ error: e.message })));
+        if (r.error) { console.error(r.error); return 1; } // eslint-disable-line no-console
+        console.log(`Erasure #${r.operationId}: ${r.state}`); // eslint-disable-line no-console
+        if (r.state === 'completed') return 0;
+        console.error(`Not done: ${r.missing.join(', ')}`); // eslint-disable-line no-console
+        return r.state === 'partial' ? 2 : 1;
+      }
       const username = flagString(flags, 'user');
       if (!username) {
         // eslint-disable-next-line no-console
@@ -148,7 +173,7 @@ export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserD
         return 1;
       }
 
-      const result = await eraseUserDataFn({ userId: user.id, mode, actor: cliActor() });
+      const result = /** @type {any} */ (await eraseUserDataFn({ userId: user.id, mode, actor: cliActor() }));
 
       // eslint-disable-next-line no-console
       console.log(`${result.accountErased ? '✓' : '✗'} account ${mode === 'delete' ? 'deleted' : 'anonymized'}: "${username}"`);
@@ -157,7 +182,10 @@ export function registerPrivacyCommands(cli, { findUserByUsernameFn, exportUserD
         console.log(`  ${status === 'ok' ? '✓' : '✗'} ${moduleId}: ${status}`);
       }
 
-      return result.accountErased ? 0 : 1;
+      if (result.state === 'completed') return 0;
+      // eslint-disable-next-line no-console
+      console.error(`Erasure ${result.state}: not done - ${result.missing.join(', ')}. Fix the cause and run the erase again.`);
+      return result.state === 'partial' ? 2 : 1;
     },
   });
 }

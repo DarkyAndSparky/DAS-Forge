@@ -180,6 +180,17 @@ describe('entity store: writes', () => {
     await rejects(s2.create(scope, { title: 'X' }), Error);
     expect(db.get('SELECT COUNT(*) AS n FROM hooked').n).toBe(0);
   });
+  it('afterCommit hooks run once the record is stored, and not when an inside hook throws', async () => {
+    const seen = [];
+    const ok = createEntityStore(db, asset({ name: 'ac', table: 'acs', hooks: { afterCommitCreate: ({ record }) => { seen.push(`committed:${db.get('SELECT COUNT(*) AS n FROM acs').n}:${record.title}`); } } }), { newId: () => 'a1' });
+    await ok.ensureTable();
+    await ok.create(scope, { title: 'A' });
+    expect(seen).toEqual(['committed:1:A']);
+    const bad = createEntityStore(db, asset({ name: 'ac2', table: 'acs2', hooks: { afterCreate: () => { throw new Error('boom'); }, afterCommitCreate: () => seen.push('must not run') } }), { newId: () => 'a2' });
+    await bad.ensureTable();
+    await rejects(bad.create(scope, { title: 'B' }), Error);
+    expect(seen).toEqual(['committed:1:A']);
+  });
   it('a hook can change the value, and the change is checked again', async () => {
     const s2 = createEntityStore(db, asset({ name: 'hk', table: 'hks', hooks: { beforeCreate: (ctx) => { ctx.value.title = ctx.value.title.toUpperCase(); } } }), { newId: () => 'h1' });
     await s2.ensureTable();

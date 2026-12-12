@@ -12,6 +12,7 @@ export { registerEvents, describeEvent, listEvents, CATEGORIES as EVENT_CATEGORI
 export { summarize as summarizeAudit, summarizeAsync as summarizeAuditAsync } from './summary.js';
 export { diffChanges } from './changes.js';
 export {
-  logAsync, tailAsync, queryAsync, pageAsync, countAsync, verifyChainAsync, anchorAsync, eraseSubjectsAsync,
+  logAsync, withAudit, tailAsync, queryAsync, pageAsync, countAsync, verifyChainAsync, anchorAsync, eraseSubjectsAsync,
   purgeOlderThanAsync, purgePersonalDataAsync, ensureAuditTableAsync,
 } from './async.js';
+export { AUDIT_CATEGORIES, DEFAULT_CRITICAL, DEFAULT_LOW, categoryOf, setAuditPolicy, setAuditFailureHandler, pendingAuditCount } from './policy.js';
