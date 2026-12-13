@@ -1,7 +1,7 @@
 import { IpBanPolicyError, IP_BAN_LIMITS, banSchedule } from '../security/ip-ban.js';
 import { pickTexts } from '../i18n/overrides.js';
 import { diffChanges } from '../audit/changes.js';
-import { logAsync, withAudit } from '../audit/async.js';
+import { withAudit } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm } from './sections.js';
 import { versionField, isStale } from './edit-version.js';
@@ -61,7 +61,6 @@ export function termText(ms, l) {
 export function mountIpBan({ app, db, guard, stepUp = [], path, ipBan, texts = {}, localeOf }) {
   const base = `${path}/ip-ban`;
   const tx = (req) => pickTexts(IPBAN_TEXTS, texts['admin-ipban'], localeOf(req), 'admin-ipban');
-  const audit = async (req, action, meta) => await logAsync(db, { ...contextFromRequest(req), action, entity: 'ip_ban_policy', meta });
   const back = (res, q) => res.redirect(303, `${path}?${q}#ip-ban`);
   const num = (name, label, value, min, max) => `<label class="adm-field">${esc(label)}<input class="adm-input" type="number" name="${name}" value="${esc(value)}" min="${min}" max="${max}" style="width:9rem;height:2.4rem;box-sizing:border-box"></label>`;
   const L = IP_BAN_LIMITS;

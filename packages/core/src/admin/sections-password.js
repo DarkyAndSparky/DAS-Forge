@@ -3,7 +3,7 @@ import { requirePasswordChangeForAllAsync } from '../auth/index.js';
 import { diffChanges } from '../audit/changes.js';
 import { pickTexts } from '../i18n/overrides.js';
 import { PasswordPolicyError } from '../auth/password-policy-store.js';
-import { logAsync, withAudit } from '../audit/async.js';
+import { withAudit } from '../audit/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { readForm } from './sections.js';
 import { versionField, isStale } from './edit-version.js';
@@ -56,7 +56,6 @@ export function mountPasswordPolicySection({ app, db, guard, page: render, baseP
   const p = `${basePath}/password-policy`;
   const tx = (req) => pickTexts(PASSWORD_TEXTS, texts['admin-password'], localeOf(req), 'admin-password');
   const entryOf = (req, action, meta) => ({ ...contextFromRequest(req), action, entity: 'password_policy', meta });
-  const audit = async (req, action, meta) => await logAsync(db, entryOf(req, action, meta));
   const num = (name, label, v, min, max) => `<label class="adm-field">${esc(label)}<input class="adm-input" type="number" name="${name}" value="${esc(v)}" min="${min}" max="${max}" style="width:8rem;height:2.4rem;box-sizing:border-box"></label>`;
 
   const dict = passwordPolicy.dictionary ? mountPasswordDictionary({ app, db, guard, stepUp, p, dictionary: passwordPolicy.dictionary, tx, localeOf }) : null;

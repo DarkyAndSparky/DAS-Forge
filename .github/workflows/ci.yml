@@ -57,3 +57,70 @@ jobs:
       - name: End-to-end tests
         if: matrix.os == 'ubuntu-latest'
         run: npm run test:e2e --workspace=workshop
+
+  # The database drivers against REAL servers on every change (audit D1): the PostgreSQL and MariaDB tests, including the shared
+  # driver contract, run in their own jobs next to throwaway containers. A skipped test means the server was not reached: the job fails.
+  postgres:
+    name: postgres
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: dastest
+          POSTGRES_DB: dastest
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dastest"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DAS_TEST_POSTGRES_URL: postgres://postgres:dastest@127.0.0.1:5432/dastest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm install-scripts approve argon2 cpu-features ssh2
+      # The driver package is installed for the run only (as in `npm run docker:test -- --postgres`); the lock file stays as it is.
+      - run: npm install --no-save --workspaces=false pg
+      - name: Tests of the PostgreSQL driver
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test --workspace @das-forge/db-postgres 2>&1 | tee pg-test.log
+          if grep -Eq '[0-9]+ skipped' pg-test.log; then echo '::error::some PostgreSQL tests were skipped: the server was not used'; exit 1; fi
+
+  mariadb:
+    name: mariadb
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: dastest
+          MARIADB_DATABASE: dastest
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      DAS_TEST_MARIADB_URL: mariadb://root:dastest@127.0.0.1:3306/dastest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm install-scripts approve argon2 cpu-features ssh2
+      - run: npm install --no-save --workspaces=false mariadb
+      - name: Tests of the MariaDB driver
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test --workspace @das-forge/db-mariadb 2>&1 | tee maria-test.log
+          if grep -Eq '[0-9]+ skipped' maria-test.log; then echo '::error::some MariaDB tests were skipped: the server was not used'; exit 1; fi

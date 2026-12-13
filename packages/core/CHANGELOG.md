@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+## [0.1.564] — 2026-12-13
+### Added
+- OpenSSF Best Practices badge (project 18086) in `README.md`.
+- `GOVERNANCE.md`: members with access, roles, how escalated permissions are granted, policy for project secrets and credentials (OpenSSF Best Practices / Baseline).
+- `SECURITY.md`: "Dependency findings (policy)" - thresholds, release gate, licences, what is not covered yet.
+- `docs/guide/19-threat-model.md`: actors and actions, assets, attack surface with measures, likeliest and most dangerous threats, limits.
+- `docs/guide/18-releases.md`: "How to check that a release is genuine" (provenance, signatures, SBOM, tag).
+### Changed
+- `.github/workflows/release.yml`: `npm audit --omit=dev --audit-level=high` runs before publishing (the same gate as on pull requests).
+- Guides brought up to date: restore statuses and exit codes (`10-operations.md`), erasure states, register, `--resume`, admin section (`04-security.md`), change feed and `onPage` (`09-workshop.md`), PostgreSQL and MariaDB jobs in CI (`11-development.md`).
+
+## [0.1.563] — 2026-12-13
+### Changed
+- Dockerfiles (`Dockerfile`, `templates/app/Dockerfile`): no `npm install` fallback any more - the lock file is required and the image is built with `npm ci` (OpenSSF Scorecard "Pinned-Dependencies": the two npm commands without a hash). The `README` of the template says to commit `package-lock.json`.
+- README stack block: MariaDB, unpdf, libheif-js, multer, express-session and cors added (they were in the packages but not in the table).
+
+## [0.1.562] — 2026-12-12
+### Added
+- CI: jobs `postgres` (`postgres:17-alpine`) and `mariadb` (`mariadb:11`) run the driver tests, including the shared driver contract, against real servers on every push and pull request; a skipped test fails the job (the server was not used).
+- `docs/guide/db-matrix.md`: compatibility matrix subsystem x database (`supported | limited | experimental | no`) with the proving test and the reason; the guard test `db-matrix.test.js` checks it against the tests and the synchronous-call counter.
+
 ## [0.1.561] — 2026-12-12
 ### Added
 - `database.transactional(db, work)` and `database.afterCommit(fn)`: side effects that run only after the outermost COMMIT (nothing runs on rollback; a failing callback does not undo the change and goes to `setAfterCommitErrorHandler`). Entity hooks `afterCommitCreate/afterCommitUpdate/afterCommitDelete`; the existing `before*/after*` hooks stay inside the transaction (documented).

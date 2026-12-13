@@ -10,7 +10,7 @@ cp -r templates/app ../my-new-app && cd ../my-new-app     # или скопир�
 # 2. порт: server.port в app.config.js — следующий свободный 9N02 (схема портов — «Конфигурация»)
 # 3. ядро: "@das-forge/core" в package.json — диапазон выпущенной версии (^0.2.0).
 #    Пока ядра нет в npm, подставьте путь: "file:../das-forge-core/packages/core"
-npm install
+npm install                                                      # создаёт package-lock.json: закоммитьте его, Dockerfile собирает образ командой `npm ci`
 npm run cli -- config check
 npm start             # https://127.0.0.1:9902; пароль первого администратора — в баннере и в data/first-run-admin.txt
 npm test

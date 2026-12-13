@@ -44,6 +44,8 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # The same dependency gate as on pull requests: a release is not published with a high or critical finding.
+      - run: npm audit --omit=dev --audit-level=high
       - name: Show what will be published
         run: npm pack --workspace=@das-forge/core --dry-run
       - name: Publish to npm
