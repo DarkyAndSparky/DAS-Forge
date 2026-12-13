@@ -6,6 +6,26 @@
 
 ## [Unreleased]
 
+## [0.1.568] — 2026-12-14
+### Changed
+- `.github/workflows/scorecard.yml`: manual run (`workflow_dispatch`, no inputs) so the score can be refreshed right after a setting or the `SCORECARD_TOKEN` secret changes.
+
+## [0.1.567] — 2026-12-13
+### Added
+- `packages/core/test/csv-property.test.js`: property tests (fast-check) for the CSV module with a plain static import - escape/undo agree, an escaped text is never a formula, reading arbitrary text only fails with `CsvError`, write-then-read keeps the row count. The only earlier fast-check test imported the library dynamically inside `try/catch`; the OpenSSF Scorecard "Fuzzing" check reported no fuzzer (to be seen on its next run).
+### Changed
+- `.github/workflows/scorecard.yml`: `repo_token` is the secret `SCORECARD_TOKEN` when it exists (a fine-grained token with read-only Administration), otherwise the default token. The default token cannot read classic branch protection, so "Branch-Protection" ended with an internal error. `docs/guide/18-releases.md` says how to create the token.
+
+## [0.1.566] — 2026-12-13
+### Added
+- OpenSSF Baseline badge (level 1) next to the Best Practices badge in `README.md`.
+
+## [0.1.565] — 2026-12-13
+### Added
+- CI (`security.yml`): job `rust-deps` (cargo-deny on the desktop client: RustSec vulnerabilities in the whole tree, licences, crate sources; settings in `templates/client/src-tauri/deny.toml`) and job `npm licenses` (production packages must have an MIT-compatible licence; LGPL of sharp's libvips and libheif-js is allowed on purpose). Not run locally (no network in the build sandbox): the first run on GitHub may need the licence list adjusted.
+### Changed
+- `SECURITY.md`: dependency policy describes the two new checks and their limits.
+
 ## [0.1.564] — 2026-12-13
 ### Added
 - OpenSSF Best Practices badge (project 18086) in `README.md`.

@@ -46,6 +46,34 @@ jobs:
       # Packages may only come from the npm registry over HTTPS (a swapped URL in the lock file is a classic attack).
       - run: npx --yes lockfile-lint@5.1.1 --path package-lock.json --type npm --allowed-hosts npm --validate-https --validate-integrity
 
+  # Licences of production npm packages. Everything MIT-compatible passes; weak copyleft (LGPL) is listed on purpose:
+  # sharp's libvips and libheif-js are LGPL and are used as separate libraries, not copied into our code.
+  licenses:
+    name: npm licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx --yes license-checker-rseidelsohn@5.0.1 --production --excludePrivatePackages --onlyAllow "MIT;MIT-0;Apache-2.0;BSD-2-Clause;BSD-3-Clause;ISC;0BSD;BlueOak-1.0.0;Unlicense;MPL-2.0;LGPL-3.0;LGPL-3.0-or-later"
+
+  # Rust crates of the desktop client: known vulnerabilities, licences, sources (settings: templates/client/src-tauri/deny.toml).
+  rust-deps:
+    name: Rust dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: templates/client/src-tauri/Cargo.toml
+          command: check advisories licenses sources
+          command-arguments: --config templates/client/src-tauri/deny.toml
+
   codeql:
     name: CodeQL
     runs-on: ubuntu-latest

@@ -32,11 +32,11 @@ Out of scope: vulnerabilities in third-party packages that are already public (r
 
 ## Dependency findings (policy)
 
-- Every pull request runs `npm audit --omit=dev --audit-level=high` and `npm audit signatures` (`.github/workflows/security.yml`). A finding of high or critical severity in a production dependency fails the check, and `main` does not accept a change with a failing check. Dependabot proposes updates for npm, Cargo, Docker and GitHub Actions.
+- Every pull request runs `npm audit --omit=dev --audit-level=high` and `npm audit signatures` (`.github/workflows/security.yml`). A finding of high or critical severity in a production dependency fails the check, and `main` does not accept a change with a failing check. Dependabot proposes updates for npm, Cargo, Docker and GitHub Actions. The Rust crates of the desktop client are checked with cargo-deny (RustSec vulnerabilities in the whole tree, licences, crate sources; `templates/client/src-tauri/deny.toml`) and the licences of production npm packages with license-checker (`security.yml`, jobs `rust-deps` and `npm licenses`).
 - Target for fixing: critical and high in 30 days (the same as for our own code), medium in 90 days, low when convenient. A finding that does not apply to the project (the vulnerable function is not reachable, or the advisory is only an "unmaintained" notice) is not hidden: it is recorded with the reason in `packages/core/CHANGELOG.md`.
 - A release is not published while the dependency check fails (`release.yml` runs the lint, type check, tests and the same `npm audit` before it publishes anything).
 - Licences: dependencies must be compatible with MIT; a new dependency with a copyleft or unknown licence is raised in the pull request and decided by the maintainer before merging.
-- Not covered yet: Rust dependencies of the desktop client are followed by Dependabot and the OpenSSF Scorecard, but are not a blocking CI check; the licence rule is applied by review, not by a tool.
+- Known limits: "unmaintained" notices are checked only for crates the client names itself (the Tauri tree carries several that are not vulnerabilities); weak copyleft (LGPL: sharp's libvips and libheif-js) is allowed on purpose because these are separate libraries, not copied into our code; anything else with an unlisted licence fails the check and is decided by the maintainer.
 
 ## Safe harbour
 
