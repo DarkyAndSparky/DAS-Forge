@@ -30,6 +30,14 @@ In scope: the code in `packages/core`, the application template (`templates/app`
 
 Out of scope: vulnerabilities in third-party packages that are already public (report them upstream; the core's dependency check and Dependabot follow them), findings that need a compromised server or administrator account, missing hardening that is documented as the operator's job (`docs/guide/10-operations.md`), denial of service by sheer traffic volume.
 
+## Dependency findings (policy)
+
+- Every pull request runs `npm audit --omit=dev --audit-level=high` and `npm audit signatures` (`.github/workflows/security.yml`). A finding of high or critical severity in a production dependency fails the check, and `main` does not accept a change with a failing check. Dependabot proposes updates for npm, Cargo, Docker and GitHub Actions.
+- Target for fixing: critical and high in 30 days (the same as for our own code), medium in 90 days, low when convenient. A finding that does not apply to the project (the vulnerable function is not reachable, or the advisory is only an "unmaintained" notice) is not hidden: it is recorded with the reason in `packages/core/CHANGELOG.md`.
+- A release is not published while the dependency check fails (`release.yml` runs the lint, type check, tests and the same `npm audit` before it publishes anything).
+- Licences: dependencies must be compatible with MIT; a new dependency with a copyleft or unknown licence is raised in the pull request and decided by the maintainer before merging.
+- Not covered yet: Rust dependencies of the desktop client are followed by Dependabot and the OpenSSF Scorecard, but are not a blocking CI check; the licence rule is applied by review, not by a tool.
+
 ## Safe harbour
 
 Good-faith research that follows this policy will not be pursued. Please give a reasonable time to fix before disclosing details.

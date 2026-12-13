@@ -10,18 +10,18 @@
 #   * argon2 / sharp native binaries load on this base (glibc, Debian slim);
 #     npm >= 11 may block argon2's install script: see the `install-scripts
 #     approve` line;
-#   * package-lock.json is committed (the build falls back to `npm install`
-#     without one, which is NOT reproducible).
+#   * package-lock.json is committed (the build needs it: `npm ci`).
 
 # Base image pinned by digest (OpenSSF Scorecard); Dependabot (docker) bumps tag and digest together.
 ARG NODE_IMAGE=node:26-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
-COPY package.json package-lock.json* ./
+# The lock file is required: `npm ci` installs exactly what it pins (hashes included). There is no `npm install` fallback - it would not be reproducible.
+COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY examples/workshop/package.json examples/workshop/
-RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi \
- && npm install-scripts approve argon2 \
+RUN npm ci --omit=dev
+RUN npm install-scripts approve argon2 \
  && npm rebuild argon2 \
  && rm -rf node_modules/typescript node_modules/@typescript
 # typescript is a development tool that npm keeps as an optional dependency: the app never loads it, and its Go compiler binary only adds scanner findings
