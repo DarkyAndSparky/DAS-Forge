@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [0.1.577] — 2026-12-14
+### Fixed
+- Supervisor: a `stop` that arrived while a `restart` was waiting for the old child to exit did not cancel the restart, so the application came back (the flaky test "the web token may restart but not stop or start" on a loaded CI machine). `stop` now clears the pending start; new test.
+- `cflite.yml`: ClusterFuzzLite refused `sanitizer: none` (it accepts only address, memory, undefined, coverage); it is now `address`. The job is still experimental.
+- Test `test-template-script`: the application template and the workshop must use the same MAJOR version of the shared packages, not the same patch (Dependabot bumps the workshop only; this broke the Dependabot pull request with i18next 27.2.12).
+
 ## [0.1.576] — 2026-12-14
 ### Added
 - Rust client checks: CI job `Rust client (fmt, clippy, test)` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, with a placeholder icon made in the job), separate security job `CodeQL (Rust)` (build mode none), and two unit tests in `src-tauri/src/lib.rs` (the system store refuses every key but `session`). The Rust code was formatted with rustfmt. Neither new job has run on GitHub yet.

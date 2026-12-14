@@ -129,6 +129,15 @@ describe('roles, lockout and files check', () => {
     await expect(supervisorRequest(dir, 'start', web)).rejects.toMatchObject({ code: 'SUPERVISOR_FORBIDDEN' });
     await supervisorRequest(dir, 'stop'); await waitFor(async () => (await supervisorRequest(dir, 'status')).state === 'stopped');
   });
+  it('a stop that arrives while a restart is in progress cancels the restart', async () => {
+    const { s } = make({ command: [process.execPath, app()], stopTimeoutMs: 2000 });
+    await s.run(); const dir = s.paths.dir;
+    await supervisorRequest(dir, 'restart'); // the old child is told to stop, the new one is not started yet
+    await supervisorRequest(dir, 'stop');
+    await waitFor(async () => (await supervisorRequest(dir, 'status')).state === 'stopped');
+    await new Promise((r) => setTimeout(r, 300)); // the child must not come back
+    expect((await supervisorRequest(dir, 'status')).state).toBe('stopped');
+  });
   it('the web role may stop when allowWebStop is on', async () => {
     const { s } = make({ command: [process.execPath, app()], allowWebStop: true });
     await s.run(); await supervisorRequest(s.paths.dir, 'stop', { tokenName: 'web.token' });

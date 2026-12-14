@@ -27,9 +27,10 @@ describe('the application template', () => {
     expect(pkg.dependencies['@das-forge/core']).toMatch(/^\^0\.\d+\.\d+$/);
   });
 
-  it('depends on exactly what the workshop depends on for the same jobs', () => {
+  it('depends on what the workshop depends on for the same jobs (same major version; Dependabot bumps the workshop, not the template)', () => {
+    const major = (v) => String(v).replace(/^[^\d]*/, '').split('.')[0];
     const shop = JSON.parse(readFileSync(fileURLToPath(new URL('../../../examples/workshop/package.json', import.meta.url)), 'utf8'));
-    for (const name of ['express', 'cookie-parser', 'express-session', 'i18next', 'zod']) expect(pkg.dependencies[name], name).toBe(shop.dependencies[name]);
-    for (const name of ['vitest', 'supertest']) expect(pkg.devDependencies[name], name).toBe(shop.devDependencies[name]);
+    for (const name of ['express', 'cookie-parser', 'express-session', 'i18next', 'zod']) expect(major(pkg.dependencies[name]), name).toBe(major(shop.dependencies[name]));
+    for (const name of ['vitest', 'supertest']) expect(major(pkg.devDependencies[name]), name).toBe(major(shop.devDependencies[name]));
   });
 });

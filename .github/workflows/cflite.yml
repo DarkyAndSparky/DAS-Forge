@@ -31,7 +31,7 @@ jobs:
         uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
         with:
           language: javascript
-          sanitizer: none   # Jazzer.js supports no sanitizers
+          sanitizer: address   # ClusterFuzzLite accepts only address, memory, undefined and coverage ("none" is refused); Jazzer.js has no sanitizers of its own
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Run the fuzz targets
         uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
@@ -39,4 +39,4 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           fuzz-seconds: 120
           mode: code-change
-          sanitizer: none
+          sanitizer: address
