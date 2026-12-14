@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.1.578] — 2026-12-14
+### Removed
+- ClusterFuzzLite job `cflite.yml` and `.clusterfuzzlite/`: the first real run showed it cannot fuzz JavaScript (it refuses `sanitizer: none`, and with a sanitizer the build stops with "JavaScript projects cannot be fuzzed with sanitizers"). The CSV fuzz target runs through Jazzer.js directly (`fuzz.yml`).
+
 ## [0.1.577] — 2026-12-14
 ### Fixed
 - Supervisor: a `stop` that arrived while a `restart` was waiting for the old child to exit did not cancel the restart, so the application came back (the flaky test "the web token may restart but not stop or start" on a loaded CI machine). `stop` now clears the pending start; new test.
