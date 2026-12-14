@@ -4,6 +4,7 @@
 # commit hashes (the comment names the tag); Dependabot updates both.
 name: Scorecard
 on:
+  workflow_dispatch:     # manual run (Actions -> Scorecard -> Run workflow), no inputs
   branch_protection_rule:
   push:
     branches: [main]
@@ -28,6 +29,10 @@ jobs:
           persist-credentials: false
       - uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
         with:
+          # Classic branch protection can be read only with a personal token (the default workflow token cannot): a fine-grained
+          # token with read-only "Administration" on this repository, stored as the secret SCORECARD_TOKEN. Without the secret the
+          # default token is used and "Branch-Protection" ends with an error. The token is used only by this workflow (push to main, schedule).
+          repo_token: ${{ secrets.SCORECARD_TOKEN || github.token }}
           results_file: results.sarif
           results_format: sarif
           publish_results: true

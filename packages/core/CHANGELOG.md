@@ -6,6 +6,40 @@
 
 ## [Unreleased]
 
+## [0.1.571] — 2026-12-14
+### Changed
+- Client token storage (audit block C1): sign-out waits until the token is really deleted and raises a failed deletion; write/delete errors are shown in the window (banner) and no longer swallowed; three modes `secure`, `insecure-fallback` (only with the person's agreement), `not-persistent` (default without a system store: memory only, an older copy in localStorage is wiped); the write is flushed when the window closes. Android: documented limit (no Keystore plugin).
+
+## [0.1.570] — 2026-12-14
+### Fixed
+- CI job `Rust dependencies`: cargo-deny failed the licence check because the client crate `das-client` had no licence. `Cargo.toml` now says `license = "MIT"` (same as the project) and `publish = false`.
+### Changed
+- Client `storage.js`: groundwork for the token-storage block (`StorageError`, `chooseStorage`, `flush()` now rejects when a write or delete failed, `onError`). Not wired into the interface yet.
+
+## [0.1.569] — 2026-12-14
+### Fixed
+- CI job `Rust dependencies`: `--config` was passed after the subcommand and cargo-deny refused it ("unexpected argument '--config'"); it is now a global option in `arguments`.
+
+## [0.1.568] — 2026-12-14
+### Changed
+- `.github/workflows/scorecard.yml`: manual run (`workflow_dispatch`, no inputs) so the score can be refreshed right after a setting or the `SCORECARD_TOKEN` secret changes.
+
+## [0.1.567] — 2026-12-13
+### Added
+- `packages/core/test/csv-property.test.js`: property tests (fast-check) for the CSV module with a plain static import - escape/undo agree, an escaped text is never a formula, reading arbitrary text only fails with `CsvError`, write-then-read keeps the row count. The only earlier fast-check test imported the library dynamically inside `try/catch`; the OpenSSF Scorecard "Fuzzing" check reported no fuzzer (to be seen on its next run).
+### Changed
+- `.github/workflows/scorecard.yml`: `repo_token` is the secret `SCORECARD_TOKEN` when it exists (a fine-grained token with read-only Administration), otherwise the default token. The default token cannot read classic branch protection, so "Branch-Protection" ended with an internal error. `docs/guide/18-releases.md` says how to create the token.
+
+## [0.1.566] — 2026-12-13
+### Added
+- OpenSSF Baseline badge (level 1) next to the Best Practices badge in `README.md`.
+
+## [0.1.565] — 2026-12-13
+### Added
+- CI (`security.yml`): job `rust-deps` (cargo-deny on the desktop client: RustSec vulnerabilities in the whole tree, licences, crate sources; settings in `templates/client/src-tauri/deny.toml`) and job `npm licenses` (production packages must have an MIT-compatible licence; LGPL of sharp's libvips and libheif-js is allowed on purpose). Not run locally (no network in the build sandbox): the first run on GitHub may need the licence list adjusted.
+### Changed
+- `SECURITY.md`: dependency policy describes the two new checks and their limits.
+
 ## [0.1.564] — 2026-12-13
 ### Added
 - OpenSSF Best Practices badge (project 18086) in `README.md`.

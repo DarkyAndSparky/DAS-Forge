@@ -58,12 +58,12 @@
 
 | Пункт | Что сделать |
 |---|---|
-| `Branch-Protection` | шаг 2 выше: набор правил для `main` и `dev` (запрет прямой записи, обязательный pull request, зелёные проверки) |
+| `Branch-Protection` | шаг 2 выше: набор правил для `main` и `dev` (запрет прямой записи, обязательный pull request, зелёные проверки). Scorecard читает только **классическое** правило (*Settings → Branches*) и только личным токеном: создайте fine-grained токен (*Settings → Developer settings → Personal access tokens*), репозиторий `DAS-Forge`, право *Administration: Read-only*, и сохраните его секретом `SCORECARD_TOKEN` (*Settings → Secrets and variables → Actions*). Без секрета пункт заканчивается ошибкой «some github tokens can't read classic branch protection rules» |
 | `Code-Review` | при работе в одиночку полностью не получить: Scorecard считает одобренные другим человеком pull request'ы; можно включить обязательное одобрение у второго аккаунта |
 | `CII-Best-Practices` | анкета на bestpractices.dev (бесплатно), потом значок |
 | `Signed-Releases`, `Packaging` | появятся после первого выпуска по тегу `v0.2.0` |
 | `Maintained` | растёт сам: репозиторий должен прожить 90 дней |
-| `Fuzzing` | не планируется |
+| `Fuzzing` | тесты свойств на `fast-check` с обычным `import` (`packages/core/test/csv-property.test.js`); Scorecard ищет такие тесты |
 | `Pinned-Dependencies` (остаток) | образ Docker по дайджесту и `npx`-инструменты по точной версии: Dependabot предлагает обновления, когда они закреплены |
 
 ## Часть 2. Обычный выпуск ядра

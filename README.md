@@ -9,7 +9,7 @@
 
 <p align="center">
   Общая платформа для внутренних приложений: безопасность, администрирование, переводы и оформление — один раз, в ядре.<br>
-  Документация для версии ядра <b><!--core-version-->0.1.564<!--/core-version--></b>
+  Документация для версии ядра <b><!--core-version-->0.1.571<!--/core-version--></b>
 </p>
 
 <p align="center">
@@ -17,6 +17,7 @@
   <a href="https://github.com/DarkyAndSparky/DAS-Forge/actions/workflows/security.yml"><img alt="security" src="https://img.shields.io/github/actions/workflow/status/DarkyAndSparky/DAS-Forge/security.yml?branch=main&label=security&style=flat-square"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/DarkyAndSparky/DAS-Forge"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/DarkyAndSparky/DAS-Forge/badge"></a>
   <a href="https://www.bestpractices.dev/projects/18086"><img alt="OpenSSF Best Practices" src="https://www.bestpractices.dev/projects/18086/badge"></a>
+  <a href="https://www.bestpractices.dev/projects/18086"><img alt="OpenSSF Baseline" src="https://www.bestpractices.dev/projects/18086/baseline"></a>
   <img alt="version" src="https://img.shields.io/github/package-json/v/DarkyAndSparky/DAS-Forge?filename=packages%2Fcore%2Fpackage.json&label=core&style=flat-square&color=0f766e">
   <img alt="license" src="https://img.shields.io/github/license/DarkyAndSparky/DAS-Forge?style=flat-square&color=blue">
   <img alt="last commit" src="https://img.shields.io/github/last-commit/DarkyAndSparky/DAS-Forge?style=flat-square">

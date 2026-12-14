@@ -153,6 +153,7 @@ export function createClient({ fetch: doFetch, storage, clientName = 'das-client
     async signOut() {
       try { await call('POST', '/device/logout'); } catch { /* the token may be gone already */ }
       forget();
+      await storage.flush?.(); // a failed deletion of the token is raised, not swallowed
     },
   };
 }
