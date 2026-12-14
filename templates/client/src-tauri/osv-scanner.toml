@@ -1,0 +1,7 @@
+# Read by the OpenSSF Scorecard "Vulnerabilities" check (OSV-Scanner) next to Cargo.lock.
+# RUSTSEC-2026-0543 (chrono) is an "unmaintained" notice, not a vulnerability. The crate comes in through Tauri
+# (tauri-utils -> serde_with) and cannot be removed by this project. Review when Tauri is updated.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+ignoreUntil = 2027-06-01
+reason = "Unmaintained notice for chrono, pulled in by Tauri; no known vulnerability. Re-check on the next Tauri update."

@@ -1,0 +1,42 @@
+# The same CSV fuzz target through ClusterFuzzLite. EXPERIMENTAL: ClusterFuzzLite's own documentation lists no JavaScript
+# (its code shares OSS-Fuzz's, where JavaScript is supported through Jazzer.js), so whether it builds is only known from the
+# first run. `continue-on-error` keeps a failure here from turning a pull request red; remove it (and add the job to the
+# required checks) after the first green run, or delete this file and .clusterfuzzlite/ if it never works. The reliable job
+# is fuzz.yml (Jazzer.js directly). The action is pinned to a commit hash (tag v1, taken from a cached API copy);
+# Dependabot updates it.
+name: ClusterFuzzLite
+on:
+  pull_request:
+    paths:
+      - 'packages/core/src/csv/**'
+      - 'fuzz/**'
+      - '.clusterfuzzlite/**'
+      - '.github/workflows/cflite.yml'
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: cflite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: ClusterFuzzLite fuzzing (experimental)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - name: Build the fuzz targets
+        uses: google/clusterfuzzlite/actions/build_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          language: javascript
+          sanitizer: none   # Jazzer.js supports no sanitizers
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Run the fuzz targets
+        uses: google/clusterfuzzlite/actions/run_fuzzers@884713a6c30a92e5e8544c39945cd7cb630abcd1 # v1
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fuzz-seconds: 120
+          mode: code-change
+          sanitizer: none

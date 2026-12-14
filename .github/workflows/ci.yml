@@ -124,3 +124,30 @@ jobs:
           set -o pipefail
           npm test --workspace @das-forge/db-mariadb 2>&1 | tee maria-test.log
           if grep -Eq '[0-9]+ skipped' maria-test.log; then echo '::error::some MariaDB tests were skipped: the server was not used'; exit 1; fi
+
+  rust:
+    name: Rust client (fmt, clippy, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tauri system libraries (Linux)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libsecret-1-dev
+      - name: Formatting
+        working-directory: templates/client/src-tauri
+        run: cargo fmt --check
+      # The repository keeps no app icons (they are made per application with `tauri icon`); the build needs one, so a plain
+      # placeholder is made here, only in this job.
+      - name: Placeholder icon
+        working-directory: templates/client/src-tauri
+        run: |
+          mkdir -p icons
+          python3 -c "import struct,zlib;w=h=32;raw=b''.join(b'\\x00'+b'\\x20\\x40\\x80\\xff'*w for _ in range(h));c=lambda t,d:struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff);open('icons/icon.png','wb').write(b'\\x89PNG\\r\\n\\x1a\\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+c(b'IDAT',zlib.compress(raw))+c(b'IEND',b''))"
+      - name: Clippy
+        working-directory: templates/client/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests
+        working-directory: templates/client/src-tauri
+        run: cargo test --locked

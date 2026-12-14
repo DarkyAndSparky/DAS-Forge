@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+## [0.1.576] — 2026-12-14
+### Added
+- Rust client checks: CI job `Rust client (fmt, clippy, test)` (`cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, with a placeholder icon made in the job), separate security job `CodeQL (Rust)` (build mode none), and two unit tests in `src-tauri/src/lib.rs` (the system store refuses every key but `session`). The Rust code was formatted with rustfmt. Neither new job has run on GitHub yet.
+
+## [0.1.575] — 2026-12-14
+### Added
+- CSV fuzzing, both ways: `fuzz.yml` (Jazzer.js directly, the reliable one) stays, and ClusterFuzzLite is back as an experimental job (`cflite.yml`, `.clusterfuzzlite/`, `continue-on-error`) over the same target; its code shares OSS-Fuzz's infrastructure, where `javascript` is a language, although its own documentation does not describe JavaScript. The fuzz target loads the CSV module from the repository or from the copy beside it.
+
+## [0.1.574] — 2026-12-14
+### Fixed
+- CSV fuzzing: ClusterFuzzLite does not support JavaScript (its language list has none), so `.clusterfuzzlite/` and `cflite.yml` are removed. `.github/workflows/fuzz.yml` runs Jazzer.js 4.0.0 directly through npx (pull requests that touch the CSV module, weekly, by hand). The fuzz target loads the module from the repository.
+
+## [0.1.573] — 2026-12-14
+### Added
+- Fuzzing of the CSV reader: Jazzer.js target `fuzz/csv.fuzz.cjs`, ClusterFuzzLite files in `.clusterfuzzlite/` and the workflow `.github/workflows/cflite.yml` (pull requests that touch the CSV module, and by hand). Not run yet on GitHub; keep it out of the required checks until it has passed once. The OpenSSF Scorecard "Fuzzing" check counts ClusterFuzzLite.
+- `templates/client/src-tauri/osv-scanner.toml`: the chrono "unmaintained" notice RUSTSEC-2026-0543 (via Tauri) is listed as ignored until 2027-06-01 with a reason, so the Scorecard Vulnerabilities check stops counting it.
+
+## [0.1.572] — 2026-12-14
+### Changed
+- Internal plan: the 432 synchronous database calls are sorted into three groups with an order for converting them (D3.1 in `docs/internal/open-work.md`). No code changed.
+
 ## [0.1.571] — 2026-12-14
 ### Changed
 - Client token storage (audit block C1): sign-out waits until the token is really deleted and raises a failed deletion; write/delete errors are shown in the window (banner) and no longer swallowed; three modes `secure`, `insecure-fallback` (only with the person's agreement), `not-persistent` (default without a system store: memory only, an older copy in localStorage is wiped); the write is flushed when the window closes. Android: documented limit (no Keystore plugin).
