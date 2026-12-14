@@ -1,0 +1,37 @@
+# Fuzzing of the CSV reader with Jazzer.js (coverage-guided, libFuzzer inside). Runs on pull requests that touch the CSV
+# module or the fuzz files, weekly, and by hand. Jazzer.js is fetched by npx at a pinned version (it is not a dependency of
+# the repository). Not executed by its author (no network in the dev sandbox): the first run on GitHub is the first run,
+# so this job is NOT in the required checks until it has been green once. Details: docs/guide/11-development.md.
+name: Fuzzing
+on:
+  pull_request:
+    paths:
+      - 'packages/core/src/csv/**'
+      - 'fuzz/**'
+      - '.github/workflows/fuzz.yml'
+  schedule:
+    - cron: '41 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzzing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  csv:
+    name: Jazzer.js fuzzing (CSV)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .nvmrc
+      - name: Fuzz the CSV reader (2 minutes; 10 on schedule)
+        run: |
+          seconds=120
+          if [ "${{ github.event_name }}" = "schedule" ]; then seconds=600; fi
+          npx --yes --package @jazzer.js/core@4.0.0 jazzer fuzz/csv.fuzz.cjs -i packages/core/src/csv -- -max_total_time=$seconds

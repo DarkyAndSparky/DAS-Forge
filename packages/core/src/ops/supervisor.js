@@ -141,7 +141,8 @@ export function createSupervisor(o) {
   }
 
   async function start() { if (child || state === 'stopping') return; crashes = 0; recent = []; await launch(); }
-  async function stop(reason = 'manual') { clearTimers(); if (!child) { set('stopped'); return; } await terminate(reason); }
+  // a stop that arrives while a restart is waiting for the old child to exit cancels the restart (otherwise the child comes back)
+  async function stop(reason = 'manual') { clearTimers(); wantStart = false; if (!child) { set('stopped'); return; } await terminate(reason); }
   async function restart() {
     clearTimers();
     if (!child) { crashes = 0; recent = []; await launch(); return; }

@@ -69,3 +69,30 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running the application");
 }
+
+#[cfg(all(test, any(windows, target_os = "macos", target_os = "linux")))]
+mod tests {
+    use super::*;
+
+    // Only the one fixed name may reach the system store; anything else is refused before the store is touched.
+    #[test]
+    fn refuses_any_key_but_the_session() {
+        for key in ["", "other", "Session", "session ", "../session"] {
+            assert_eq!(
+                entry(key).err().as_deref(),
+                Some("unknown key"),
+                "key {key:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_commands_refuse_a_foreign_key_too() {
+        assert_eq!(secret_get("x".into()), Err("unknown key".to_string()));
+        assert_eq!(
+            secret_set("x".into(), "v".into()),
+            Err("unknown key".to_string())
+        );
+        assert_eq!(secret_delete("x".into()), Err("unknown key".to_string()));
+    }
+}
