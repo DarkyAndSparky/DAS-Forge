@@ -1,18 +1,24 @@
 import { createClient, localStorageBackend, ClientError } from './api.js';
-import { secureStorage } from './storage.js';
+import { chooseStorage } from './storage.js';
 import { t as tr } from './i18n.js';
 
 const VERSION = '0.1.0';
 // In Tauri the request is sent from Rust (no browser CORS); in a plain browser the normal fetch is used.
 const tauriFetch = globalThis.__TAURI__?.http?.fetch;
-// The device token goes to the system store (Windows Credential Manager and the like); without it (a phone, a plain browser) it stays in localStorage.
+// The device token goes to the system store (Windows Credential Manager and the like). Without it (a phone, a plain browser) it is kept in memory only
+// (the next start asks to sign in again) unless the person agrees to keep it in localStorage.
 const plainStorage = localStorageBackend();
-const systemStorage = globalThis.__TAURI__?.core?.invoke ? await secureStorage({ invoke: globalThis.__TAURI__.core.invoke, storage: plainStorage }) : null;
+const INSECURE_KEY = 'das-client-insecure-ok';
+const insecureOk = () => { try { return globalThis.localStorage.getItem(INSECURE_KEY) === '1'; } catch { return false; } };
+const chosen = await chooseStorage({
+  invoke: globalThis.__TAURI__?.core?.invoke, plain: plainStorage, allowInsecure: insecureOk(),
+  onError: () => showStorageBanner(),
+});
 const client = createClient({
   fetch: tauriFetch
     ? (url, init) => tauriFetch(url, globalThis.__DAS_INSECURE_DEV__ ? { ...init, danger: { acceptInvalidCerts: true, acceptInvalidHostnames: true } } : init)
     : (url, init) => fetch(url, init),
-  storage: systemStorage ?? plainStorage,
+  storage: chosen.storage,
   clientVersion: VERSION,
   platform: /android/i.test(navigator.userAgent) ? 'android' : 'desktop',
 });
@@ -62,6 +68,17 @@ async function applyBranding() {
 globalThis.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (themePref() === 'auto') applyBranding().catch(() => {}); });
 
 const explain = (e) => (e instanceof ClientError ? (e.code && tr(lang, e.code) !== e.code ? t(e.code) : t('serverError', { status: e.status, code: e.code ? `, ${e.code}` : '' })) : t('noConnection'));
+function showStorageBanner() {
+  if (typeof document === 'undefined' || document.getElementById('storage-banner')) return;
+  const b = document.createElement('p'); b.id = 'storage-banner'; b.className = 'error'; b.role = 'alert'; b.textContent = t('storageError');
+  document.body.prepend(b);
+}
+// Sign out and wait until the token is really gone from the store; a failed deletion is shown, not hidden.
+async function signOutChecked() {
+  try { await client.signOut(); } catch (e) { if (e?.name === 'StorageError') showStorageBanner(); else throw e; }
+  connectScreen();
+}
+globalThis.addEventListener?.('pagehide', () => { chosen.storage.flush().catch(() => {}); });
 const fail = (e) => { const p = document.querySelector('.error') ?? root.appendChild(Object.assign(document.createElement('p'), { className: 'error', role: 'alert' })); p.textContent = explain(e); };
 
 function connectScreen() {
@@ -93,7 +110,7 @@ async function licenseScreen(pending) {
   document.getElementById('ok').onclick = async () => {
     try { await client.acceptLegal(p.kind, doc.version); await start(); } catch (e) { fail(e); }
   };
-  document.getElementById('no').onclick = async () => { await client.signOut(); connectScreen(); };
+  document.getElementById('no').onclick = signOutChecked;
 }
 
 async function shell() {
@@ -122,7 +139,8 @@ async function shell() {
     } else if (tab === 'about') {
       const a = await client.about();
       body = `<h1>${t('aboutTitle')}</h1><p>${esc(a.app.name ?? t('app'))} ${esc(a.app.version ?? '')}<br>${t('core')} ${esc(a.core.name)} ${esc(a.core.version)}, ${t('license')} ${esc(a.core.license)}<br>${t('client')} ${VERSION}</p><p class="muted">${esc(a.core.repository)}</p>`;
-      body += `<p class="muted">${systemStorage ? t('tokenSystem') : t('tokenFiles')}</p>`;
+      body += `<p class="muted">${chosen.mode === 'secure' ? t('tokenSystem') : chosen.mode === 'insecure-fallback' ? t('tokenFiles') : t('tokenMemory')}</p>`;
+      if (chosen.mode === 'not-persistent') body += `<p><button id="rem">${t('storageRememberAnyway')}</button></p>`;
     } else {
       const l = await client.legalDocuments(lang);
       body = `<h1>${t('documents')}</h1><ul class="list">${l.documents.map((x) => `<li><button data-doc="${esc(x.kind)}">${esc(x.title)}</button></li>`).join('')}</ul><div id="docview"></div>`;
@@ -153,7 +171,11 @@ async function shell() {
       box().innerHTML = `<p>${t('recoveryHint')}</p><pre class="doc">${esc(codes.join('\n'))}</pre>`;
     } catch (e) { fail(e); }
   });
-  document.getElementById('out')?.addEventListener('click', async () => { await client.signOut(); connectScreen(); });
+  document.getElementById('out')?.addEventListener('click', signOutChecked);
+  document.getElementById('rem')?.addEventListener('click', () => {
+    try { globalThis.localStorage.setItem(INSECURE_KEY, '1'); } catch { /* not kept */ }
+    chosen.allowInsecure(); shell();
+  });
   document.getElementById('chg')?.addEventListener('click', async () => {
     try { await client.changePassword(document.getElementById('cur').value, document.getElementById('new').value); view(`<p>${t('passwordChanged')}</p>`); setTimeout(shell, 1500); } catch (e) { fail(e); }
   });

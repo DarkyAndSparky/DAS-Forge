@@ -67,14 +67,62 @@ describe('client template: where the device token is kept', () => {
     expect(await secureStorage({ invoke, storage: localStorageBackend(fakeLocalStorage()) })).toBeNull();
   });
 
-  it('a failing write does not throw into the application', async () => {
+  it('a failing write does not throw into the application; flush reports it', async () => {
     const ls = fakeLocalStorage();
     let fail = false;
     const invoke = async (cmd) => { if (cmd === 'secret_get') return null; if (fail) throw new Error('locked'); return null; };
     const s = await secureStorage({ invoke, storage: localStorageBackend(ls) });
     fail = true;
     expect(() => s.set({ token: 'x', expiresAt: 1 })).not.toThrow();
-    await expect(s.flush()).resolves.toBeUndefined();
+    await expect(s.flush()).rejects.toMatchObject({ name: 'StorageError', op: 'write' });
     expect(s.get().token).toBe('x'); // still valid in memory for this run
+  });
+});
+
+describe('client template: failures and modes', async () => {
+  const { chooseStorage, StorageError } = await import('../../../templates/client/ui/storage.js');
+  const { createClient } = await import('../../../templates/client/ui/api.js');
+  const failing = (fail) => { const s = fakeStore(); return { ...s, invoke: async (cmd, a) => { if (fail.has(cmd)) throw new Error('store down'); return s.invoke(cmd, a); } }; };
+
+  it('a failed delete is reported by onError and raised by flush', async () => {
+    const ls = fakeLocalStorage(); const errors = []; const fail = new Set();
+    const st = failing(fail);
+    const s = await secureStorage({ invoke: st.invoke, storage: localStorageBackend(ls), onError: (e) => errors.push(e) });
+    s.set({ server: 'https://s', token: 't', expiresAt: 1 }); await s.flush();
+    fail.add('secret_delete');
+    s.set({ server: 'https://s' });
+    await expect(s.flush()).rejects.toBeInstanceOf(StorageError);
+    expect(errors).toHaveLength(1); expect(errors[0].op).toBe('delete');
+    await s.flush(); // the failure was raised once
+  });
+
+  it('signOut surfaces a failed token deletion', async () => {
+    const ls = fakeLocalStorage(); const fail = new Set(); const st = failing(fail);
+    const storage = await secureStorage({ invoke: st.invoke, storage: localStorageBackend(ls) });
+    storage.set({ server: 'https://s', token: 't', expiresAt: 1 }); await storage.flush();
+    const client = createClient({ fetch: async () => new Response('{}', { status: 200 }), storage, clientVersion: '0', platform: 'desktop' });
+    fail.add('secret_delete');
+    await expect(client.signOut()).rejects.toBeInstanceOf(StorageError);
+  });
+
+  it('without a system store the token stays in memory only, and an old copy in localStorage is wiped', async () => {
+    const ls = fakeLocalStorage(); const plain = localStorageBackend(ls);
+    plain.set({ server: 'https://s', token: 'old', expiresAt: 1 });
+    const h = await chooseStorage({ plain });
+    expect(h.mode).toBe('not-persistent');
+    expect(ls.dump()).not.toContain('old');
+    h.storage.set({ server: 'https://s', token: 'new', expiresAt: 2 });
+    expect(h.storage.get().token).toBe('new');
+    expect(ls.dump()).not.toContain('new');
+    h.allowInsecure();
+    expect(h.mode).toBe('insecure-fallback');
+    expect(ls.dump()).toContain('new');
+    h.storage.clear(); expect(ls.dump()).not.toContain('new');
+  });
+
+  it('uses the system store when it works', async () => {
+    const ls = fakeLocalStorage(); const st = fakeStore();
+    const h = await chooseStorage({ invoke: st.invoke, plain: localStorageBackend(ls) });
+    expect(h.mode).toBe('secure');
   });
 });

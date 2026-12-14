@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+## [0.1.571] — 2026-12-14
+### Changed
+- Client token storage (audit block C1): sign-out waits until the token is really deleted and raises a failed deletion; write/delete errors are shown in the window (banner) and no longer swallowed; three modes `secure`, `insecure-fallback` (only with the person's agreement), `not-persistent` (default without a system store: memory only, an older copy in localStorage is wiped); the write is flushed when the window closes. Android: documented limit (no Keystore plugin).
+
+## [0.1.570] — 2026-12-14
+### Fixed
+- CI job `Rust dependencies`: cargo-deny failed the licence check because the client crate `das-client` had no licence. `Cargo.toml` now says `license = "MIT"` (same as the project) and `publish = false`.
+### Changed
+- Client `storage.js`: groundwork for the token-storage block (`StorageError`, `chooseStorage`, `flush()` now rejects when a write or delete failed, `onError`). Not wired into the interface yet.
+
 ## [0.1.569] — 2026-12-14
 ### Fixed
 - CI job `Rust dependencies`: `--config` was passed after the subcommand and cargo-deny refused it ("unexpected argument '--config'"); it is now a global option in `arguments`.
