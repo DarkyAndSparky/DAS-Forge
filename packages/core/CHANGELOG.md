@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.1.569] — 2026-12-14
+### Fixed
+- CI job `Rust dependencies`: `--config` was passed after the subcommand and cargo-deny refused it ("unexpected argument '--config'"); it is now a global option in `arguments`.
+
 ## [0.1.568] — 2026-12-14
 ### Changed
 - `.github/workflows/scorecard.yml`: manual run (`workflow_dispatch`, no inputs) so the score can be refreshed right after a setting or the `SCORECARD_TOKEN` secret changes.
