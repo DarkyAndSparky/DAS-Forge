@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { writeBackupArchive } from './backup-archive.js';
 import { encryptBackupFile } from './backup-crypto.js';
 import { createRemoteTarget, pruneTarget, REMOTE_KINDS } from './backup-remote.js';
+import { runHook, validateHook } from './backup-hooks.js';
 import { parseRetentionPolicy, selectExpiredByPolicy } from './retention-policy.js';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
@@ -164,6 +165,7 @@ function applyLocalRetention(destination, retentionDays, minKeep, policy = null)
  * @param {number} opts.retentionDays - integer >= 1
  * @param {number} [opts.minKeep=3] - newest copies never pruned, per destination
  * @param {string|null} [opts.retention] - thinning policy such as `1W:1D,4W:1W,12M:1M` (see retention-policy.js); when set it replaces `retentionDays` for choosing what to remove
+ * @param {{ before?: {command: string, args?: string[], timeoutSec?: number}, after?: {command: string, args?: string[], timeoutSec?: number} }|null} [opts.hooks] - own commands around the backup (see backup-hooks.js)
  * @param {string|null} [opts.encryptionKey] - passphrase (>= 16 chars): every backup is written as `backup-<ts>.zip.enc` (AES-256-GCM, see backup-crypto.js); the plain zip is removed
  * @param {string|null} [opts.uploadsDir] - when set (and the directory exists), its files are packed into every backup under `uploads/`
  */
@@ -173,6 +175,7 @@ export function createBackupJob({
   retentionDays,
   minKeep = DEFAULT_MIN_KEEP,
   retention = null,
+  hooks = null,
   uploadsDir = null,
   encryptionKey = null,
   dbFilePath = null,
@@ -192,7 +195,29 @@ export function createBackupJob({
 
   const policy = retention ? parseRetentionPolicy(retention) : null; // a bad text fails here, not at the first night's run
 
+  if (hooks?.before) validateHook(hooks.before, 'backup.hooks.before');
+  if (hooks?.after) validateHook(hooks.after, 'backup.hooks.after');
+
+  // before: a failing hook cancels the backup (nothing is written); after: runs always, its failure is logged in the error only when the backup itself succeeded.
   return async function runBackup() {
+    if (hooks?.before) await runHook(hooks.before, { label: 'backup.hooks.before', env: { DAS_BACKUP_STAGE: 'before' } });
+    let results;
+    let failure = null;
+    try {
+      results = await runBackupCore();
+    } catch (err) {
+      failure = err;
+      results = err.results ?? [];
+    }
+    if (hooks?.after) {
+      const env = { DAS_BACKUP_STAGE: 'after', DAS_BACKUP_OK: failure ? '0' : '1', DAS_BACKUP_DESTINATIONS: String(results.length), DAS_BACKUP_FAILED: String(results.filter((r) => !r.ok).length) };
+      try { await runHook(hooks.after, { label: 'backup.hooks.after', env }); } catch (hookErr) { if (!failure) throw hookErr; }
+    }
+    if (failure) throw failure;
+    return results;
+  };
+
+  async function runBackupCore() {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const results = [];
     let staged = null; // { dir, file, name } - built once for all remote targets
@@ -265,5 +290,5 @@ export function createBackupJob({
       throw err;
     }
     return results;
-  };
+  }
 }

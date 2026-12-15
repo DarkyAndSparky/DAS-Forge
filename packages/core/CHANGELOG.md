@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.1.582] — 2026-12-15
+### Added
+- `backup.hooks.before` / `backup.hooks.after`: the administrator's own commands around a backup (no shell, argument array, timeout). A failing `before` cancels the backup; `after` always runs and receives `DAS_BACKUP_OK`, `DAS_BACKUP_DESTINATIONS`, `DAS_BACKUP_FAILED`. Checked by the configuration schema.
+
 ## [0.1.581] — 2026-12-15
 ### Added
 - Backup `retention`: tiered retention policy such as `1W:1D,4W:1W,12M:1M` (units D/W/M/Y, `U` unlimited), for local and remote targets; the newest copy is never removed; invalid text fails config validation. `retentionDays` stays the simple default.

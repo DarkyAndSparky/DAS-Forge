@@ -128,6 +128,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
     destinations: appConfig.backup.destinations,
     retentionDays: appConfig.backup.retentionDays,
     retention: appConfig.backup.retention ?? null,
+    hooks: appConfig.backup.hooks ?? null,
     encryptionKey: appConfig.backup.encryptionKey ?? null,
   });
 

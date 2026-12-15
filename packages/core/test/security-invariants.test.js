@@ -25,7 +25,8 @@ describe('dangerous constructs', () => {
     // health/checks/external.js: doctor starts `<configured program> version` (rclone) with a fixed argument, no shell, 5 s limit, output cap. And in scheduler/backup-cloud.js: spawn of the `rclone` program (storage type "rclone") - no shell, fixed argument lists, the remote name checked by the schema (cannot start with "-"), timeout, output limit.
     // ops/supervisor.js: the supervisor spawns the application itself (process.execPath + a configured file, no shell, no user input).
     // health/checks/supervisor.js: on Windows doctor runs `icacls <control folder>` (fixed program name, the folder is the operator's DAS_SUPERVISOR_DIR, no shell, 5 s limit) to read the access list.
-    expect(uniq(hits(/child_process/g))).toEqual(['health/checks/external.js', 'health/checks/supervisor.js', 'media/probe.js', 'ops/supervisor.js', 'scheduler/backup-cloud.js']);
+    // scheduler/backup-hooks.js: backup.hooks - the administrator's own before/after commands from the configuration file: execFile (no shell), argument array, timeout, output cap; the command never comes from a request.
+    expect(uniq(hits(/child_process/g))).toEqual(['health/checks/external.js', 'health/checks/supervisor.js', 'media/probe.js', 'ops/supervisor.js', 'scheduler/backup-cloud.js', 'scheduler/backup-hooks.js']);
   });
   it('no md5 / sha1 digests', () => {
     // SHA-1 only to look a password up in a leaked-password list that is published as SHA-1 hashes (never to store or sign anything).
