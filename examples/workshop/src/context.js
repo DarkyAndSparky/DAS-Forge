@@ -127,6 +127,7 @@ export async function buildContext({ database: injectedDb, importDriver } = {}) 
     dbFilePath: path.resolve(REPO_ROOT, appConfig.database.file),
     destinations: appConfig.backup.destinations,
     retentionDays: appConfig.backup.retentionDays,
+    retention: appConfig.backup.retention ?? null,
     encryptionKey: appConfig.backup.encryptionKey ?? null,
   });
 

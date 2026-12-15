@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [0.1.581] — 2026-12-15
+### Added
+- Backup `retention`: tiered retention policy such as `1W:1D,4W:1W,12M:1M` (units D/W/M/Y, `U` unlimited), for local and remote targets; the newest copy is never removed; invalid text fails config validation. `retentionDays` stays the simple default.
+- Admin "Support bundle" button on the About page (`about.supportBundle`, step-up, audit `admin.support_bundle.create`), parity with the CLI command; `health.supportBundleBuffer`.
+
+### Fixed
+- Dependabot: `github/codeql-action` steps are updated in one group (CodeQL fails when `init`, `analyze` and `upload-sarif` differ in version).
+
 ## [0.1.580] — 2026-12-15
 Practices taken from Duplicati (ideas only) and Aquilum (ideas only: AGPL) — see `docs/internal/reference-projects.md`.
 ### Added

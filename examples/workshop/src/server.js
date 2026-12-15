@@ -259,6 +259,7 @@ export function createApp(ctx) {
       appName: 'workshop', appVersion: PACKAGE_VERSION,
       health: dbAsyncOnly ? snapshot(() => health.checkHealthAsync(databaseModule.asyncDb(db), { version: PACKAGE_VERSION }), null) : () => health.checkHealth(db, { version: PACKAGE_VERSION }), // the admin overview reads it synchronously
       doctor: () => health.runDoctor(buildDoctorCategories(ctx, () => db, { inProcess: true, logger, scheduler: ctx.schedulerHolder?.current ?? null })),
+      supportBundle: async () => health.buildSupportBundle({ version: PACKAGE_VERSION, collect: async () => ({ 'doctor.json': await health.runDoctor(buildDoctorCategories(ctx, () => db, { inProcess: true, logger })) }) }),
       doctorSchedule: { get: () => ctx.schedulerHolder?.doctorSchedule?.get() ?? { enabled: false, schedule: null, time: null, nextRun: null }, set: (v) => ctx.schedulerHolder.doctorSchedule.set(v) },
     }, dbFilePath: ctx.dbFilePath })
     .mount(app, { requireAuth: http.requireAuth, requirePermission: http.requirePermission });

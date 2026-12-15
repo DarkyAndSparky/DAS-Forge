@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { writeBackupArchive } from './backup-archive.js';
 import { encryptBackupFile } from './backup-crypto.js';
 import { createRemoteTarget, pruneTarget, REMOTE_KINDS } from './backup-remote.js';
+import { parseRetentionPolicy, selectExpiredByPolicy } from './retention-policy.js';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 
@@ -109,7 +110,7 @@ function safeRemove(file) {
  * not run for a month must not delete every older copy), and a file that
  * cannot be removed is skipped instead of aborting the rest.
  */
-function applyLocalRetention(destination, retentionDays, minKeep) {
+function applyLocalRetention(destination, retentionDays, minKeep, policy = null) {
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
   let entries;
   try {
@@ -135,8 +136,8 @@ function applyLocalRetention(destination, retentionDays, minKeep) {
   files.sort((a, b) => b.time - a.time);
 
   const removed = [];
-  for (const f of files.slice(minKeep)) {
-    if (f.time >= cutoff) continue;
+  const expired = policy ? selectExpiredByPolicy(files, policy, { minKeep }) : files.slice(minKeep).filter((f) => f.time < cutoff);
+  for (const f of expired) {
     try {
       unlinkSync(f.fullPath);
       removed.push(f.entry);
@@ -162,6 +163,7 @@ function applyLocalRetention(destination, retentionDays, minKeep) {
  * @param {Array} opts.destinations - from BackupConfigSchema.destinations
  * @param {number} opts.retentionDays - integer >= 1
  * @param {number} [opts.minKeep=3] - newest copies never pruned, per destination
+ * @param {string|null} [opts.retention] - thinning policy such as `1W:1D,4W:1W,12M:1M` (see retention-policy.js); when set it replaces `retentionDays` for choosing what to remove
  * @param {string|null} [opts.encryptionKey] - passphrase (>= 16 chars): every backup is written as `backup-<ts>.zip.enc` (AES-256-GCM, see backup-crypto.js); the plain zip is removed
  * @param {string|null} [opts.uploadsDir] - when set (and the directory exists), its files are packed into every backup under `uploads/`
  */
@@ -170,6 +172,7 @@ export function createBackupJob({
   destinations,
   retentionDays,
   minKeep = DEFAULT_MIN_KEEP,
+  retention = null,
   uploadsDir = null,
   encryptionKey = null,
   dbFilePath = null,
@@ -186,6 +189,8 @@ export function createBackupJob({
   if (!Number.isInteger(minKeep) || minKeep < 1) {
     throw new RangeError(`createBackupJob: minKeep must be an integer >= 1, got ${minKeep}`);
   }
+
+  const policy = retention ? parseRetentionPolicy(retention) : null; // a bad text fails here, not at the first night's run
 
   return async function runBackup() {
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -220,7 +225,7 @@ export function createBackupJob({
           await target.preflight();
           const s = await stage();
           const put = await target.put(s.file, s.name);
-          const removed = await pruneTarget(target, { retentionDays, minKeep });
+          const removed = await pruneTarget(target, { retentionDays, minKeep, policy });
           results.push({ destinationId: destination.id, ok: true, backupPath: put.location, bytes: put.bytes, sha256: put.sha256, verified: put.verified, uploadsIncluded: s.uploadsIncluded, encrypted: s.encrypted, prunedCount: removed.length });
         } catch (err) {
           results.push({ destinationId: destination.id, ok: false, error: err.message });
@@ -241,7 +246,7 @@ export function createBackupJob({
           );
         }
         const { backupPath, uploadsIncluded, encrypted } = await backupToLocal(db, destination, timestamp, uploadsDir, encryptionKey);
-        const removed = applyLocalRetention(destination, retentionDays, minKeep);
+        const removed = applyLocalRetention(destination, retentionDays, minKeep, policy);
         results.push({ destinationId: destination.id, ok: true, backupPath, uploadsIncluded, encrypted, prunedCount: removed.length });
       } catch (err) {
         results.push({ destinationId: destination.id, ok: false, error: err.message });
