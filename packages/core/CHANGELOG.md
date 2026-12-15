@@ -6,6 +6,33 @@
 
 ## [Unreleased]
 
+## [0.1.585] — 2026-12-15
+### Added
+- Sealed TOTP secrets use the format `enc:v3:<keyId>:<iv>:<tag>:<ct>` (bound to the row as v2, plus the public id of the key). After a key rotation the matching key is picked at once; a value whose key is not configured fails with `SECRET_KEY_UNKNOWN` and names the key id. `auth.keyIdOf`, `auth.sealedKeyId`, `auth.isCurrentSecret`. v1/v2 values are still read and are re-sealed to v3 at start.
+
+## [0.1.584] — 2026-12-15
+### Added
+- `registerBackupVerifyJob(scheduler, { db, backup, createAdapterFn })`: puts the scheduled check of the copies on the scheduler as the job `backup-verify` and writes each check to the audit trail (`system.backup_verify`). Wired into `examples/workshop` and `templates/app`.
+- Configuration `backup.verifySchedule` (default `30 5 * * *`, empty = off), `backup.verifyExtraSamples` (1), `backup.verifyMaxFetchMb` (512).
+
+## [0.1.583] — 2026-12-15
+### Added
+- `createBackupVerifyJob` also tests remote targets (sftp, s3, webdav, rclone): the newest copy plus `extraSamples` older ones (rotating with the day) are downloaded to a private temporary folder, verified like a local copy and deleted. `maxFetchBytes` (default 512 MiB per run) is the download budget: an older copy that does not fit is skipped and reported, a newest one that does not fit is a failure. Every check goes through `onResult`. `pickSamples` is exported for tests.
+### Changed
+- A remote destination that cannot be opened or listed is now reported as a failed check instead of being skipped silently.
+
+## [0.1.582] — 2026-12-15
+### Added
+- `backup.hooks.before` / `backup.hooks.after`: the administrator's own commands around a backup (no shell, argument array, timeout). A failing `before` cancels the backup; `after` always runs and receives `DAS_BACKUP_OK`, `DAS_BACKUP_DESTINATIONS`, `DAS_BACKUP_FAILED`. Checked by the configuration schema.
+
+## [0.1.581] — 2026-12-15
+### Added
+- Backup `retention`: tiered retention policy such as `1W:1D,4W:1W,12M:1M` (units D/W/M/Y, `U` unlimited), for local and remote targets; the newest copy is never removed; invalid text fails config validation. `retentionDays` stays the simple default.
+- Admin "Support bundle" button on the About page (`about.supportBundle`, step-up, audit `admin.support_bundle.create`), parity with the CLI command; `health.supportBundleBuffer`.
+
+### Fixed
+- Dependabot: `github/codeql-action` steps are updated in one group (CodeQL fails when `init`, `analyze` and `upload-sarif` differ in version).
+
 ## [0.1.580] — 2026-12-15
 Practices taken from Duplicati (ideas only) and Aquilum (ideas only: AGPL) — see `docs/internal/reference-projects.md`.
 ### Added

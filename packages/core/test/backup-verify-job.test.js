@@ -73,8 +73,9 @@ describe('createBackupVerifyJob (logic, with a stand-in verifier)', () => {
     const e2 = await failure(createBackupVerifyJob({ destinations: mkdest([]), createAdapterFn: () => null, verifyFn: async () => ({ ok: true, message: '' }) })());
     expect(e2 && /no backup found/.test(e2.message)).toBe(true);
   });
-  it('sftp destinations are not checked by this job', async () => {
-    const res = await createBackupVerifyJob({ destinations: [{ id: 's', type: 'sftp' }], createAdapterFn: () => null, verifyFn: async () => ({ ok: true, message: '' }) })();
-    expect(res).toEqual([]);
+  it('a remote destination with an incomplete configuration is reported, not silently skipped', async () => {
+    const e = await failure(createBackupVerifyJob({ destinations: [{ id: 's', type: 'sftp' }], createAdapterFn: () => null, verifyFn: async () => ({ ok: true, message: '' }) })());
+    expect(e.results[0]).toMatchObject({ destinationId: 's', ok: false });
+    expect(e.results[0].message).toMatch(/not reachable/);
   });
 });

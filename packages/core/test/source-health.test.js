@@ -38,6 +38,7 @@ describe('shared mechanisms have a few gateways', () => {
       'packages/core/src/media/probe.js', // ffprobe
       'packages/core/src/ops/supervisor.js', // the supervisor itself
       'packages/core/src/scheduler/backup-cloud.js', // rclone
+      'packages/core/src/scheduler/backup-hooks.js', // backup.hooks: the administrator's own before/after commands, without a shell
       'packages/db-mariadb/src/index.js', // mariadb-dump / mariadb client
       'packages/db-postgres/src/index.js', // pg_dump / pg_restore
     ]);

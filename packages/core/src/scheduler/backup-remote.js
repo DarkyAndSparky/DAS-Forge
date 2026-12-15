@@ -8,6 +8,7 @@ import { SftpDestinationConfigSchema, MountDestinationConfigSchema } from '../co
 import { resolveEnvRef } from '../logs/sinks.js';
 import { trimTrailingSlashes } from '../util/trim-slashes.js';
 import { createS3Target, createWebdavTarget, createRcloneTarget } from './backup-cloud.js';
+import { selectExpiredByPolicy } from './retention-policy.js';
 
 /**
  * Backup targets other than a plain local directory (audit L01): a mounted network share and SFTP.
@@ -306,13 +307,13 @@ export function createRemoteTarget(destination, opts = {}) {
 }
 
 /** Prunes a target by the shared retention rule; a file that cannot be removed is skipped. */
-export async function pruneTarget(target, { retentionDays, minKeep }) {
+export async function pruneTarget(target, { retentionDays, minKeep, policy = null }) {
   const files = (await target.list()).map((f) => ({
     ...f,
     time: parseTime(f.name) ?? f.mtimeMs,
   }));
   const removed = [];
-  for (const f of selectExpired(files, retentionDays, minKeep)) {
+  for (const f of policy ? selectExpiredByPolicy(files, policy, { minKeep }) : selectExpired(files, retentionDays, minKeep)) {
     try {
       await target.remove(f.name);
       removed.push(f.name);

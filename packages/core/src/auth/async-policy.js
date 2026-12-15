@@ -8,7 +8,7 @@ import {
   DICTIONARY_WORDS_KEY, DICTIONARY_FILE_KEY, parseStoredWords, planAddWords, inspectBlocklistFile,
 } from './password-dictionary.js';
 import { PASSWORD_PROFILES, PASSWORD_POLICY_KEY, baseRules, effectiveRules, nextRules } from './password-policy-store.js';
-import { keyList, isSealed, isBoundSecret, openWith, openSecret, sealSecret } from './secret-box.js';
+import { keyList, isSealed, isCurrentSecret, openWith, openSecret, sealSecret } from './secret-box.js';
 
 /**
  * The password dictionary and the password policy over `asyncDb`, and the re-sealing of TOTP secrets (ADR-0010, step 7). The rules
@@ -164,7 +164,7 @@ export async function sealExistingTotpSecretsAsync(db, encryptionKey) {
     let plain;
     if (isSealed(row.secret)) {
       try {
-        if (!isBoundSecret(row.secret)) throw new Error('v1: not bound to its row yet');
+        if (!isCurrentSecret(row.secret)) throw new Error('older format: brought to the current one below');
         openWith(row.secret, keys[0], { id: row.authenticator_id });
         continue;
       } catch {

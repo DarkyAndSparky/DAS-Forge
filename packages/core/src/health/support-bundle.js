@@ -100,6 +100,13 @@ export async function buildSupportBundle({ version, collect, now = () => new Dat
   return { entries, files, problems };
 }
 
+/** The archive in memory (for the admin download); same entries as the file variant. */
+export async function supportBundleBuffer(entries) {
+  const chunks = [];
+  for await (const c of await defaultZip.writeStream(entries)) chunks.push(Buffer.from(c));
+  return Buffer.concat(chunks);
+}
+
 /** Writes the archive; an existing file is never overwritten. */
 export async function writeSupportBundle(file, entries) {
   const stream = await defaultZip.writeStream(entries);

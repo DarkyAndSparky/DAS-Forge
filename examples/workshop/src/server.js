@@ -259,6 +259,7 @@ export function createApp(ctx) {
       appName: 'workshop', appVersion: PACKAGE_VERSION,
       health: dbAsyncOnly ? snapshot(() => health.checkHealthAsync(databaseModule.asyncDb(db), { version: PACKAGE_VERSION }), null) : () => health.checkHealth(db, { version: PACKAGE_VERSION }), // the admin overview reads it synchronously
       doctor: () => health.runDoctor(buildDoctorCategories(ctx, () => db, { inProcess: true, logger, scheduler: ctx.schedulerHolder?.current ?? null })),
+      supportBundle: async () => health.buildSupportBundle({ version: PACKAGE_VERSION, collect: async () => ({ 'doctor.json': await health.runDoctor(buildDoctorCategories(ctx, () => db, { inProcess: true, logger })) }) }),
       doctorSchedule: { get: () => ctx.schedulerHolder?.doctorSchedule?.get() ?? { enabled: false, schedule: null, time: null, nextRun: null }, set: (v) => ctx.schedulerHolder.doctorSchedule.set(v) },
     }, dbFilePath: ctx.dbFilePath })
     .mount(app, { requireAuth: http.requireAuth, requirePermission: http.requirePermission });
@@ -431,6 +432,8 @@ async function main() {
     registerOptions: { catchUp: true },
   });
   schedulerHolder.backupSchedule.apply();
+  // The check of the copies (newest local copy, a sample of the remote ones); every result goes to the audit trail.
+  schedulerModule.registerBackupVerifyJob(jobScheduler, { db, backup: appConfig.backup, createAdapterFn: databaseModule.createSqliteAdapter, logger });
   // Weekly sweep of uploads no row refers to (a crash between "file written"
   // and "row written", a deleted asset). Files younger than an hour are left alone.
   jobScheduler.registerJob('uploads-gc', '30 4 * * 0', async () => {

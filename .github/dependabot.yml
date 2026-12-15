@@ -31,6 +31,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # CodeQL needs the same version in init, analyze and upload-sarif: one pull request for all of them
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action*"]
   - package-ecosystem: docker
     directory: /
     schedule:

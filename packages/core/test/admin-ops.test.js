@@ -10,6 +10,7 @@ import { createUser } from '../src/auth/users.js';
 import { createAdmin, compareVersions, checkLatest } from '../src/admin/index.js';
 import { userVersion } from '../src/admin/sections-users.js';
 import { query, log as auditLog, ensureAuditTable } from '../src/audit/index.js';
+import * as health from '../src/health/index.js';
 
 function build(opts = {}) {
   const db = createSqliteAdapter({ file: ':memory:' });
@@ -516,6 +517,23 @@ describe('backups, logs, about sections', () => {
     r = await call(routes['POST /admin/about/doctor-schedule'], { user: admin, body: { enabled: '1', time: 'bad' } });
     expect(r.location).toBe('/admin/about?msg=bad&e=TIME_INVALID');
     expect(query(db, { action: 'admin.doctor.schedule' }).length).toBe(2);
+  });
+
+  it('about gives a support bundle as a zip download, audited, and only when the application provides it', async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'about5-'));
+    writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'app', dependencies: {} }));
+    const off = build({ about: { packageJsonPath: path.join(dir, 'package.json') } });
+    expect((await call(off.routes['GET /admin/about'], { user: admin, query: { lang: 'en' } })).body).not.toContain('/admin/about/support-bundle');
+    const supportBundle = () => health.buildSupportBundle({ version: '1.2.3', collect: async () => ({ 'doctor.json': { password: 'hunter2', ok: true } }) });
+    const { db, routes } = build({ about: { packageJsonPath: path.join(dir, 'package.json'), doctor: async () => ({ categories: [], summary: { ok: 0, warn: 0, fail: 0 } }), supportBundle } });
+    const page = await call(routes['GET /admin/about'], { user: admin, query: { lang: 'ru' } });
+    expect(page.body).toContain('/admin/about/support-bundle');
+    expect(page.body).toContain('Пакет диагностики');
+    const r = await call(routes['POST /admin/about/support-bundle'], { user: admin, body: {} });
+    expect(Buffer.isBuffer(r.body)).toBe(true);
+    expect(r.body.subarray(0, 2).toString()).toBe('PK');
+    expect(r.body.includes(Buffer.from('hunter2'))).toBe(false);
+    expect(query(db, { action: 'admin.support_bundle.create' }).length).toBe(1);
   });
 
   it('about shows the dependencies of the core next to the application ones, with their purpose', async () => {

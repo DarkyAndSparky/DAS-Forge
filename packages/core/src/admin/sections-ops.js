@@ -2,6 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { readCoreDependencies, DEPENDENCY_PURPOSE } from './dependencies.js';
 import { fetchErrorText } from '../health/checks/dependencies.js';
 import { localizeDoctor } from '../health/localize.js';
+import { supportBundleBuffer } from '../health/support-bundle.js';
 import { pickTexts } from '../i18n/overrides.js';
 import { timeHtml } from '../ui/time.js';
 import path from 'node:path';
@@ -64,7 +65,7 @@ const L = {
     e_EMAIL_UNAVAILABLE: 'Почта не настроена', e_NO_EMAIL: 'У пользователя нет адреса e-mail', e_EMAIL_FAILED: 'Письмо не удалось отправить',
     e_ACCOUNT_DISABLED: 'Учётная запись отключена', e_CONFIRM: 'Нужно подтверждение', e_FORBIDDEN: 'Действие отключено',
     health: 'Состояние', hStatus: 'Статус', hDb: 'База данных', hUptime: 'Работает', hOk: 'исправно', hBad: 'есть проблема', doctor: 'Диагностика (doctor)',
-    runDoctor: 'Запустить диагностику', doctorNever: 'Диагностика ещё не запускалась: проверяет окружение, базу, хранилища, безопасность, сертификат и почту.', doctorAt: 'Запущена',
+    runDoctor: 'Запустить диагностику', supportBundle: 'Пакет диагностики', supportBundleHint: 'Архив для обращения в поддержку: окружение, диагностика, миграции; без данных и без секретов.', doctorNever: 'Диагностика ещё не запускалась: проверяет окружение, базу, хранилища, безопасность, сертификат и почту.', doctorAt: 'Запущена',
     sOk: 'норма', sWarn: 'предупреждение', sFail: 'ошибка', category: 'Раздел', check1: 'Проверка', result: 'Результат', updCount: 'Можно обновить пакетов', updHint: 'Команда для обновления (выполняется вручную на сервере, затем перезапуск):', updNone: 'Все пакеты актуальны.', coreUpd: 'Версия ядра', coreUpdAvail: 'Вышла новая версия ядра', coreUpdCur: 'Установлена последняя версия ядра.', coreUpdAhead: 'Установленная сборка новее опубликованной (сборка для разработки).', coreUpdUnknown: 'Не удалось проверить', coreUpdPlan: 'Порядок обновления (ничего не ставится само: команды выполняет человек)', copy: 'Копировать',
   },
   en: {
@@ -114,7 +115,7 @@ const L = {
     e_EMAIL_UNAVAILABLE: 'E-mail is not configured', e_NO_EMAIL: 'This user has no e-mail address', e_EMAIL_FAILED: 'The message could not be sent',
     e_ACCOUNT_DISABLED: 'The account is disabled', e_CONFIRM: 'Confirmation required', e_FORBIDDEN: 'This action is switched off',
     health: 'Health', hStatus: 'Status', hDb: 'Database', hUptime: 'Uptime', hOk: 'ok', hBad: 'problem', doctor: 'Diagnostics (doctor)',
-    runDoctor: 'Run diagnostics', doctorNever: 'Diagnostics have not run yet: they check the environment, database, storage, security, certificate and mail.', doctorAt: 'Ran at',
+    runDoctor: 'Run diagnostics', supportBundle: 'Support bundle', supportBundleHint: 'An archive for a bug report: environment, diagnostics, migrations; no data, no secrets.', doctorNever: 'Diagnostics have not run yet: they check the environment, database, storage, security, certificate and mail.', doctorAt: 'Ran at',
     sOk: 'ok', sWarn: 'warning', sFail: 'failed', category: 'Section', check1: 'Check', result: 'Result', updCount: 'Packages that can be updated', updHint: 'Update command (run it by hand on the server, then restart):', updNone: 'All packages are up to date.', coreUpd: 'Core version', coreUpdAvail: 'A new core version is out', coreUpdCur: 'The latest core version is installed.', coreUpdAhead: 'The installed build is newer than the published one (a development build).', coreUpdUnknown: 'Could not check', coreUpdPlan: 'How to update (nothing is installed by itself: a person runs the commands)', copy: 'Copy',
   },
 };
@@ -372,7 +373,8 @@ export function mountAboutSection({ app, db, guard, page: render, basePath, loca
       body = `<p class="adm-muted">${esc(l.doctorAt)}: ${timeHtml(doctorReport.at, locale)} — ${esc(l.sOk)}: ${sum.ok}, ${esc(l.sWarn)}: ${sum.warn}, ${esc(l.sFail)}: ${sum.fail}</p><table class="adm-table"><thead><tr><th>${esc(l.category)}</th><th>${esc(l.check1)}</th><th>${esc(l.status)}</th><th>${esc(l.result)}</th></tr></thead><tbody>${rows}</tbody></table>`;
     }
     const sched = about.doctorSchedule ? scheduleFormHtml({ l, st: about.doctorSchedule.get(), action: `${p}/doctor-schedule`, locale }) : '';
-    return `<div class="adm-card" style="margin-top:1rem"><h2>${esc(l.doctor)}</h2><form method="post" action="${p}/doctor" style="margin-bottom:.75rem"><button class="adm-btn primary" type="submit">${esc(l.runDoctor)}</button></form>${sched}${body}</div>`;
+    const bundle = about.supportBundle ? `<form method="post" action="${p}/support-bundle" style="margin-bottom:.75rem"><button class="adm-btn" type="submit">${esc(l.supportBundle)}</button> <span class="adm-muted">${esc(l.supportBundleHint)}</span></form>` : '';
+    return `<div class="adm-card" style="margin-top:1rem"><h2>${esc(l.doctor)}</h2><form method="post" action="${p}/doctor" style="margin-bottom:.75rem"><button class="adm-btn primary" type="submit">${esc(l.runDoctor)}</button></form>${bundle}${sched}${body}</div>`;
   }
 
   app.get(p, ...guard, async (req, res) => {
@@ -440,6 +442,20 @@ export function mountAboutSection({ app, db, guard, page: render, basePath, loca
         if (err?.code === 'TIME_INVALID') return res.redirect(303, `${p}?msg=bad&e=TIME_INVALID`);
         return next(err);
       }
+    });
+  }
+
+  if (about.supportBundle) {
+    // One archive for a bug report (same content as the `support-bundle` command); a POST because it is audited.
+    app.post(`${p}/support-bundle`, ...guard, ...stepUp, async (req, res, next) => {
+      try {
+        await readForm(req);
+        const { entries, problems } = await about.supportBundle();
+        const buf = await supportBundleBuffer(entries);
+        await logAsync(db, { ...contextFromRequest(req), action: 'admin.support_bundle.create', entity: 'support-bundle', meta: { problems: problems.length, bytes: buf.length } });
+        res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="support-bundle-${new Date().toISOString().slice(0, 10)}.zip"`, 'Cache-Control': 'no-store' });
+        res.send(buf);
+      } catch (err) { next(err); }
     });
   }
 
