@@ -15,7 +15,7 @@ export {
   anonymizeUser,
   deleteUser,
 } from './users.js';
-export { sealSecret, openSecret, isSealed, isBoundSecret, sealExistingTotpSecrets } from './secret-box.js';
+export { sealSecret, openSecret, isSealed, isBoundSecret, isCurrentSecret, keyIdOf, sealedKeyId, sealExistingTotpSecrets } from './secret-box.js';
 export { createPasswordResetToken, peekPasswordResetToken, consumePasswordResetToken, purgePasswordResetTokens } from './password-reset.js';
 export { checkPasswordPolicy, characterClasses, PASSWORD_ABSOLUTE_MAX } from './password-policy.js';
 export { createPasswordBlocklist } from './password-blocklist.js';

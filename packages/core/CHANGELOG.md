@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+## [0.1.585] — 2026-12-15
+### Added
+- Sealed TOTP secrets use the format `enc:v3:<keyId>:<iv>:<tag>:<ct>` (bound to the row as v2, plus the public id of the key). After a key rotation the matching key is picked at once; a value whose key is not configured fails with `SECRET_KEY_UNKNOWN` and names the key id. `auth.keyIdOf`, `auth.sealedKeyId`, `auth.isCurrentSecret`. v1/v2 values are still read and are re-sealed to v3 at start.
+
 ## [0.1.584] — 2026-12-15
 ### Added
 - `registerBackupVerifyJob(scheduler, { db, backup, createAdapterFn })`: puts the scheduled check of the copies on the scheduler as the job `backup-verify` and writes each check to the audit trail (`system.backup_verify`). Wired into `examples/workshop` and `templates/app`.

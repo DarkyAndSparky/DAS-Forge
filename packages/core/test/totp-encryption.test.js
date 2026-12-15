@@ -68,7 +68,7 @@ describe('bootstrap credentials file (A16)', () => {
 describe('TOTP secret bound to its row (audit R-03)', () => {
   it('v2 opens only for the row it was sealed for', () => {
     const sealed = auth.sealSecret('JBSWY3DPEHPK3PXP', KEY, { id: 7 });
-    expect(sealed.startsWith('enc:v2:')).toBe(true);
+    expect(sealed.startsWith('enc:v3:')).toBe(true);
     expect(auth.isBoundSecret(sealed)).toBe(true);
     expect(auth.openSecret(sealed, KEY, { id: 7 })).toBe('JBSWY3DPEHPK3PXP');
     expect(auth.openSecret(sealed, KEY, { id: '7' })).toBe('JBSWY3DPEHPK3PXP');
@@ -96,9 +96,46 @@ describe('TOTP secret bound to its row (audit R-03)', () => {
     const r2 = auth.startTotpEnrollment(db, userId, { accountName: 'u2' });
     db.run('UPDATE totp_credentials SET secret = ? WHERE authenticator_id = ?', [auth.sealSecret(r2.secret, KEY), r2.authenticatorId]); // v1
     expect(auth.sealExistingTotpSecrets(db, KEY)).toBe(2);
-    for (const id of [r.authenticatorId, r2.authenticatorId]) expect(db.get('SELECT secret FROM totp_credentials WHERE authenticator_id = ?', [id]).secret.startsWith('enc:v2:')).toBe(true);
+    for (const id of [r.authenticatorId, r2.authenticatorId]) expect(db.get('SELECT secret FROM totp_credentials WHERE authenticator_id = ?', [id]).secret.startsWith('enc:v3:')).toBe(true);
     expect(auth.sealExistingTotpSecrets(db, KEY)).toBe(0);
     const code = auth.generateTotp(r.secret);
     expect(auth.verifyTotpEnrollment(db, r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
+  });
+});
+
+describe('TOTP secret carries the id of its key', () => {
+  const OLD = 'an older key of sixteen+ chars';
+  it('the id is stable, short, public and different for another key', () => {
+    expect(auth.keyIdOf(KEY)).toMatch(/^[0-9a-f]{8}$/);
+    expect(auth.keyIdOf(KEY)).toBe(auth.keyIdOf(KEY));
+    expect(auth.keyIdOf(KEY)).not.toBe(auth.keyIdOf(OLD));
+    const sealed = auth.sealSecret('JBSWY3DPEHPK3PXP', KEY, { id: 1 });
+    expect(auth.sealedKeyId(sealed)).toBe(auth.keyIdOf(KEY));
+    expect(auth.isCurrentSecret(sealed)).toBe(true);
+    expect(auth.sealedKeyId(auth.sealSecret('x', KEY))).toBeNull(); // v1, no row: no key id
+  });
+  it('after a rotation the matching key is used, and a dropped key is named in the error', () => {
+    const sealedOld = auth.sealSecret('JBSWY3DPEHPK3PXP', OLD, { id: 3 });
+    expect(auth.openSecret(sealedOld, [KEY, OLD], { id: 3 })).toBe('JBSWY3DPEHPK3PXP');
+    let err;
+    try { auth.openSecret(sealedOld, [KEY], { id: 3 }); } catch (e) { err = e; }
+    expect(err.code).toBe('SECRET_KEY_UNKNOWN');
+    expect(err.keyId).toBe(auth.keyIdOf(OLD));
+    expect(err.message).toContain(auth.keyIdOf(OLD));
+    expect(() => auth.openSecret(sealedOld, [OLD], { id: 4 })).toThrow(/decrypt/); // still bound to its row
+  });
+  it('a value forged with a wrong key id does not open', () => {
+    const sealed = auth.sealSecret('JBSWY3DPEHPK3PXP', KEY, { id: 5 });
+    const forged = sealed.replace(auth.sealedKeyId(sealed), auth.keyIdOf(OLD));
+    expect(() => auth.openSecret(forged, [KEY, OLD], { id: 5 })).toThrow(/another key|decrypt/);
+  });
+  it('re-sealing brings values of an older key to the current key', () => {
+    const { db, userId } = setup();
+    const r = auth.startTotpEnrollment(db, userId, { accountName: 'u' });
+    db.run('UPDATE totp_credentials SET secret = ? WHERE authenticator_id = ?', [auth.sealSecret(r.secret, OLD, { id: r.authenticatorId }), r.authenticatorId]);
+    expect(auth.sealExistingTotpSecrets(db, [KEY, OLD])).toBe(1);
+    const row = db.get('SELECT secret FROM totp_credentials WHERE authenticator_id = ?', [r.authenticatorId]);
+    expect(auth.sealedKeyId(row.secret)).toBe(auth.keyIdOf(KEY));
+    expect(auth.sealExistingTotpSecrets(db, [KEY, OLD])).toBe(0);
   });
 });
