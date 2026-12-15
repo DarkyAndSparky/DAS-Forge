@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { listBackups, verifyBackupFile } from './backup-ops.js';
+import { asyncDb } from '../database/async.js';
+import { logAsync } from '../audit/async.js';
 import { createRemoteTarget, REMOTE_KINDS, assertPlainName } from './backup-remote.js';
 
 export const DEFAULT_MAX_FETCH_BYTES = 512 * 1024 * 1024;
@@ -40,7 +42,7 @@ export function pickSamples(files, { extra = 1, now = Date.now() } = {}) {
  * @param {Array} o.destinations - from BackupConfigSchema.destinations
  * @param {(opts:object) => object} o.createAdapterFn - opens a SQLite file (as for `verifyBackupFile`)
  * @param {string|null} [o.encryptionKey]
- * @param {(entry:{ok:boolean, destinationId:string, file?:string, message:string}) => void} [o.onResult] - for the audit entry / metric
+ * @param {(entry:{ok:boolean, destinationId:string, file?:string, sample?:string, skipped?:boolean, message:string}) => void} [o.onResult] - for the audit entry / metric
  * @param {Function} [o.verifyFn] - replaceable in tests; default `verifyBackupFile`
  *
  * Remote targets (sftp, s3, webdav, rclone) are tested too: the newest copy and `extraSamples` older ones (rotating with
@@ -123,4 +125,34 @@ export function createBackupVerifyJob({ destinations, createAdapterFn, encryptio
     }
     return results;
   };
+}
+
+/**
+ * Puts the scheduled backup check on the scheduler as the job `backup-verify` (the administrator can move or switch it off
+ * in the Tasks section) and writes every check to the audit trail (`system.backup_verify`).
+ * Nothing is registered when backups are off or `verifySchedule` is empty.
+ *
+ * @param {{registerJob: Function}} scheduler
+ * @param {object} o
+ * @param {Record<string, any>} o.db
+ * @param {{enabled?: boolean, destinations?: Array, encryptionKey?: string|null, verifySchedule?: string, verifyExtraSamples?: number, verifyMaxFetchMb?: number}} o.backup - the `backup` section of the configuration
+ * @param {(opts:object) => object} o.createAdapterFn
+ * @param {{warn?: Function}|null} [o.logger]
+ * @returns {Function|null} the job function, or null when nothing was registered
+ */
+export function registerBackupVerifyJob(scheduler, { db, backup, createAdapterFn, logger = null }) {
+  if (!backup.enabled || !backup.verifySchedule) return null;
+  const job = createBackupVerifyJob({
+    destinations: backup.destinations ?? [],
+    createAdapterFn,
+    encryptionKey: backup.encryptionKey ?? null,
+    extraSamples: backup.verifyExtraSamples ?? 1,
+    maxFetchBytes: (backup.verifyMaxFetchMb ?? 512) * 1024 * 1024,
+    onResult: (r) => {
+      logAsync(asyncDb(db), { actor: 'system', action: 'system.backup_verify', entity: 'backup', result: r.ok ? 'success' : 'failure', meta: { destination: r.destinationId, file: r.file ?? null, sample: r.sample ?? null, skipped: r.skipped === true, message: r.message } })
+        .catch((err) => logger?.warn?.('backup-verify: audit entry failed', { error: err.message }));
+    },
+  });
+  scheduler.registerJob('backup-verify', backup.verifySchedule, job);
+  return job;
 }

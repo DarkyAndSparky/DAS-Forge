@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+## [0.1.584] — 2026-12-15
+### Added
+- `registerBackupVerifyJob(scheduler, { db, backup, createAdapterFn })`: puts the scheduled check of the copies on the scheduler as the job `backup-verify` and writes each check to the audit trail (`system.backup_verify`). Wired into `examples/workshop` and `templates/app`.
+- Configuration `backup.verifySchedule` (default `30 5 * * *`, empty = off), `backup.verifyExtraSamples` (1), `backup.verifyMaxFetchMb` (512).
+
 ## [0.1.583] — 2026-12-15
 ### Added
 - `createBackupVerifyJob` also tests remote targets (sftp, s3, webdav, rclone): the newest copy plus `extraSamples` older ones (rotating with the day) are downloaded to a private temporary folder, verified like a local copy and deleted. `maxFetchBytes` (default 512 MiB per run) is the download budget: an older copy that does not fit is skipped and reported, a newest one that does not fit is a failure. Every check goes through `onResult`. `pickSamples` is exported for tests.

@@ -239,6 +239,11 @@ export const BackupConfigSchema = z.strictObject({
   retentionDays: z.number().int().positive().default(30),
   // Thinning instead of "N days": `1W:1D,4W:1W,12M:1M` = a daily copy for a week, a weekly one for four weeks, a monthly one for a year
   // (`U` as the span = for ever). When set, it replaces retentionDays for choosing what to remove; the newest copies are always kept.
+  // The scheduled check of the copies (a cron expression; empty = off). It also downloads a sample of the copies on remote targets:
+  // the newest and `verifyExtraSamples` older ones, at most `verifyMaxFetchMb` per run.
+  verifySchedule: z.string().default('30 5 * * *'),
+  verifyExtraSamples: z.number().int().min(0).default(1),
+  verifyMaxFetchMb: z.number().int().positive().default(512),
   hooks: z.object({ before: z.any().optional(), after: z.any().optional() }).superRefine((v, ctx) => {
     for (const k of ['before', 'after']) {
       if (v[k] === undefined) continue;

@@ -432,6 +432,8 @@ async function main() {
     registerOptions: { catchUp: true },
   });
   schedulerHolder.backupSchedule.apply();
+  // The check of the copies (newest local copy, a sample of the remote ones); every result goes to the audit trail.
+  schedulerModule.registerBackupVerifyJob(jobScheduler, { db, backup: appConfig.backup, createAdapterFn: databaseModule.createSqliteAdapter, logger });
   // Weekly sweep of uploads no row refers to (a crash between "file written"
   // and "row written", a deleted asset). Files younger than an hour are left alone.
   jobScheduler.registerJob('uploads-gc', '30 4 * * 0', async () => {

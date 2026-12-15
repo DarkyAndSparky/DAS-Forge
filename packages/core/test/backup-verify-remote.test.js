@@ -5,6 +5,9 @@ import path from 'node:path';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { createBackupJob, createBackupVerifyJob } from '../src/scheduler/index.js';
 import { pickSamples } from '../src/scheduler/backup-verify-job.js';
+import { registerBackupVerifyJob } from '../src/scheduler/index.js';
+import { ensureAuditTable, query } from '../src/audit/index.js';
+import { BackupConfigSchema } from '../src/config/schema.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bkvr-'));
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -77,5 +80,33 @@ describe('pickSamples', () => {
     expect(new Set(pickSamples(files, { extra: 3, now: 5 * DAY }).map((f) => f.name)).size).toBe(4);
     expect(pickSamples([], {})).toEqual([]);
     expect(pickSamples(files.slice(0, 1), { extra: 2 })).toHaveLength(1);
+  });
+});
+
+describe('registerBackupVerifyJob', () => {
+  const fakeScheduler = () => { const jobs = {}; return { jobs, registerJob: (name, cron, fn) => { jobs[name] = { cron, fn }; } }; };
+  it('registers the job with the configured schedule, audits every check and stays off when switched off', async () => {
+    const root = tmp(); const dir = path.join(root, 'bk');
+    const db = createSqliteAdapter({ file: path.join(root, 'app.db') });
+    ensureAuditTable(db);
+    db.exec('CREATE TABLE t (x)');
+    const destinations = [{ id: 'l', type: 'local', path: dir }];
+    await createBackupJob({ db, destinations, retentionDays: 30 })();
+    const sch = fakeScheduler();
+    const backup = { enabled: true, destinations, verifySchedule: '30 5 * * *' };
+    const job = registerBackupVerifyJob(sch, { db, backup, createAdapterFn: createSqliteAdapter });
+    expect(sch.jobs['backup-verify'].cron).toBe('30 5 * * *');
+    await job();
+    await wait(50);
+    const rows = query(db, { action: 'system.backup_verify' });
+    expect(rows).toHaveLength(1);
+    expect(rows[0].result).toBe('success');
+    expect(registerBackupVerifyJob(fakeScheduler(), { db, backup: { ...backup, verifySchedule: '' }, createAdapterFn: createSqliteAdapter })).toBeNull();
+    expect(registerBackupVerifyJob(fakeScheduler(), { db, backup: { ...backup, enabled: false }, createAdapterFn: createSqliteAdapter })).toBeNull();
+  });
+  it('has safe defaults in the configuration', () => {
+    const c = BackupConfigSchema.parse({});
+    expect(c).toMatchObject({ verifySchedule: '30 5 * * *', verifyExtraSamples: 1, verifyMaxFetchMb: 512 });
+    expect(BackupConfigSchema.safeParse({ verifyMaxFetchMb: 0 }).success).toBe(false);
   });
 });
