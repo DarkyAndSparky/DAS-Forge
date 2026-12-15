@@ -162,7 +162,7 @@ export function createApp(ctx) {
   // secrets only verify, so rotating the secret does not log anyone out.
   const sessionStore =
     ctx.sessionStore ??
-    auth.createSessionStore({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
+    auth.createSessionStoreAsync({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
   app.use(
     http.createSessionMiddleware({
       store: sessionStore,

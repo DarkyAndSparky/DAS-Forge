@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 
 import { createSqliteAdapter } from '../src/database/index.js';
-import { createUser } from '../src/auth/users.js';
+import { createUserAsync, ensureAuthTablesAsync } from '../src/auth/index.js';
 import { hashSessionId, destroyUserSessions } from '../src/auth/sessions.js';
-import { createSessionStore } from '../src/auth/session-store.js';
+import { createSessionStoreAsync } from '../src/auth/index.js';
 import { deriveCookieSecret, attachUser, establishSession, endSession } from '../src/http/session.js';
 
 // express-session's Store base class is only an EventEmitter with helpers; the real module is
@@ -19,10 +19,11 @@ describe('SQLite session store for express-session', () => {
   let db;
   let alice;
   let store;
-  beforeEach(() => {
-    db = createSqliteAdapter({ file: ':memory:' });
-    alice = createUser(db, { username: 'alice', passwordHash: 'h' });
-    store = createSessionStore({ db, expressSession: stub, ttlMs: 60_000, idleTimeoutMs: 0 });
+  beforeEach(async () => {
+    db = createSqliteAdapter({ file: ':memory:', walMode: false });
+    await ensureAuthTablesAsync(db);
+    alice = await createUserAsync(db, { username: 'alice', passwordHash: 'h' });
+    store = createSessionStoreAsync({ db, expressSession: stub, ttlMs: 60_000, idleTimeoutMs: 0 });
   });
   afterEach(() => db.close());
 
@@ -59,7 +60,7 @@ describe('SQLite session store for express-session', () => {
   });
 
   it('K04: with isUserActive a late save cannot resurrect the session of a revoked user', async () => {
-    const guarded = createSessionStore({ db, expressSession: { Store: class {} }, isUserActive: (id) => id !== alice.id });
+    const guarded = createSessionStoreAsync({ db, expressSession: { Store: class {} }, isUserActive: (id) => id !== alice.id });
     await p((cb) => guarded.set('late', sess({ userId: alice.id }), cb));
     expect(db.get('SELECT COUNT(*) AS n FROM sessions WHERE id = ?', [hashSessionId('late')]).n).toBe(0);
     await p((cb) => guarded.set('anon', sess({}), cb));
@@ -105,7 +106,7 @@ describe('SQLite session store for express-session', () => {
   });
 
   it('idle timeout: unused sessions die, touch keeps one alive, touch is throttled', async () => {
-    const idle = createSessionStore({ db, expressSession: stub, ttlMs: 3_600_000, idleTimeoutMs: 10_000, touchIntervalMs: 60_000 });
+    const idle = createSessionStoreAsync({ db, expressSession: stub, ttlMs: 3_600_000, idleTimeoutMs: 10_000, touchIntervalMs: 60_000 });
     await p((cb) => idle.set('s', sess({ userId: alice.id }), cb));
     const key = hashSessionId('s');
     const seen = () => db.get('SELECT last_seen_at AS t FROM sessions WHERE id = ?', [key]).t;
@@ -129,18 +130,18 @@ describe('SQLite session store for express-session', () => {
     await p((cb) => store.set('x3', sess({ pendingUserId: alice.id }), cb));
     expect(destroyUserSessions(db, alice.id, { exceptSessionId: 'x2' })).toBe(2);
     expect(await p((cb) => store.get('x2', cb))).toBeTruthy();
-    expect(store.destroyUserSessions(alice.id)).toBe(1);
+    expect(await store.destroyUserSessions(alice.id)).toBe(1);
   });
 
   it('purgeExpired removes expired rows', async () => {
     await p((cb) => store.set('live', sess(), cb));
     db.run(`INSERT INTO sessions (id, user_id, created_at, expires_at, data) VALUES ('h1:dead', NULL, ?, ?, '{}')`, [new Date().toISOString(), new Date(Date.now() - 1000).toISOString()]);
-    expect(store.purgeExpired()).toBe(1);
+    expect(await store.purgeExpired()).toBe(1);
     expect(db.all('SELECT id FROM sessions').length).toBe(1);
   });
 
   it('refuses to be built without a database', () => {
-    expect(() => createSessionStore({ expressSession: stub })).toThrow();
+    expect(() => createSessionStoreAsync({ expressSession: stub })).toThrow();
   });
 });
 

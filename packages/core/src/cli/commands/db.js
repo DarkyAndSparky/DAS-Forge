@@ -58,14 +58,10 @@ export function registerDbCommands(cli, { db, migrationsDir, dbFilePath }) {
       };
 
       if (flags.json) {
-        // eslint-disable-next-line no-console
         console.log(JSON.stringify(result));
       } else {
-        // eslint-disable-next-line no-console
         console.log(`connection: ${result.connection}`);
-        // eslint-disable-next-line no-console
         console.log(`migrations: ${result.migrations.applied} applied, ${result.migrations.pending} pending`);
-        // eslint-disable-next-line no-console
         console.log(`file size: ${sizeBytes != null ? `${(sizeBytes / 1024).toFixed(1)} KB` : 'n/a'}`);
       }
 
@@ -77,7 +73,6 @@ export function registerDbCommands(cli, { db, migrationsDir, dbFilePath }) {
     description: 'Run PRAGMA integrity_check (--repair additionally runs VACUUM - does not fix structural corruption)',
     async handler({ flags }) {
       if (adb.dialect === 'postgres') {
-        // eslint-disable-next-line no-console
         console.error('integrity_check is an SQLite command; for PostgreSQL use `pg_amcheck` / `pg_dump` from the database host.');
         return 1;
       }
@@ -85,16 +80,12 @@ export function registerDbCommands(cli, { db, migrationsDir, dbFilePath }) {
       const ok = rows.length === 1 && Object.values(rows[0])[0] === 'ok';
 
       if (ok) {
-        // eslint-disable-next-line no-console
         console.log('✓ integrity OK');
       } else {
-        // eslint-disable-next-line no-console
         console.error('✗ integrity problems found:');
         for (const row of rows) {
-          // eslint-disable-next-line no-console
           console.error(`  - ${Object.values(row)[0]}`);
         }
-        // eslint-disable-next-line no-console
         console.error(
           '\nnode:sqlite has no automatic corruption repair. The only reliable fix ' +
             'is restoring a known-good backup (`app backup restore <file>`).'
@@ -102,10 +93,8 @@ export function registerDbCommands(cli, { db, migrationsDir, dbFilePath }) {
       }
 
       if (flags.repair) {
-        // eslint-disable-next-line no-console
         console.log(ok ? 'Running VACUUM anyway (--repair was passed)...' : 'Running VACUUM (will not fix structural corruption above)...');
         await adb.exec('VACUUM');
-        // eslint-disable-next-line no-console
         console.log('VACUUM complete.');
       }
 
@@ -119,12 +108,10 @@ export function registerDbCommands(cli, { db, migrationsDir, dbFilePath }) {
     async handler({ flags }) {
       const envName = typeof flags.to === 'string' ? flags.to : '';
       if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(envName)) {
-        // eslint-disable-next-line no-console
         console.error('db copy: --to ENV_NAME is required: the name of the environment variable that holds the PostgreSQL connection string (not the string itself).');
         return 1;
       }
       if (adb.dialect === 'postgres') {
-        // eslint-disable-next-line no-console
         console.error('db copy: this installation already runs on PostgreSQL; the source must be an SQLite database.');
         return 1;
       }
@@ -133,23 +120,20 @@ export function registerDbCommands(cli, { db, migrationsDir, dbFilePath }) {
       try {
         target = await createDatabase({ driver: 'postgres', url: `env:${envName}` });
       } catch (err) {
-        // eslint-disable-next-line no-console
         console.error(`db copy: ${err.message}`);
         return 1;
       }
       try {
         const report = await copyDatabaseAsync(db, target, {
           tables: list(flags.tables), skip: list(flags.skip) ?? [], dryRun: flags['dry-run'] === true,
-          onProgress: ({ table, copied, total }) => { if (copied === total && !flags.json) console.log(`  ${table}: ${copied}/${total}`); }, // eslint-disable-line no-console
+          onProgress: ({ table, copied, total }) => { if (copied === total && !flags.json) console.log(`  ${table}: ${copied}/${total}`); },
         });
         if (flags.json) {
-          // eslint-disable-next-line no-console
           console.log(JSON.stringify(report));
         } else {
-          // eslint-disable-next-line no-console
           console.log(`${report.dryRun ? 'Check only (nothing written): ' : ''}${report.tables.length} tables, ${report.tables.reduce((n, t) => n + t.rows, 0)} rows`);
-          for (const k of report.skipped) console.log(`  not copied: ${k.name} (${k.reason})`); // eslint-disable-line no-console
-          for (const p of report.problems) console.error(`  PROBLEM: ${p}`); // eslint-disable-line no-console
+          for (const k of report.skipped) console.log(`  not copied: ${k.name} (${k.reason})`);
+          for (const p of report.problems) console.error(`  PROBLEM: ${p}`);
         }
         return report.ok ? 0 : 1;
       } finally {

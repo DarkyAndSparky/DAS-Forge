@@ -23,20 +23,17 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
       const entries = await tailFn(db, { limit });
 
       if (flags.json) {
-        // eslint-disable-next-line no-console
         console.log(JSON.stringify(entries));
         return 0;
       }
 
       if (entries.length === 0) {
-        // eslint-disable-next-line no-console
         console.log('No audit entries.');
         return 0;
       }
 
       for (const e of entries) {
         const entityPart = e.entity ? ` ${e.entity}${e.entityId != null ? `#${e.entityId}` : ''}` : '';
-        // eslint-disable-next-line no-console
         console.log(`  ${e.createdAt}  ${e.result === 'success' ? ' ok ' : 'FAIL'}  ${e.actor ?? '-'}  ${e.action}${entityPart}`);
       }
       return 0;
@@ -48,7 +45,6 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
     async handler({ positionals, flags }) {
       const file = positionals[0];
       if (!file) {
-        // eslint-disable-next-line no-console
         console.error('Usage: audit export <file> [--format json|csv] [--limit n] [--since <iso>] [--until <iso>] [--force]');
         return EXIT.USAGE;
       }
@@ -76,7 +72,6 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
         writeOwnerOnly(file, writeCsv(rows, { eol: '\n' }), { force: flags.force === true });
       }
 
-      // eslint-disable-next-line no-console
       console.log(`Exported ${entries.length} entries to ${file} (${format}).`);
       return 0;
     },
@@ -89,32 +84,26 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
         const id = flagInt(flags, 'anchor-id', { min: 1 });
         const hash = flagString(flags, 'anchor-hash');
         if ((id === undefined) !== (hash === undefined)) {
-          // eslint-disable-next-line no-console
           console.error('Pass --anchor-id and --anchor-hash together (copy them from the remote log line "audit anchor").');
           return EXIT.USAGE;
         }
         const result = await verifyFn(db, id === undefined ? {} : { anchor: { id, hash } });
         if (flags.json) {
-          // eslint-disable-next-line no-console
           console.log(JSON.stringify(result));
         } else if (result.ok) {
-          // eslint-disable-next-line no-console
           console.log(`✓ audit chain intact (${result.checked} entries checked${id === undefined ? '' : `, anchor #${id} matches`})`);
         } else {
-          // eslint-disable-next-line no-console
           console.error(`✗ audit chain BROKEN at entry ${result.brokenAtId}: ${result.reason}`);
         }
         let offsiteOk = true;
         if (flags.offsite) {
           if (!offsite) {
-            // eslint-disable-next-line no-console
             console.error('--offsite: no off-site copy is configured (audit.offsite)');
             return EXIT.USAGE;
           }
           const r = await offsite.verify();
           offsiteOk = r.ok;
           for (const t of r.targets) {
-            // eslint-disable-next-line no-console
             console.log(`${t.ok ? '✓' : '✗'} off-site ${t.id}: ${t.segments} segment(s), ${t.rows} row(s)${t.problems.length ? `: ${t.problems.join('; ')}` : ''}`);
           }
         }
@@ -129,11 +118,9 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
       async handler({ flags }) {
         const a = await anchorFn(db);
         if (!a) {
-          // eslint-disable-next-line no-console
           console.log('No hashed audit entries yet.');
           return EXIT.OK;
         }
-        // eslint-disable-next-line no-console
         console.log(flags.json ? JSON.stringify(a) : `anchor-id=${a.id} anchor-hash=${a.hash} entries=${a.count} at=${a.at}`);
         return EXIT.OK;
       },
@@ -145,10 +132,8 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
       description: 'Where the audit trail is copied and how far each target is behind (app audit offsite status)',
       async handler() {
         const st = await offsite.status();
-        // eslint-disable-next-line no-console
         console.log(`database head: #${st.head}`);
         for (const t of st.targets) {
-          // eslint-disable-next-line no-console
           console.log(`${t.id} (${t.type}): up to #${t.lastId}, ${t.behind} behind, last ok ${t.lastOkAt ?? 'never'}${t.lastError ? `, last error: ${t.lastError}` : ''}`);
         }
         return st.targets.length === 0 || st.targets.some((t) => t.lastError) ? EXIT.CHECK_FAILED : 0;
@@ -161,7 +146,6 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
         let bad = 0;
         for (const r of results) {
           bad += r.ok ? 0 : 1;
-          // eslint-disable-next-line no-console
           console.log(`${r.ok ? '✓' : '✗'} ${r.id}: ${r.ok ? `${r.rows} row(s) in ${r.segments} segment(s), now up to #${r.lastId}` : r.error}`);
         }
         return bad > 0 ? EXIT.FAILURE : 0;
@@ -172,10 +156,8 @@ export function registerAuditCommands(cli, { db, tailFn, queryFn, verifyFn, anch
       async handler({ flags }) {
         const r = await offsite.verify({ only: flagString(flags, 'target') ?? null });
         for (const t of r.targets) {
-          // eslint-disable-next-line no-console
           console.log(`${t.ok ? '✓' : '✗'} ${t.id}: ${t.segments} segment(s), ${t.rows} row(s)${t.lastId ? `, #${t.firstId}..#${t.lastId}` : ''}`);
           for (const p of t.problems) {
-            // eslint-disable-next-line no-console
             console.log(`    - ${p}`);
           }
         }

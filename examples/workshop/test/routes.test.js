@@ -76,7 +76,7 @@ function makeFakeAuthProvider(db) {
 function fakeSessionMiddlewares(db) {
   const expressSession = createFakeExpressSession();
   const ttlMs = 8 * 60 * 60 * 1000;
-  const store = auth.createSessionStore({ db, expressSession, ttlMs });
+  const store = auth.createSessionStoreAsync({ db, expressSession, ttlMs });
   return [
     http.createSessionMiddleware({ store, secret: 'routes-test-session-secret-0123456789', ttlMs, expressSession }),
     http.attachUser(),

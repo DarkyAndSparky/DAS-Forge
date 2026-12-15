@@ -17,7 +17,6 @@ export function registerVersionCommand(cli, { version }) {
   cli.command('version', {
     description: 'Print the installed version',
     handler({ flags }) {
-      // eslint-disable-next-line no-console
       console.log(flags.json ? JSON.stringify({ version }) : version);
       return 0;
     },

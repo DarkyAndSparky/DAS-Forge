@@ -37,7 +37,7 @@ export function integrityLaunchGate(appConfig, { rootDir = process.cwd(), say = 
  * @param {{appConfig?: Record<string, any>, entry?: string, dir?: string}} [opts] entry: file the child runs (default src/server.js); dir: control directory
  */
 export function registerSupervisorCommands(cli, { appConfig = {}, entry = 'src/server.js', dir = path.join('data', 'supervisor') } = {}) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
   const dirOf = (flags) => flagString(flags, 'dir') ?? dir;
 
   cli.command('supervise', {
@@ -47,8 +47,8 @@ export function registerSupervisorCommands(cli, { appConfig = {}, entry = 'src/s
       let runAs = null;
       const runAsSpec = flagString(flags, 'run-as');
       if (runAsSpec) {
-        if (process.platform === 'win32') { console.error('--run-as does not work on Windows: set the service account in the service manager (see the operations guide)'); return EXIT.CHECK_FAILED; } // eslint-disable-line no-console
-        try { runAs = resolveRunAs(runAsSpec); } catch (err) { console.error(String(err.message)); return EXIT.CHECK_FAILED; } // eslint-disable-line no-console
+        if (process.platform === 'win32') { console.error('--run-as does not work on Windows: set the service account in the service manager (see the operations guide)'); return EXIT.CHECK_FAILED; }
+        try { runAs = resolveRunAs(runAsSpec); } catch (err) { console.error(String(err.message)); return EXIT.CHECK_FAILED; }
       }
       const sup = createSupervisor({ runAs,
         command: [process.execPath, flagString(flags, 'entry') ?? entry], dir: dirOf(flags), healthUrl,
@@ -71,7 +71,7 @@ export function registerSupervisorCommands(cli, { appConfig = {}, entry = 'src/s
       description: `${text} (app supervisor ${cmd} [--dir d] [--json])`,
       async handler({ flags }) {
         let st;
-        try { st = await supervisorRequest(dirOf(flags), cmd); } catch (err) { console.error(String(err.message)); return EXIT.CHECK_FAILED; } // eslint-disable-line no-console
+        try { st = await supervisorRequest(dirOf(flags), cmd); } catch (err) { console.error(String(err.message)); return EXIT.CHECK_FAILED; }
         if (flags.json) say(JSON.stringify(st, null, 2));
         else {
           say(`state: ${st.state}${st.pid ? `, pid ${st.pid}` : ''}, uptime ${Math.round(st.uptimeMs / 1000)} s, restarts ${st.restarts}`);

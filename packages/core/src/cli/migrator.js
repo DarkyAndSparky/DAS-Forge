@@ -78,7 +78,20 @@ function findModified(appliedRows, files, migrationsDir) {
  * Checks shared by the synchronous and the asynchronous runner: refuses edited or out-of-order migrations and says what is
  * pending and which applied rows still lack a checksum.
  */
-function planMigrations(appliedRows, files, migrationsDir) {
+function planMigrations(appliedRows, files, migrationsDir, { allowUnknownApplied = false } = {}) {
+  // The database is NEWER than this code (an older build was started after an upgrade, or migration files were lost): running
+  // on would use a schema the code does not know, so refuse before anything is touched (idea: Duplicati's DatabaseUpgrader).
+  const known = new Set(files.map((f) => f.version));
+  const unknown = [...appliedRows.keys()].filter((v) => !known.has(v)).sort((a, b) => a - b);
+  if (unknown.length > 0 && !allowUnknownApplied) {
+    const err = /** @type {Error & {code?: string}} */ (new Error(
+      `The database has migration(s) ${unknown.join(', ')} that this build does not have (newest known: ${Math.max(0, ...known)}). ` +
+        'This build is older than the database: start the newer build, or restore a backup made before the upgrade. ' +
+        'Only if the files were removed on purpose (a squashed history), pass allowUnknownApplied.'
+    ));
+    err.code = 'DATABASE_NEWER_THAN_CODE';
+    throw err;
+  }
   // Editing an already-applied migration is invisible to the database and
   // means other environments diverge silently (audit B05) - refuse.
   const modified = findModified(appliedRows, files, migrationsDir);
@@ -139,13 +152,14 @@ async function backupBefore(db, { pending, maxApplied, backupDir, keep, skipBack
  *   first migration runs (`pre-migrate-<time>-v<version>.db`); if the copy fails nothing is migrated (audit R-05)
  * @param {number} [opts.keep=5] - how many pre-migration copies to keep
  * @param {boolean} [opts.skipBackup=false] - explicit refusal of the copy; `onBackup` is told, so it can be audited
+ * @param {boolean} [opts.allowUnknownApplied=false] - by default a database with migrations this build does not have is refused (`DATABASE_NEWER_THAN_CODE`)
  * @param {(event: {status: 'made'|'skipped'|'failed', file?: string, error?: string, pending: number}) => void} [opts.onBackup]
  * @returns {Promise<{applied: Array<{version:number,name:string}>, backup?: string|null}>}
  */
-export async function runMigrations(db, migrationsDir, { backupDir = null, keep = 5, skipBackup = false, onBackup = () => {} } = {}) {
+export async function runMigrations(db, migrationsDir, { backupDir = null, keep = 5, skipBackup = false, onBackup = () => {}, allowUnknownApplied = false } = {}) {
   const files = listMigrationFiles(migrationsDir);
   const appliedRows = getAppliedRows(db);
-  const { needChecksum, pending, maxApplied } = planMigrations(appliedRows, files, migrationsDir);
+  const { needChecksum, pending, maxApplied } = planMigrations(appliedRows, files, migrationsDir, { allowUnknownApplied });
   for (const { file, version } of needChecksum) {
     db.run('UPDATE schema_migrations SET checksum = ? WHERE version = ?', [fileChecksum(migrationsDir, file), version]);
   }
@@ -237,11 +251,11 @@ async function getAppliedRowsAsync(adb) {
  * The pre-migration copy uses `snapshotToAsync` / `snapshotTo` of the object given (a PostgreSQL driver brings `pg_dump`).
  * @returns {Promise<{applied: Array<{version:number,name:string}>, backup?: string|null}>}
  */
-export async function runMigrationsAsync(db, migrationsDir, { backupDir = null, keep = 5, skipBackup = false, onBackup = () => {} } = {}) {
+export async function runMigrationsAsync(db, migrationsDir, { backupDir = null, keep = 5, skipBackup = false, onBackup = () => {}, allowUnknownApplied = false } = {}) {
   const adb = asyncDb(db);
   const files = listMigrationFiles(migrationsDir);
   const appliedRows = await getAppliedRowsAsync(adb);
-  const { needChecksum, pending, maxApplied } = planMigrations(appliedRows, files, migrationsDir);
+  const { needChecksum, pending, maxApplied } = planMigrations(appliedRows, files, migrationsDir, { allowUnknownApplied });
   for (const { file, version } of needChecksum) {
     await adb.run('UPDATE schema_migrations SET checksum = ? WHERE version = ?', [fileChecksum(migrationsDir, file), version]);
   }

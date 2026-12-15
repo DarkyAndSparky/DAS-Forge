@@ -186,7 +186,7 @@ registry.registerConfigured(appConfig.modules, {
 
 **Провайдер.** `createAuthProvider({ db, argon2Options, legacySchemes… })` объединяет проверку пароля, ленивую миграцию старого хеша при входе и создание сессий; `assertAuthProvider` проверяет интерфейс. Пример: `examples/workshop/src/context.js`.
 
-**Сессии.** `createSessionStore` (SQLite, хеш идентификатора), `destroyUserSessions`, `purgeExpiredSessions`, `hashSessionId`. Подробнее — [Безопасность](04-security.md#сессии).
+**Сессии.** `createSessionStoreAsync` (SQLite, хеш идентификатора), `destroyUserSessions`, `purgeExpiredSessions`, `hashSessionId`. Подробнее — [Безопасность](04-security.md#сессии).
 
 **Вторые факторы.** TOTP: `startTotpEnrollment`, `verifyTotpEnrollment`, `generateTotp`/`verifyTotp`/`matchTotpStep` (шаг запоминайте, чтобы не принять код дважды), `buildTotpUri`; recovery-коды: `generateRecoveryCodes`, `verifyAndConsumeRecoveryCode`, `countRemainingRecoveryCodes`; `listAuthenticators`, `removeAuthenticator` (последний фактор нельзя удалить, если политика требует MFA). Секреты TOTP шифруются: `sealSecret`/`openSecret`, `sealExistingTotpSecrets` приводит все секреты к текущему ключу.
 

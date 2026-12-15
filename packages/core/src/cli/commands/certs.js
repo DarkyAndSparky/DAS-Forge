@@ -47,7 +47,6 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
     description: "Show the current certificate's validity, SAN, and self-signed status",
     handler({ flags }) {
       if (!existsSync(certPath)) {
-        // eslint-disable-next-line no-console
         console.error(`No certificate at ${certPath} - run \`cert generate\` first.`);
         return 1;
       }
@@ -55,27 +54,20 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
       const info = readCertInfoFn(certPath);
 
       if (flags.json) {
-        // eslint-disable-next-line no-console
         console.log(JSON.stringify(info));
       } else {
-        // eslint-disable-next-line no-console
         console.log(`subject: ${info.subject}`);
-        // eslint-disable-next-line no-console
         console.log(`subjectAltName: ${info.subjectAltName ?? '(none)'}`);
-        // eslint-disable-next-line no-console
         console.log(`self-signed: ${info.selfSigned ? 'yes' : 'no'}`);
-        // eslint-disable-next-line no-console
         console.log(
           info.daysRemaining < 0
             ? `✗ expired ${-info.daysRemaining} day(s) ago`
             : `✓ certificate valid (expires in ${info.daysRemaining} days)`
         );
         if (info.selfSigned) {
-          // eslint-disable-next-line no-console
           console.log('⚠ self-signed certificate in use - not trusted by default in browsers');
         }
         if (info.daysRemaining >= 0 && info.daysRemaining < 30) {
-          // eslint-disable-next-line no-console
           console.log(`⚠ certificate expires in ${info.daysRemaining} days\n    → run \`cert renew\``);
         }
       }
@@ -87,7 +79,6 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
     description: 'Generate a new self-signed certificate (app cert generate [--force] [--common-name <cn>] [--alt-names a,b] [--days n])',
     async handler({ flags }) {
       if (existsSync(certPath) && flags.force !== true) {
-        // eslint-disable-next-line no-console
         console.error(`A certificate already exists at ${certPath}. Re-run with --force to overwrite.`);
         return 1;
       }
@@ -106,7 +97,6 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
       }
       const paths = writeCertFilesFn(certDir, pems);
 
-      // eslint-disable-next-line no-console
       console.log(`Generated self-signed certificate for "${commonName}" (${days} days) at ${paths.certPath}.`);
       return 0;
     },
@@ -116,7 +106,6 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
     description: 'Reissue the certificate, keeping the same subjectAltName',
     async handler() {
       if (!existsSync(certPath)) {
-        // eslint-disable-next-line no-console
         console.error(`No certificate at ${certPath} to renew - run \`cert generate\` first.`);
         return 1;
       }
@@ -142,7 +131,6 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
       }
       const paths = writeCertFilesFn(certDir, pems);
 
-      // eslint-disable-next-line no-console
       console.log(`Renewed certificate for "${commonName}" (same SAN, ${days} days) at ${paths.certPath}; the previous pair is kept as *.bak-${stamp}.`);
       return 0;
     },
@@ -151,7 +139,6 @@ export function registerCertCommands(cli, { certPath, certDir, readCertInfoFn, g
   cli.command('cert trust', {
     description: 'Print OS-specific instructions for trusting this self-signed certificate locally',
     handler() {
-      // eslint-disable-next-line no-console
       console.log(TRUST_INSTRUCTIONS.replace(/<cert\.pem>/g, certPath));
       return 0;
     },

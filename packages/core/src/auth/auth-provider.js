@@ -8,7 +8,7 @@ import { assertAuthProvider } from './adapter.js';
  *
  * @param {object} opts
  * @param {Record<string, any>} opts.db - a DatabaseAdapter
- * @param {number} [opts.sessionTtlMs] - ignored since 0.1.73 (sessions are express-session's job; see createSessionStore); accepted so existing callers keep working
+ * @param {number} [opts.sessionTtlMs] - ignored since 0.1.73 (sessions are express-session's job; see createSessionStoreAsync); accepted so existing callers keep working
  * @param {number} [opts.sessionIdleTimeoutMs] - ignored since 0.1.73, same reason
  * @param {Record<string, any>} [opts.argon2Options]
  * @param {Array} [opts.legacySchemes] - see password.js verifyPassword

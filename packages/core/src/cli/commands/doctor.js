@@ -24,7 +24,6 @@ export function registerDoctorCommand(cli, { categoryProviders, title = 'Doctor'
       // Text output follows --lang (default: the system language); JSON stays English and machine-readable.
       const sys = String(process.env.LC_ALL || process.env.LANGUAGE || process.env.LANG || '').toLowerCase();
       const lang = flags.lang === 'ru' || flags.lang === 'en' ? flags.lang : sys.startsWith('ru') ? 'ru' : 'en';
-      // eslint-disable-next-line no-console
       console.log(flags.json ? formatDoctorJson(result) : formatDoctorText(localizeDoctor(result, lang), { title: lang === 'ru' && title === 'Doctor' ? 'Диагностика' : title, lang }));
 
       return result.exitCode;

@@ -1,6 +1,6 @@
 /**
  * Session rows in SQLite. Since 0.1.73 sessions are created, read and destroyed by
- * express-session through `createSessionStore` (session-store.js); what is left here
+ * express-session through `createSessionStoreAsync` (async-admin.js); what is left here
  * is what the store and the account-administration code share: the id hash, revoking
  * every session of a user, and housekeeping.
  */

@@ -157,7 +157,7 @@ export function createBansAsync(db, { cacheMs = 5000, now = () => Date.now() } =
   return { ban, lift, list, count, check, middleware, purge, invalidate };
 }
 
-/** `createIpBanPolicy` over `asyncDb`; `bans` is a `createBansAsync` object. */
+/** The automatic address ban over `asyncDb` (the only implementation: the synchronous one was removed in 0.1.579); `bans` is a `createBansAsync` object. */
 export function createIpBanPolicyAsync({ db, bans, config = {}, now = () => Date.now() }) {
   if (!db) throw new TypeError('createIpBanPolicyAsync: db is required');
   if (!bans || typeof bans.ban !== 'function') throw new TypeError('createIpBanPolicyAsync: bans (security.createBansAsync) is required');

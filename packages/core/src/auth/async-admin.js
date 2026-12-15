@@ -249,8 +249,9 @@ const userIdOf = (session) => {
 };
 
 /**
- * `createSessionStore` over `asyncDb`: the same rows, keys and rules; express-session's callbacks are fed from Promises.
+ * The session store over `asyncDb` (the only one: the synchronous store was removed in 0.1.579): rows keyed by the hash of the id, rules unchanged; express-session's callbacks are fed from Promises.
  * Create the tables first (`await ensureAuthTablesAsync(db)`) - a constructor cannot wait.
+ * @param {{ db: Record<string, any>, ttlMs?: number, idleTimeoutMs?: number, touchIntervalMs?: number, expressSession?: Record<string, any>, isUserActive?: (userId: number) => boolean | Promise<boolean> }} [opts]
  */
 export function createSessionStoreAsync({ db, ttlMs = 8 * 60 * 60 * 1000, idleTimeoutMs = 0, touchIntervalMs = 60_000, expressSession, isUserActive } = {}) {
   if (!db) throw new TypeError('createSessionStoreAsync: db is required');

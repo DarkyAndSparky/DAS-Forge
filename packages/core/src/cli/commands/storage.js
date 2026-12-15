@@ -9,7 +9,7 @@ import { EXIT } from '../exit-codes.js';
  * @param {{storage: {registry: () => object, offsite?: object, test: (id: string) => Promise<{ok: boolean, steps: Array}>}}} opts
  */
 export function registerStorageCommands(cli, { storage }) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
 
   cli.command('storage status', {
     description: 'Where copies, logs and the audit trail go, and whether a copy exists off this host (app storage status [--json])',

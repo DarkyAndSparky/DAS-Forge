@@ -6,6 +6,26 @@
 
 ## [Unreleased]
 
+## [0.1.580] — 2026-12-15
+Practices taken from Duplicati (ideas only) and Aquilum (ideas only: AGPL) — see `docs/internal/reference-projects.md`.
+### Added
+- CLI `support-bundle [--out file.zip]` and `health.buildSupportBundle`: one archive for a bug report (environment, doctor report, migration list, manifest with SHA-256); credentials blanked line by line, long texts keep their end, an existing file is never overwritten, audit record `admin.support_bundle.create`. Registered in `templates/app` and the workshop.
+- `source-health.test.js`: gateways for child processes / `DatabaseSync` / plain http(s) / `process.exit`, a ceiling on `eslint-disable`, no unexplained `@ts-ignore`, no `debugger`/`FIXME`, every declared dependency is imported.
+### Changed
+- Migrations refuse a database that has migrations this build does not have (`DATABASE_NEWER_THAN_CODE`), before anything is touched; `allowUnknownApplied` allows it on purpose.
+- ESLint: `no-console` is off for `src/cli` (the command line prints by design); 196 `eslint-disable no-console` comments removed.
+- `@das-forge/spreadsheets`: `yazl` moved to `devDependencies` (only its test used it).
+
+## [0.1.579] — 2026-12-15
+### Changed (breaking, D3.2 — step 1)
+- Removed the synchronous `security.createIpBanPolicy`: the automatic address ban is `security.createIpBanPolicyAsync` only (works on SQLite too). The pure helpers (`parseIgnoreList`, `banSchedule`, `IP_BAN_DEFAULTS`, `IpBanPolicyError`) stay.
+- Removed the synchronous `auth.createSessionStore`: the express-session store is `auth.createSessionStoreAsync` only; `loadExpressSession` stays. The workshop server, the `templates/app` server and the WebAuthn/e-signature end-to-end tests moved to it.
+- Tests `ip-ban`, `session-store`, `security-async` run on the async API. The sync-DB ratchet baseline dropped from 432 to 410 calls.
+### Updated
+- Dependencies synced with `main` after Dependabot #25 and helmet 9 (`package.json` files and `package-lock.json`).
+### Not changed (wider than planned)
+- `audit/subjects.js` is used by the synchronous `audit.log`, `query` and `retention`; `auth/authenticators.js` by accounts, admin sections, CLI and privacy export. Both need the whole sync audit / accounts path moved first: planned as separate steps.
+
 ## [0.1.578] — 2026-12-14
 ### Removed
 - ClusterFuzzLite job `cflite.yml` and `.clusterfuzzlite/`: the first real run showed it cannot fuzz JavaScript (it refuses `sanitizer: none`, and with a sanitizer the build stops with "JavaScript projects cannot be fuzzed with sanitizers"). The CSV fuzz target runs through Jazzer.js directly (`fuzz.yml`).

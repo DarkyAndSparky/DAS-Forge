@@ -83,3 +83,29 @@ describe('copy of the database before migrating (R-05)', () => {
     db.close?.();
   });
 });
+
+describe('a database newer than the code', () => {
+  it('is refused before anything is touched (an older build after an upgrade)', async () => {
+    const db = createSqliteAdapter({ file: dbFile });
+    addMigration(1, 'CREATE TABLE a (x INTEGER)');
+    addMigration(2, 'CREATE TABLE b (x INTEGER)');
+    await runMigrations(db, migrations);
+    rmSync(path.join(migrations, '002_m2.js')); // this build only knows migration 1
+    addMigration(3, 'CREATE TABLE c (x INTEGER)'); // a pending one must not run on a schema that moved on
+    await expect(runMigrations(db, migrations, { backupDir: backups })).rejects.toMatchObject({ code: 'DATABASE_NEWER_THAN_CODE', message: /migration\(s\) 2 that this build does not have/ });
+    expect(db.all("SELECT name FROM sqlite_master WHERE name = 'c'").length).toBe(0);
+    expect(() => readdirSync(backups)).toThrow(); // no copy was made either
+    db.close?.();
+  });
+
+  it('can be allowed on purpose (a squashed history)', async () => {
+    const db = createSqliteAdapter({ file: dbFile });
+    addMigration(1, 'CREATE TABLE a (x INTEGER)');
+    addMigration(2, 'CREATE TABLE b (x INTEGER)');
+    await runMigrations(db, migrations);
+    rmSync(path.join(migrations, '001_m1.js'));
+    const r = await runMigrations(db, migrations, { allowUnknownApplied: true });
+    expect(r.applied).toEqual([]);
+    db.close?.();
+  });
+});

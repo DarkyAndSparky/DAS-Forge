@@ -2,7 +2,7 @@ export { assertAuthProvider } from './adapter.js';
 export { createAuthProvider } from './auth-provider.js';
 export { hashPassword, verifyPassword, pbkdf2Scheme, scryptScheme, scryptSaltColumnScheme, configurePasswordConcurrency, passwordConcurrencyStats, PasswordBusyError } from './password.js';
 export { destroyUserSessions, hashSessionId, purgeExpiredSessions } from './sessions.js';
-export { createSessionStore, loadExpressSession } from './session-store.js';
+export { loadExpressSession } from './session-store.js';
 export {
   countUsers,
   findUserByUsername,

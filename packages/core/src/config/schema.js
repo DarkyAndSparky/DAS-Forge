@@ -540,7 +540,7 @@ export const SecurityConfigSchema = z.strictObject({
       probeTimeoutMs: z.number().int().min(1000).max(120_000).default(15_000),
     })
     .prefault({}),
-  // Starting values of the automatic address ban (security.createIpBanPolicy); an administrator changes them in the admin without a restart.
+  // Starting values of the automatic address ban (security.createIpBanPolicyAsync); an administrator changes them in the admin without a restart.
   ipBan: z
     .strictObject({
       enabled: z.boolean().optional(),

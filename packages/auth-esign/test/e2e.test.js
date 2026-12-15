@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import { createSqliteAdapter } from '@das-forge/core/database';
-import { createSessionStore, createUser } from '@das-forge/core/auth';
+import { createSessionStoreAsync, createUser } from '@das-forge/core/auth';
 import { createSessionMiddleware, establishSession } from '@das-forge/core/http';
 import { createEsignAuth, createEsignHandlers } from '../src/index.js';
 
@@ -21,7 +21,7 @@ describe('sign in by certificate over real HTTP', () => {
   beforeAll(async () => {
     db = createSqliteAdapter({ file: ':memory:' });
     userId = createUser(db, { username: 'ivan', passwordHash: 'x' }).id;
-    const store = createSessionStore({ db, ttlMs: 3_600_000 });
+    const store = createSessionStoreAsync({ db, ttlMs: 3_600_000 });
     const esign = createEsignAuth({ db, verifier, origin: 'http://localhost' });
     const h = createEsignHandlers({ esign, getUser: (id) => db.get('SELECT id, username FROM users WHERE id = ?', [id]) ?? null, requireSecondFactor: true, hasSecondFactor: () => secondFactor.on, ...esignOpts });
     const app = express(); app.use(express.json());

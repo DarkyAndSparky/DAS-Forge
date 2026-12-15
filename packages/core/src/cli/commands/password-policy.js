@@ -13,7 +13,7 @@ const KEYS = ['minLength', 'adminMinLength', 'requireClasses', 'maxAgeDays', 'hi
  * @param {(event: object) => unknown} [opts.auditLog]
  */
 export function registerPasswordPolicyCommands(cli, { passwordPolicy, auditLog = null }) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
   const show = (r) => say(`profile: ${r.profile}\nminLength: ${r.minLength}\nadminMinLength: ${r.adminMinLength}\nrequireClasses: ${r.requireClasses}\nmaxAgeDays: ${r.maxAgeDays} (0 = no expiry)\nhistoryCount: ${r.historyCount}`);
   const audit = async (action, meta) => { if (auditLog) await auditLog({ actor: 'cli', action, entity: 'password_policy', meta }); };
 
@@ -37,7 +37,7 @@ export function registerPasswordPolicyCommands(cli, { passwordPolicy, auditLog =
         maxAgeDays: flagInt(flags, 'max-age-days', { min: 0 }),
         historyCount: flagInt(flags, 'history-count', { min: 0 }),
       };
-      if (Object.values(input).every((v) => v === undefined)) { console.error('Usage: password-policy set [--profile nist|fstec] [--min-length n] [--admin-min-length n] [--require-classes 0-4] [--max-age-days n] [--history-count n]'); return EXIT.USAGE; } // eslint-disable-line no-console
+      if (Object.values(input).every((v) => v === undefined)) { console.error('Usage: password-policy set [--profile nist|fstec] [--min-length n] [--admin-min-length n] [--require-classes 0-4] [--max-age-days n] [--history-count n]'); return EXIT.USAGE; }
       const before = await passwordPolicy.get();
       try {
         const after = await passwordPolicy.set(input);
@@ -46,7 +46,7 @@ export function registerPasswordPolicyCommands(cli, { passwordPolicy, auditLog =
         return 0;
       } catch (err) {
         if (!(err instanceof PasswordPolicyError)) throw err;
-        console.error(`Refused: ${err.code}`); // eslint-disable-line no-console
+        console.error(`Refused: ${err.code}`);
         return EXIT.USAGE;
       }
     },

@@ -14,9 +14,9 @@ const registered = new WeakMap(); // scheduler -> names registered by registerSt
  * @param {object} o
  * @param {Record<string, any>} o.db
  * @param {Record<string, any>} [o.logger]
- * @param {{purgeExpired: () => number}} [o.sessionStore]
+ * @param {{purgeExpired: () => number | Promise<number>}} [o.sessionStore]
  * @param {{purge: () => unknown}} [o.bans]
- * @param {{purge: () => unknown}} [o.ipBan] - `security.createIpBanPolicy()`: drops old failure counters
+ * @param {{purge: () => unknown}} [o.ipBan] - `security.createIpBanPolicyAsync()`: drops old failure counters
  * @param {{purge: () => unknown, purgeAsync?: () => Promise<unknown>}} [o.metrics] - `admin.createMetrics(db)`
  * @param {{purgeFinished: (o: {olderThanDays: number}) => number, purgeFinishedAsync?: (o: {olderThanDays: number}) => Promise<number>}} [o.emailQueue]
  * @param {{purgeFinished: () => Promise<number>}} [o.outbox] - `outbox.createOutbox()`: drops delivered messages after a week and dead ones after a month

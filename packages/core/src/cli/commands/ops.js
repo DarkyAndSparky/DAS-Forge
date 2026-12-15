@@ -10,8 +10,8 @@ import { createAnnouncement, AnnouncementError } from '../../announcement/index.
 import { createEmailQueue } from '../../email/queue.js';
 import { archiveAndPurgeAsync } from '../../audit/retention.js';
 
-const say = (s) => console.log(s); // eslint-disable-line no-console
-const fail = (s, code = EXIT.USAGE) => { console.error(s); return code; }; // eslint-disable-line no-console
+const say = (s) => console.log(s);
+const fail = (s, code = EXIT.USAGE) => { console.error(s); return code; };
 const audit = async (db, entry) => { try { await logAsync(db, { actor: cliActor(), ...entry }); } catch { /* the audit table may not exist yet */ } };
 
 /**

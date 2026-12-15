@@ -30,10 +30,8 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
     description: 'Run a database backup immediately',
     async handler() {
       const results = await runBackupFn();
-      // eslint-disable-next-line no-console
       console.log(`Backup complete (${results.length} destination(s)):`);
       for (const r of results) {
-        // eslint-disable-next-line no-console
         console.log(`  - ${r.destinationId}: ${r.backupPath}${r.prunedCount ? ` (pruned ${r.prunedCount} old)` : ''}`);
       }
       return 0;
@@ -47,30 +45,25 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
         const backups = await listBackupsFn();
 
         if (flags.json) {
-          // eslint-disable-next-line no-console
           console.log(JSON.stringify(backups));
           return 0;
         }
 
         if (backups.length === 0) {
-          // eslint-disable-next-line no-console
           console.log('No backups found.');
           return 0;
         }
 
         for (const b of backups) {
           if (b.supported === false) {
-            // eslint-disable-next-line no-console
             console.log(`  [${b.destinationId}] (${b.type}) - listing not implemented for this destination type`);
             continue;
           }
           if (b.error) {
-            // eslint-disable-next-line no-console
             console.log(`  [${b.destinationId}] (${b.type}) - cannot list: ${b.error}`);
             continue;
           }
           const sizeKb = (b.sizeBytes / 1024).toFixed(1);
-          // eslint-disable-next-line no-console
           console.log(`  [${b.destinationId}] ${b.file}  ${sizeKb} KB  ${b.createdAt}`);
         }
         return 0;
@@ -84,17 +77,14 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
       async handler({ positionals, flags }) {
         const file = positionals[0];
         if (!file) {
-          // eslint-disable-next-line no-console
           console.error('Usage: backup verify <file>');
           return EXIT.USAGE;
         }
 
         const result = await verifyBackupFn(file);
         if (flags.json) {
-          // eslint-disable-next-line no-console
           console.log(JSON.stringify(result));
         } else {
-          // eslint-disable-next-line no-console
           console.log(`${result.ok ? '✓' : '✗'} ${result.message}`);
         }
         return result.ok ? 0 : 1;
@@ -108,13 +98,11 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
       async handler({ positionals, flags }) {
         const file = positionals[0];
         if (!file) {
-          // eslint-disable-next-line no-console
           console.error('Usage: backup restore <file> [--yes]');
           return EXIT.USAGE;
         }
 
         if (flags.yes !== true) {
-          // eslint-disable-next-line no-console
           console.error(
             `This will OVERWRITE the live database with "${file}".\n` +
               'A safety copy of the current database is kept, but this is still destructive.\n' +
@@ -126,12 +114,10 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
         const result = await restoreBackupFn(file, { allowBrokenAuditChain: flags['allow-broken-audit-chain'] === true });
 
         for (const step of result.steps) {
-          // eslint-disable-next-line no-console
           console.log(`  ${step.ok ? '✓' : '✗'} ${step.name}: ${step.message}`);
         }
 
         if (flags.json) {
-          // eslint-disable-next-line no-console
           console.log(JSON.stringify(result));
         }
 
@@ -142,7 +128,6 @@ export function registerBackupCommands(cli, { runBackupFn, listBackupsFn, verify
           'rolled-back': 'The restore failed and was rolled back: the previous database and files are back in place.',
           'failed-needs-attention': `ATTENTION: the restore failed and could not be fully undone.${r.preRestorePath ? ` The previous database is kept at ${r.preRestorePath}.` : ''} See the steps above for the other paths.`,
         }[r.status ?? (r.ok ? 'ok' : 'unchanged')];
-        // eslint-disable-next-line no-console
         console.log(verdict);
         return r.ok ? 0 : r.status === 'failed-needs-attention' ? 2 : 1;
       },

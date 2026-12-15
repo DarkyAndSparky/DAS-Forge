@@ -10,7 +10,7 @@ import { LogLimitsError } from '../../logs/limits-store.js';
  * @param {(event: object) => unknown} [opts.auditLog]
  */
 export function registerLogsCommands(cli, { logDestination, auditLog = null }) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
 
   cli.command('logs status', {
     description: 'Where log lines go and delivery counters (app logs status [--json])',
@@ -30,7 +30,7 @@ export function registerLogsCommands(cli, { logDestination, auditLog = null }) {
     description: 'Send a test line into every log sink and wait for delivery (app logs test [--json])',
     async handler({ flags }) {
       const d = logDestination();
-      if (!d) { console.error('no log sinks in logging.sinks'); return EXIT.CHECK_FAILED; } // eslint-disable-line no-console
+      if (!d) { console.error('no log sinks in logging.sinks'); return EXIT.CHECK_FAILED; }
       let results;
       try { results = await d.test(); } finally { await d.close?.(); }
       await auditLog?.({ actor: 'cli', action: 'admin.logs.test', entity: 'logs', meta: { via: 'cli', sinks: results.length, failed: results.filter((r) => !r.ok).length }, result: results.every((r) => r.ok) ? 'success' : 'failure' });
@@ -63,15 +63,15 @@ export function registerLogsCommands(cli, { logDestination, auditLog = null }) {
     description: 'Change the limits of one file log (app logs limits-set <file> [--max-mb n] [--keep n] [--rotate-days n] [--max-age-days n])',
     async handler({ positionals, flags }) {
       const d = logDestination();
-      if (!d?.limits) { console.error('no file log sinks with adjustable limits'); return EXIT.CHECK_FAILED; } // eslint-disable-line no-console
+      if (!d?.limits) { console.error('no file log sinks with adjustable limits'); return EXIT.CHECK_FAILED; }
       try {
         const target = fileOf(d, positionals[0]);
-        if (!target) { console.error('Usage: logs limits-set <file as in logging.sinks> [--max-mb n] [--keep n] [--rotate-days n] [--max-age-days n]'); return EXIT.USAGE; } // eslint-disable-line no-console
+        if (!target) { console.error('Usage: logs limits-set <file as in logging.sinks> [--max-mb n] [--keep n] [--rotate-days n] [--max-age-days n]'); return EXIT.USAGE; }
         const mb = flagInt(flags, 'max-mb', { min: 0 });
         const input = { maxBytes: mb === undefined ? undefined : mb * 1048576, keep: flagInt(flags, 'keep', { min: 0 }), rotateDays: flagInt(flags, 'rotate-days', { min: 0 }), maxAgeDays: flagInt(flags, 'max-age-days', { min: 0 }) };
         const before = (await d.limits.all())[target.file.path] ?? null;
         let after;
-        try { after = await d.limits.set(target.file.path, input); } catch (err) { if (!(err instanceof LogLimitsError)) throw err; console.error(`Refused: ${err.message}`); return EXIT.USAGE; } // eslint-disable-line no-console
+        try { after = await d.limits.set(target.file.path, input); } catch (err) { if (!(err instanceof LogLimitsError)) throw err; console.error(`Refused: ${err.message}`); return EXIT.USAGE; }
         await auditLog?.({ actor: 'cli', action: 'admin.logs.limits', entity: 'logs', entityId: target.file.path, meta: { via: 'cli', file: target.file.path, before, after } });
         say(`Saved for ${target.file.path}: ${JSON.stringify(after)}`);
       } finally { await d.close?.(); }
@@ -83,10 +83,10 @@ export function registerLogsCommands(cli, { logDestination, auditLog = null }) {
     description: 'Return one file log to the limits of the configuration file (app logs limits-reset <file>)',
     async handler({ positionals }) {
       const d = logDestination();
-      if (!d?.limits) { console.error('no file log sinks with adjustable limits'); return EXIT.CHECK_FAILED; } // eslint-disable-line no-console
+      if (!d?.limits) { console.error('no file log sinks with adjustable limits'); return EXIT.CHECK_FAILED; }
       try {
         const target = fileOf(d, positionals[0]);
-        if (!target) { console.error('Usage: logs limits-reset <file as in logging.sinks>'); return EXIT.USAGE; } // eslint-disable-line no-console
+        if (!target) { console.error('Usage: logs limits-reset <file as in logging.sinks>'); return EXIT.USAGE; }
         const had = await d.limits.reset(target.file.path);
         if (had) await auditLog?.({ actor: 'cli', action: 'admin.logs.limits.reset', entity: 'logs', entityId: target.file.path, meta: { via: 'cli', file: target.file.path } });
         say(had ? `Restored ${target.file.path} to the configuration.` : 'Nothing was changed for this file.');

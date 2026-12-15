@@ -22,16 +22,12 @@ export function registerMigrateCommands(cli, { db, migrationsDir, backupDir = nu
         skipBackup: flags['no-backup'] === true,
         onBackup: (e) => auditBackup(db, e),
       });
-      // eslint-disable-next-line no-console
       if (backup) console.log(`Database copy before migrating: ${backup}`);
       if (applied.length === 0) {
-        // eslint-disable-next-line no-console
         console.log('No pending migrations.');
       } else {
-        // eslint-disable-next-line no-console
         console.log(`Applied ${applied.length} migration(s):`);
         for (const m of applied) {
-          // eslint-disable-next-line no-console
           console.log(`  - ${m.name}`);
         }
       }
@@ -46,12 +42,10 @@ export function registerMigrateCommands(cli, { db, migrationsDir, backupDir = nu
     async handler() {
       const status = await migrationStatusAsync(db, migrationsDir);
       if (status.length === 0) {
-        // eslint-disable-next-line no-console
         console.log('No migration files found.');
         return 0;
       }
       for (const m of status) {
-        // eslint-disable-next-line no-console
         console.log(`  [${m.applied ? 'x' : ' '}] ${m.name}${m.modified ? '  (MODIFIED after apply!)' : ''}`);
       }
       return 0;
