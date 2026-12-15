@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import express from 'express';
 import { createSqliteAdapter } from '@das-forge/core/database';
-import { createSessionStore, createUser } from '@das-forge/core/auth';
+import { createSessionStoreAsync, createUser } from '@das-forge/core/auth';
 import { createSessionMiddleware, establishSession } from '@das-forge/core/http';
 import { createWebAuthn, createWebauthnHandlers } from '../src/index.js';
 import { RP, ORIGIN, softKey } from './helpers/soft-key.js';
@@ -18,7 +18,7 @@ describe('sign in with a security key over real HTTP', () => {
   beforeAll(async () => {
     db = createSqliteAdapter({ file: ':memory:' });
     userId = createUser(db, { username: 'ann', passwordHash: 'x' }).id;
-    const store = createSessionStore({ db, ttlMs: 3_600_000 });
+    const store = createSessionStoreAsync({ db, ttlMs: 3_600_000 });
     const webauthn = createWebAuthn({ db, rpId: RP, origins: [ORIGIN] });
     const h = createWebauthnHandlers({ webauthn, findUserByName: (n) => db.get('SELECT id, username FROM users WHERE username = ?', [n]) ?? null, getUser: (id) => db.get('SELECT id, username FROM users WHERE id = ?', [id]) ?? null, requireSecondFactor: true, hasSecondFactor: () => second.on });
     const app = express(); app.use(express.json());

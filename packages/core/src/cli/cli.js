@@ -50,13 +50,10 @@ export function createCli({ name = 'app' } = {}) {
 
   function printUsage() {
     const tx = CLI_TEXT[lang];
-    // eslint-disable-next-line no-console
     console.log(`${tx.usage}: ${name} <${lang === 'ru' ? 'команда' : 'command'}> [${lang === 'ru' ? 'параметры' : 'options'}]\n\n${tx.commands}:`);
     for (const [path, meta] of [...commands.entries()].sort()) {
-      // eslint-disable-next-line no-console
       console.log(`  ${path.padEnd(28)} ${helpFor(path, meta, lang).description}`);
     }
-    // eslint-disable-next-line no-console
     console.log(`\n${tx.more(name)}`);
   }
 
@@ -74,38 +71,30 @@ export function createCli({ name = 'app' } = {}) {
   function printCommandHelp(path) {
     const meta = helpFor(path, commands.get(path), lang);
     const tx = CLI_TEXT[lang];
-    // eslint-disable-next-line no-console
     console.log(`${name} ${path}`);
     if (meta.description) {
-      // eslint-disable-next-line no-console
       console.log(`\n${meta.description}`);
     }
     // usage === '' means "takes no args/flags" (e.g. `migrate`) -
     // deliberately distinct from usage === undefined, "not filled in
     // yet" (falls back to the generic "[options]" placeholder).
     const usageSuffix = meta.usage === undefined ? ' [options]' : meta.usage ? ` ${meta.usage}` : '';
-    // eslint-disable-next-line no-console
     console.log(`\n${tx.usage}: ${name} ${path}${usageSuffix}`);
     if (meta.flags?.length) {
-      // eslint-disable-next-line no-console
       console.log(`\n${tx.flags}:`);
       for (const f of meta.flags) {
-        // eslint-disable-next-line no-console
         console.log(`  ${f.name.padEnd(24)} ${f.description}`);
       }
     }
     if (meta.examples?.length) {
-      // eslint-disable-next-line no-console
       console.log(`\n${tx.examples}:`);
       for (const ex of meta.examples) {
-        // eslint-disable-next-line no-console
         console.log(`  ${name} ${ex}`);
       }
     }
     if (meta.usage === undefined && !meta.flags?.length && !meta.examples?.length) {
       // Honest about the gap rather than silently showing a thin page -
       // this command just hasn't had its detailed help filled in yet.
-      // eslint-disable-next-line no-console
       console.log(`\n${tx.noDetail}`);
     }
   }
@@ -130,7 +119,6 @@ export function createCli({ name = 'app' } = {}) {
     try {
       parsed = parseArgs(argv, { booleanFlags: extraBooleans });
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error(`[${name}] ${err?.message ?? String(err)}`);
       return 2;
     }
@@ -158,7 +146,6 @@ export function createCli({ name = 'app' } = {}) {
       }
       const match = matchCommand(rest);
       if (!match || match.remaining.length > 0) {
-        // eslint-disable-next-line no-console
         console.error(`${CLI_TEXT[lang].unknown(rest.join(' '))}\n`);
         printUsage();
         return 1;
@@ -169,7 +156,6 @@ export function createCli({ name = 'app' } = {}) {
 
     const match = matchCommand(positionals);
     if (!match) {
-      // eslint-disable-next-line no-console
       console.error(`${CLI_TEXT[lang].unknown(positionals.join(' '))}\n`);
       printUsage();
       return 1;
@@ -192,7 +178,6 @@ export function createCli({ name = 'app' } = {}) {
       const known = new Set(['help', 'h', 'lang', ...declared.map((f) => /--([\w-]+)/.exec(f.name)?.[1]).filter(Boolean)]);
       for (const name of Object.keys(flags)) {
         if (!known.has(name)) {
-          // eslint-disable-next-line no-console
           console.error(CLI_TEXT[lang].unknownFlag(name_, name, match.path));
         }
       }
@@ -203,14 +188,12 @@ export function createCli({ name = 'app' } = {}) {
       return code ?? 0;
     } catch (err) {
       if (err?.name === 'ArgError') {
-        // eslint-disable-next-line no-console
         console.error(`[${name}] ${err.message}`);
         return 2;
       }
       const detail = err?.message ?? String(err);
-      // eslint-disable-next-line no-console
       console.error(`[${name}] command "${match.path}" failed:`, err?.code ? `${detail} (${err.code})` : detail);
-      if (flags.verbose && err?.stack) console.error(err.stack); // eslint-disable-line no-console
+      if (flags.verbose && err?.stack) console.error(err.stack);
       return 1;
     }
   }

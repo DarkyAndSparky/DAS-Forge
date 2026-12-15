@@ -120,7 +120,7 @@ export function createApp(ctx) {
   if (zbx) app.get(zbxConfig.path, zbx.handler({ token: zbxConfig.token, allowIps: zbxConfig.allowIps }));
   app.use(express.json({ limit: serverConfig.bodyLimit }));
 
-  const sessionStore = ctx.sessionStore ?? (dbAsyncOnly ? auth.createSessionStoreAsync : auth.createSessionStore)({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
+  const sessionStore = ctx.sessionStore ?? auth.createSessionStoreAsync({ db, ttlMs: appConfig.auth.sessionTtlMs, idleTimeoutMs: appConfig.auth.sessionIdleTimeoutMs });
   app.use(http.createSessionMiddleware({
     store: sessionStore,
     // previous secrets only verify, so rotating the secret does not sign everyone out

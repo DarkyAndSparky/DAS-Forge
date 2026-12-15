@@ -82,8 +82,8 @@ export function licenseOf(info) {
   return null;
 }
 
-const say = (s = '') => console.log(s); // eslint-disable-line no-console
-const warn = (s = '') => console.error(s); // eslint-disable-line no-console
+const say = (s = '') => console.log(s);
+const warn = (s = '') => console.error(s);
 
 /**
  * `app deps list | licenses | audit | outdated | check`: the dependencies of the application, read from its lock file and

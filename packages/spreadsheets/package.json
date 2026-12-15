@@ -1,6 +1,6 @@
 {
   "name": "@das-forge/spreadsheets",
-  "version": "0.1.578",
+  "version": "0.1.580",
   "description": "Spreadsheets for DAS-Forge: own strict reader and writer for .xlsx, and readers for .xlsm, .xlsb, .ods, .xls (limits, no macros, no external links, no formula evaluation), number formats, row mapping, isolated reading in a worker.",
   "type": "module",
   "license": "MIT",
@@ -18,11 +18,9 @@
   "scripts": {
     "test": "vitest run"
   },
-  "dependencies": {
-    "yazl": "^3.3.1"
-  },
   "devDependencies": {
     "vitest": "^5.1.2",
+    "yazl": "^3.3.1",
     "zod": "^4.6.7"
   },
   "peerDependencies": {

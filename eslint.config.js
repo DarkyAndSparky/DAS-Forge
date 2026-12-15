@@ -63,7 +63,8 @@ export default [
     languageOptions: { globals: Object.fromEntries(['document', 'navigator', 'localStorage', 'window', 'fetch', 'URL', 'setTimeout'].map((n) => [n, 'readonly'])) },
   },
   {
-    files: ['scripts/**/*.mjs'],
-    rules: { 'no-console': 'off' }, // command-line scripts print by design
+    // the command line prints by design (the single gateway for console output besides the logger); elsewhere a directive says why
+    files: ['scripts/**/*.mjs', 'packages/core/src/cli/**/*.js'],
+    rules: { 'no-console': 'off' },
   },
 ];

@@ -7,7 +7,7 @@ import { EXIT } from '../exit-codes.js';
  * @param {{integrations: {oauth: any, list: () => Array<Record<string, any>>, test: (id: string) => Promise<{ok: boolean, steps: Array}>}}} opts
  */
 export function registerIntegrationsCommands(cli, { integrations }) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
   cli.command('integrations list', {
     description: 'External systems from integrations.targets (app integrations list [--json])',
     async handler({ flags }) {

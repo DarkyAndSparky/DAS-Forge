@@ -123,6 +123,7 @@ const catalog = new Map(Object.entries({
   'admin.mail.purge': E('Очередь писем очищена', 'Mail queue purged', 'mail', 'notice'),
   'cli.tasks.run': E('Задача запущена из консоли', 'Task run from the console', 'tasks'),
   'admin.logs.test': E('Проверка приёмников логов', 'Log sink test', 'logs'),
+  'admin.support_bundle.create': E('Создан пакет диагностики', 'Support bundle created', 'support-bundle'),
   'admin.logs.limits': E('Изменены пределы файлового журнала', 'File log limits changed', 'logs'),
   'admin.logs.limits.reset': E('Пределы файлового журнала возвращены к настройкам', 'File log limits restored to configuration', 'logs'),
   'admin.mail.test': E('Тестовое письмо', 'Test mail', 'mail'),

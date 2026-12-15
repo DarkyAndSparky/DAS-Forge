@@ -22,7 +22,7 @@ npm run version:set -- 0.1.111    # package.json, package-lock.json, метки 
 npm run version:check             # всё согласовано?
 ```
 
-Метки `<!--core-version-->0.1.578<!--/core-version-->` в документации расставляет и обновляет `version:set` (команда `stamp`). Приложения берут версию из `CORE_VERSION`, а не копируют число.
+Метки `<!--core-version-->0.1.580<!--/core-version-->` в документации расставляет и обновляет `version:set` (команда `stamp`). Приложения берут версию из `CORE_VERSION`, а не копируют число.
 
 ## Документация
 
@@ -111,6 +111,10 @@ npm test --workspace @das-forge/db-postgres
 Windows, `cmd`: `set DAS_TEST_POSTGRES_URL=postgres://postgres:ПАРОЛЬ@127.0.0.1:5432/dastest`, затем та же команда. Linux и macOS: `DAS_TEST_POSTGRES_URL=postgres://… npm test --workspace @das-forge/db-postgres`. Если в пароле есть знаки `@ : / # ?`, замените их на `%40 %3A %2F %23 %3F`.
 
 Успешный запуск не показывает `skipped` у файлов `core`, `admin`, `copy`, `tenancy-store`, `entities-migrate`, `more` (около 50 тестов). Без драйвера `pg` и без сервера у `driver.test.js` и `fts.test.js` часть тестов тоже пропускается. Вариант без драйвера `pg` (через сокет Unix, только Linux и macOS): `DAS_TEST_PG_SOCKET_DIR=/var/run/postgresql DAS_TEST_PG_PORT=5432 DAS_TEST_PG_DATABASE=dastest`. Если тесты падают, пришлите первые красные строки: причина чаще всего в неверном пароле, отсутствующей базе `dastest` или несовпадении версии.
+
+### Проверки самого исходного кода (`source-health.test.js`)
+
+Идея взята у Aquilum: исходники проверяет тест, который падает при нарушении. Что проверяется: (1) запуск дочерних процессов, открытие SQLite (`DatabaseSync`), «голые» клиенты `http/https` и `process.exit` допустимы только в перечисленных файлах (новый файл в списке: осознанное решение с пояснением); (2) число комментариев `eslint-disable` не растёт (сейчас 27; вывод в консоль в `src/cli` разрешён правилом ESLint, а не комментариями), нет `@ts-nocheck`, `@ts-ignore` без причины, `debugger`, `FIXME`; (3) каждая запись `dependencies` пакета где-то импортируется (так нашлось, что `yazl` в `spreadsheets` нужен только тесту: он перенесён в `devDependencies`). Тест читает файлы и ничего не запускает.
 
 ### Замечания по типам («храповик»)
 

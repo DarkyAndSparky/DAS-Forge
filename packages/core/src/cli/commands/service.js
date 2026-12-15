@@ -13,13 +13,13 @@ export function registerServiceCommands(cli, { defaultName = 'das-app', defaultE
     description: 'Print a ready service file (systemd or NSSM) that restarts the app when it dies',
     async handler({ flags }) {
       const kind = flagString(flags, 'kind');
-      if (kind !== 'systemd' && kind !== 'nssm') { console.error('--kind systemd|nssm is required'); return EXIT.USAGE; } // eslint-disable-line no-console
+      if (kind !== 'systemd' && kind !== 'nssm') { console.error('--kind systemd|nssm is required'); return EXIT.USAGE; }
       try {
-        console.log(renderServiceFile({ // eslint-disable-line no-console
+        console.log(renderServiceFile({
           kind, name: flagString(flags, 'name') ?? defaultName, workdir: flagString(flags, 'workdir') ?? process.cwd(),
           node: flagString(flags, 'node') ?? process.execPath, entry: flagString(flags, 'entry') ?? defaultEntry, user: flagString(flags, 'user') ?? null,
         }));
-      } catch (err) { console.error(String(err.message)); return EXIT.USAGE; } // eslint-disable-line no-console
+      } catch (err) { console.error(String(err.message)); return EXIT.USAGE; }
       return 0;
     },
   });

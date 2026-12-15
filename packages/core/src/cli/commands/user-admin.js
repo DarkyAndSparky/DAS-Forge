@@ -77,7 +77,6 @@ export function registerUserCommands(
       const existing = await findUserByUsername(db, username);
 
       if (hasUsers && flags.force !== true) {
-        // eslint-disable-next-line no-console
         console.error(
           'Users already exist. Refusing to create/reset an admin without --force ' +
             '(this command is a recovery tool, not for routine use).'
@@ -94,7 +93,6 @@ export function registerUserCommands(
         await createUser(db, { username, passwordHash, role: 'admin', mustChangePassword: true });
       }
 
-      // eslint-disable-next-line no-console
       console.log(
         `${existing ? 'Reset password for' : 'Created'} admin user "${username}".\n` +
           `Temporary password: ${tempPassword}\n` +
@@ -124,14 +122,12 @@ export function registerUserCommands(
     async handler({ positionals }) {
       const username = positionals[0];
       if (!username) {
-        // eslint-disable-next-line no-console
         console.error('Usage: user reset-password <username>');
         return 2;
       }
 
       const existing = await findUserByUsername(db, username);
       if (!existing) {
-        // eslint-disable-next-line no-console
         console.error(`No such user: "${username}"`);
         return 1;
       }
@@ -146,7 +142,6 @@ export function registerUserCommands(
       }
       await record('user.password_reset', existing);
 
-      // eslint-disable-next-line no-console
       console.log(
         `Reset password for "${username}".\n` + `Temporary password: ${tempPassword}\n` + `(must be changed on first login${userAdmin ? '; every session of this user was ended' : ''})`
       );
@@ -155,9 +150,9 @@ export function registerUserCommands(
   });
 
   if (userAdmin) {
-    const say = (text) => console.log(text); // eslint-disable-line no-console
+    const say = (text) => console.log(text);
     const fail = (text, code = 1) => {
-      console.error(text); // eslint-disable-line no-console
+      console.error(text);
       return code;
     };
     const needUser = async (username) => {
@@ -355,27 +350,22 @@ export function registerUserCommands(
       async handler({ positionals, flags }) {
         const username = positionals[0];
         if (!username) {
-          // eslint-disable-next-line no-console
           console.error('Usage: user authenticators <username>');
           return 2;
         }
         const user = await findUserByUsername(db, username);
         if (!user) {
-          // eslint-disable-next-line no-console
           console.error(`No such user: "${username}"`);
           return 1;
         }
 
         const list = await listAuthenticators(db, user.id);
         if (flags.json) {
-          // eslint-disable-next-line no-console
           console.log(JSON.stringify(list));
         } else if (list.length === 0) {
-          // eslint-disable-next-line no-console
           console.log(`"${username}" has no authenticators.`);
         } else {
           for (const a of list) {
-            // eslint-disable-next-line no-console
             console.log(`  #${a.id}  ${a.type}  ${a.status}  ${a.name ?? '(unnamed)'}  last used: ${a.lastUsedAt ?? 'never'}`);
           }
         }
@@ -393,13 +383,11 @@ export function registerUserCommands(
       async handler({ positionals, flags }) {
         const [username, idStr] = positionals;
         if (!username || !idStr) {
-          // eslint-disable-next-line no-console
           console.error('Usage: user authenticators-remove <username> <id> [--force]');
           return 2;
         }
         const user = await findUserByUsername(db, username);
         if (!user) {
-          // eslint-disable-next-line no-console
           console.error(`No such user: "${username}"`);
           return 1;
         }
@@ -412,7 +400,6 @@ export function registerUserCommands(
         const result = await removeAuthenticator(db, user.id, Number(idStr), { mfaRequired: flags.force !== true });
 
         if (!result.ok) {
-          // eslint-disable-next-line no-console
           console.error(
             result.reason === 'last_required_factor'
               ? `Refusing to remove authenticator #${idStr}: it's "${username}"'s last one. Re-run with --force to override.`
@@ -421,7 +408,6 @@ export function registerUserCommands(
           return 1;
         }
 
-        // eslint-disable-next-line no-console
         console.log(`Removed authenticator #${idStr} from "${username}".`);
         return 0;
       },
@@ -437,13 +423,11 @@ export function registerUserCommands(
       async handler({ positionals, flags }) {
         const username = positionals[0];
         if (!username) {
-          // eslint-disable-next-line no-console
           console.error('Usage: user recovery-codes <username> [--count n]');
           return 2;
         }
         const user = await findUserByUsername(db, username);
         if (!user) {
-          // eslint-disable-next-line no-console
           console.error(`No such user: "${username}"`);
           return 1;
         }
@@ -451,7 +435,6 @@ export function registerUserCommands(
         const count = flags.count ? Number(flags.count) : 8;
         const codes = await generateRecoveryCodes(db, user.id, { count });
 
-        // eslint-disable-next-line no-console
         console.log(`New recovery codes for "${username}" (previous set, if any, is now invalid):\n` + codes.join('\n'));
         return 0;
       },

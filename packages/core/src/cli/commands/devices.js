@@ -9,12 +9,12 @@ import { EXIT } from '../exit-codes.js';
 const traffic = (d) => `${((d.usedBytes ?? 0) / 1048576).toFixed(1)} MB${d.quotaBytes == null ? '' : ` of ${(d.quotaBytes / 1048576).toFixed(0)} MB`}`;
 const idArg = (positionals, usage) => {
   const id = Number(positionals[0]);
-  if (!Number.isInteger(id) || id < 1) { console.error(`Usage: ${usage}`); return null; } // eslint-disable-line no-console
+  if (!Number.isInteger(id) || id < 1) { console.error(`Usage: ${usage}`); return null; }
   return id;
 };
 
 export function registerDeviceCommands(cli, { devices }) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
 
   cli.command('devices list', {
     description: 'Devices signed in by token: who, which, status (app devices list [--user name] [--limit n] [--json])',
@@ -35,7 +35,7 @@ export function registerDeviceCommands(cli, { devices }) {
     description: 'Revoke one device token now (app devices revoke <id>)',
     async handler({ positionals }) {
       const id = Number(positionals[0]);
-      if (!Number.isInteger(id) || id < 1) { console.error('Usage: devices revoke <id>'); return EXIT.USAGE; } // eslint-disable-line no-console
+      if (!Number.isInteger(id) || id < 1) { console.error('Usage: devices revoke <id>'); return EXIT.USAGE; }
       const n = await devices.revoke({ id, actor: 'cli', ip: null });
       say(n ? `Device #${id} revoked.` : `No active device #${id}.`);
       return n ? 0 : EXIT.CHECK_FAILED;
@@ -75,7 +75,7 @@ export function registerDeviceCommands(cli, { devices }) {
       const gb = flagString(flags, 'quota-gb');
       if (gb != null) {
         if (gb === 'none') patch.quotaBytes = null;
-        else { const g = Number(gb.replace(',', '.')); if (!Number.isFinite(g) || g <= 0) { console.error('--quota-gb is a positive number or "none"'); return EXIT.USAGE; } patch.quotaBytes = Math.round(g * 1073741824); } // eslint-disable-line no-console
+        else { const g = Number(gb.replace(',', '.')); if (!Number.isFinite(g) || g <= 0) { console.error('--quota-gb is a positive number or "none"'); return EXIT.USAGE; } patch.quotaBytes = Math.round(g * 1073741824); }
       }
       const ok = await devices.setLimits(id, patch);
       say(ok ? `Device #${id} updated.` : `No active device #${id}.`);

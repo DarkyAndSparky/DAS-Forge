@@ -123,9 +123,9 @@ export async function verifyHostMove(o) {
 export function registerMigrateHostCommands(cli, { appConfig, rootDir = process.cwd(), uploadsDir, certDir, env = process.env }) {
   const mark = { ok: 'OK  ', info: '    ', warn: 'WARN', fail: 'FAIL' };
   const print = (title, items, json) => {
-    if (json) { console.log(JSON.stringify(items, null, 2)); return; } // eslint-disable-line no-console
-    console.log(title); // eslint-disable-line no-console
-    for (const i of items) console.log(`${mark[i.status] ?? '    '} ${i.name}: ${i.message}`); // eslint-disable-line no-console
+    if (json) { console.log(JSON.stringify(items, null, 2)); return; }
+    console.log(title);
+    for (const i of items) console.log(`${mark[i.status] ?? '    '} ${i.name}: ${i.message}`);
   };
   cli.command('migrate-host plan', {
     description: 'Before moving to another machine: what has to travel and what is wrong for a move (app migrate-host plan [--json])',

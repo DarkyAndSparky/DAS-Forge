@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 
-import { CORE_VERSION, cli as cliModule, privacy, config, auth, scheduler, audit, database, certs, integrations as integrationsModule } from '@das-forge/core';
+import { CORE_VERSION, cli as cliModule, health as healthModule, privacy, config, auth, scheduler, audit, database, certs, integrations as integrationsModule } from '@das-forge/core';
 import { buildContext } from '../src/context.js';
 import { buildDoctorCategories } from '../src/doctor-categories.js';
 import { ROLES, ADMIN_ROLE } from '../src/roles.js';
@@ -117,6 +117,14 @@ async function main() {
   cliModule.registerDepsCommands(cli, { lockFile: path.resolve(ctx.repoRoot, 'package-lock.json'), packageJsonPath: path.resolve(ctx.repoRoot, 'package.json'), ignore: ctx.appConfig.security.dependencyAudit.ignore });
   cliModule.registerHealthCommand(cli, { db: ctx.db, version: PACKAGE.version });
   cliModule.registerDoctorCommand(cli, { categoryProviders: buildDoctorCategories(ctx, getDb), title: `${ctx.appConfig.appName} Doctor` });
+  // One archive for a bug report: environment, diagnostics, migration list (no data, no secrets; see the guide).
+  cliModule.registerSupportBundleCommand(cli, {
+    version: PACKAGE.version,
+    collect: async () => ({
+      'doctor.json': await healthModule.runDoctor(buildDoctorCategories(ctx, getDb)),
+      'migrations.json': await cliModule.migrationStatusAsync(getDb(), ctx.migrationsDir),
+    }),
+  });
 
   const code = await cli.run(process.argv.slice(2));
   try { activeDb.close(); } catch { /* already closed by a restore that could not reopen */ }

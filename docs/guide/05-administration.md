@@ -100,7 +100,7 @@ adminModule.createAdmin({
 | `sections` | массив `{ path, label, permission? }` | `[]` | дополнительные пункты меню |
 | `basePath` | строка | `'/admin'` | префикс маршрутов |
 | `bans` | `createBans()` | нет | раздел «Безопасность» |
-| `ipBan` | `security.createIpBanPolicy({ db, bans, config: appConfig.security.ipBan })` | нет | блок «Автоматический бан адресов» в «Безопасности» |
+| `ipBan` | `security.createIpBanPolicyAsync({ db, bans, config: appConfig.security.ipBan })` | нет | блок «Автоматический бан адресов» в «Безопасности» |
 | `stepUp` | массив middleware | `[]` | дополнительная проверка для изменяющих запросов (например, свежий MFA) Готовая реализация: `admin.createStepUp({ db, authProvider, totpKey, maxAgeMs })` — `stepUp.mount(app, { requireAuth })` добавляет страницу `/admin/confirm`, `[stepUp.middleware]` передаётся в эту опцию. Без свежего подтверждения (по умолчанию 10 минут) действие не выполняется: страница отправляет на подтверждение, а запрос с `Accept: application/json` получает 401 `STEP_UP_REQUIRED`. Подтверждение — пароль и, если подключён TOTP, текущий код; пять ошибок блокируют форму на 5 минут. Данные формы после подтверждения нужно отправить заново. Журнал: `admin.stepup`. Включается в `security.stepUp.enabled`; doctor в production предупреждает, если выключено. |
 | `sessionWarnMs` | число, мс | `120000` | за сколько до конца сессии страница спрашивает «Продолжить?» (`0` — выключено, иначе не меньше 20 с); нужны маршруты `/session/status` и `/session/extend` модуля аккаунтов |
 | `users` | boolean | `true` | раздел «Пользователи» (`GET /admin/users`): список, поиск, блокировка. Управление учётными записями включает `userManagement` |

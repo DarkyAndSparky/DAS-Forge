@@ -90,7 +90,7 @@ function duration(sec) {
  * @param {import('./sections-integrations.js').IntegrationsRegistry} [o.integrations] - `integrations.buildIntegrations()` result; enables the "Integrations" section (list, connection check, Bitrix24 "Authorize"); `o.integrationsPublicUrl` is the address the portal returns to
  * @param {string} [o.integrationsPublicUrl]
  * @param {Record<string, any>} [o.bans] - createBans() instance; enables the "Security" section (bans + sessions)
- * @param {Record<string, any>} [o.ipBan] - `security.createIpBanPolicy()`; adds the "Automatic address ban" block to the Security section
+ * @param {Record<string, any>} [o.ipBan] - `security.createIpBanPolicyAsync()`; adds the "Automatic address ban" block to the Security section
  * @param {boolean} [o.users=true] - "Users" section (list, disable/enable)
  * @param {Record<string, any>} [o.userManagement] - turns the section into full account administration: `{ authProvider, roles, adminRole?, email?, allowDelete?, onPasswordReset? }` (see mountUsersSection)
  * @param {{list:Function, run?:Function}} [o.backups] - "Backups" section: list() -> rows, run() -> starts a backup

@@ -3,7 +3,7 @@ import { checkForUpdate, updatePlan } from '../../updates/index.js';
 import { safeFetch } from '../../http/safe-fetch.js';
 import { resolveCliLang } from '../help.js';
 
-const say = (s = '') => console.log(s); // eslint-disable-line no-console
+const say = (s = '') => console.log(s);
 
 /**
  * `app update check [--fail] [--json]` and `app update plan [--json]`: is there a newer release, and the commands to move to it.

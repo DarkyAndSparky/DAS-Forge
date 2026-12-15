@@ -12,8 +12,8 @@ import { checkAllowlist, signManifest, surfaceOf, writeKeyPair } from '../../sec
  * @param {{appConfig: Record<string, any>, rootDir?: string, env?: Record<string, string|undefined>, auditLog?: (e: object) => unknown}} opts
  */
 export function registerAllowlistCommands(cli, { appConfig, rootDir = process.cwd(), env = process.env, auditLog = null }) {
-  const say = (s) => console.log(s); // eslint-disable-line no-console
-  const err = (s) => console.error(s); // eslint-disable-line no-console
+  const say = (s) => console.log(s);
+  const err = (s) => console.error(s);
   const cfg = () => appConfig.security.allowlist;
 
   cli.command('allowlist keygen', {

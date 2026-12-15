@@ -22,17 +22,17 @@
 | `argon2` | `^0.45.2` | dependency | по требованию | Хеширование паролей (argon2id) |
 | `sharp` | `^0.35.6` | dependency | по требованию | Обработка загружаемых изображений: перекодирование, удаление EXIF |
 | `dompurify` | `^3.5.1` | dependency | по требованию | Очистка загружаемых SVG |
-| `jsdom` | `^31.0.1` | dependency | по требованию | DOM для DOMPurify при очистке SVG |
+| `jsdom` | `^31.2.0` | dependency | по требованию | DOM для DOMPurify при очистке SVG |
 | `selfsigned` | `^5.5.0` | dependency | по требованию | Самоподписанный сертификат (режим self-signed, `cert generate`) |
 | `semver` | `^7.8.6` | dependency | всегда | Сравнение версий с диапазонами: проверка уязвимостей зависимостей и версии Node |
 | `ssh2` | `^1.17.0` | dependency | по требованию | SFTP-приёмник резервных копий |
 | `ldapts` | `^9.3.6` | dependency | по требованию | Вход через LDAP / Active Directory |
 | `qrcode` | `^1.5.4` | dependency | по требованию | QR-коды для подключения TOTP |
-| `helmet` | `^8.3.0` | dependency | всегда | Заголовки безопасности: CSP, COOP/CORP, X-Frame-Options |
-| `express-rate-limit` | `^8.7.5` | dependency | всегда | Ограничение частоты запросов (429, Retry-After) |
+| `helmet` | `^9.0.0` | dependency | всегда | Заголовки безопасности: CSP, COOP/CORP, X-Frame-Options |
+| `express-rate-limit` | `^8.7.6` | dependency | всегда | Ограничение частоты запросов (429, Retry-After) |
 | `cors` | `^2.8.6` | dependency | всегда | CORS по точному списку источников |
 | `compression` | `^1.8.2` | dependency | всегда | Сжатие ответов (SSE не сжимается) |
-| `nodemailer` | `^10.6.4` | dependency | по требованию | Отправка системных писем (SMTP, DKIM) |
+| `nodemailer` | `^10.6.6` | dependency | по требованию | Отправка системных писем (SMTP, DKIM) |
 | `@prometheus-io/client` | `0.16.1` | dependency | по требованию | Метрики Prometheus (`/metrics`), только при включённых метриках |
 | `otplib` | `^13.6.0` | dependency | всегда | Одноразовые коды TOTP |
 | `pino` | `^10.4.0` | dependency | всегда | Структурированные журналы |
@@ -43,7 +43,7 @@
 | `uuid` | `^14.0.3` | dependency | всегда | Идентификаторы запросов и имена загружаемых файлов |
 | `libheif-js` | `^1.23.7` | dependency | по требованию | Декодер HEIC/HEIF (WASM) для загрузок с телефона |
 | `docx` | `^9.16.2` | dependency | по требованию | Отчёты в формате .docx |
-| `i18next` | `^27.2.10` | dependency | по требованию | Переводы ru/en: пространства имён, множественные формы |
+| `i18next` | `^27.2.12` | dependency | по требованию | Переводы ru/en: пространства имён, множественные формы |
 | `express` | `^5.3.0` | peer, необязательная | всегда | HTTP-сервер (peer: ставит приложение) |
 | `cookie-parser` | `^1.4.7` | peer, необязательная | всегда | Разбор cookie для сессий и CSRF (peer) |
 | `express-session` | `^1.19.0` | peer, необязательная | по требованию | Сессии: подписанная cookie и своё хранилище в SQLite (peer) |
@@ -97,7 +97,7 @@
 <!--deps-table:dev-->
 | Пакет | Версия | Где |
 |---|---|---|
-| `@types/node` | `^26.6.11` | корень |
+| `@types/node` | `^26.6.12` | корень |
 | `eslint` | `^10.16.0` | корень |
 | `fast-check` | `^4.11.0` | корень |
 | `typescript` | `^7.0.2` | корень |
@@ -105,7 +105,7 @@
 | `pino-pretty` | `^13.2.0` | packages/core |
 | `jsqr` | `^1.4.0` | packages/core |
 | `supertest` | `^7.3.2` | examples/workshop |
-| `@playwright/test` | `^1.65.2` | examples/workshop |
+| `@playwright/test` | `^1.66.0` | examples/workshop |
 <!--/deps-table:dev-->
 
 ## Лицензии

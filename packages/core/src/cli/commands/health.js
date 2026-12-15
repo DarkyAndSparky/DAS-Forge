@@ -17,10 +17,8 @@ export function registerHealthCommand(cli, { db, version = null }) {
       const result = await checkHealthAsync(db, { version });
 
       if (flags.json) {
-        // eslint-disable-next-line no-console
         console.log(JSON.stringify(result));
       } else {
-        // eslint-disable-next-line no-console
         console.log(`status: ${result.status}  database: ${result.database}  uptime: ${result.uptime}s`);
       }
 

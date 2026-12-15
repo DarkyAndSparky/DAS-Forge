@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 
-import { CORE_VERSION, cli as cliModule, privacy, config, auth, scheduler, audit, database, certs, logs, deviceTokens as deviceTokensModule, integrations as integrationsModule } from '@das-forge/core';
+import { CORE_VERSION, cli as cliModule, health as healthModule, privacy, config, auth, scheduler, audit, database, certs, logs, deviceTokens as deviceTokensModule, integrations as integrationsModule } from '@das-forge/core';
 import { buildContext } from '../src/context.js';
 import { buildDoctorCategories } from '../src/doctor-categories.js';
 import { registerAlertsCommands } from '../src/alerts-commands.js';
@@ -155,6 +155,14 @@ async function main() {
   cliModule.registerDoctorCommand(cli, {
     categoryProviders: buildDoctorCategories(ctx, getDb),
     title: `${ctx.appConfig.appName} Doctor`,
+  });
+  // One archive for a bug report: environment, diagnostics, migration list (no data, no secrets; see the guide).
+  cliModule.registerSupportBundleCommand(cli, {
+    version: PACKAGE_VERSION,
+    collect: async () => ({
+      'doctor.json': await healthModule.runDoctor(buildDoctorCategories(ctx, getDb)),
+      'migrations.json': await cliModule.migrationStatusAsync(getDb(), ctx.migrationsDir),
+    }),
   });
 
   const code = await cli.run(process.argv.slice(2));

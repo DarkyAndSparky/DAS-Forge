@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { createBans, createBansAsync, createIpBanPolicy, createIpBanPolicyAsync, SYSTEM_BAN_AUTHOR } from '../src/security/index.js';
+import { createBans, createBansAsync, createIpBanPolicyAsync, SYSTEM_BAN_AUTHOR } from '../src/security/index.js';
 import * as auth from '../src/auth/index.js';
 import { queryAsync, verifyChainAsync } from '../src/audit/index.js';
 
@@ -83,8 +83,8 @@ describe('asynchronous bans', () => {
 });
 
 describe('asynchronous automatic ban of an address', () => {
-  it('bans at the threshold, grows the term, uses the recidive rule, and agrees with the synchronous policy', async () => {
-    const { db, bans, policy, clock, fail } = await setup({ maxFailures: 3 });
+  it('bans at the threshold, grows the term, uses the recidive rule', async () => {
+    const { bans, clock, fail } = await setup({ maxFailures: 3 });
     expect(await fail('203.0.113.7', 2)).toMatchObject({ banned: false, reason: 'counted', count: 2 });
     expect(await fail('203.0.113.7')).toMatchObject({ banned: true, durationMs: HOUR });
     expect((await bans.check({ ip: '203.0.113.7' })).createdBy).toBe(SYSTEM_BAN_AUTHOR);
@@ -94,8 +94,6 @@ describe('asynchronous automatic ban of an address', () => {
     expect(await fail('203.0.113.7', 3)).toMatchObject({ banned: true, durationMs: 2 * HOUR });
     clock.t += 3 * HOUR;
     expect(await fail('203.0.113.7', 3)).toMatchObject({ banned: true, durationMs: 7 * DAY }); // 3rd ban in a day: repeat offender
-    const sync = createIpBanPolicy({ db, bans: createBans(db, { cacheMs: 0, now: () => clock.t }), config: { maxFailures: 3 }, now: () => clock.t });
-    expect(sync.get()).toEqual(await policy.get());
   });
 
   it('ignores listed addresses, disabled policy and junk; counts per address', async () => {
@@ -108,11 +106,11 @@ describe('asynchronous automatic ban of an address', () => {
     expect(await fail('203.0.113.9', 5)).toMatchObject({ reason: 'disabled' });
   });
 
-  it('saves and resets the settings with the same checks; shares the row with the synchronous policy', async () => {
+  it('saves and resets the settings with the same checks; a second instance over the same database sees the saved row', async () => {
     const { db, policy } = await setup();
     await policy.set({ maxFailures: '4', baseBanMs: 2 * HOUR, ignore: '192.168.0.0/16\n::1' });
     expect(await policy.get()).toMatchObject({ maxFailures: 4, baseBanMs: 2 * HOUR, ignore: ['192.168.0.0/16', '::1'] });
-    expect(createIpBanPolicy({ db, bans: createBans(db) }).get().maxFailures).toBe(4);
+    expect((await createIpBanPolicyAsync({ db, bans: createBansAsync(db) }).get()).maxFailures).toBe(4);
     await expect(policy.set({ maxFailures: 0 })).rejects.toThrow(/MAX_FAILURES_INVALID/);
     await expect(policy.set({ maxBanMs: HOUR, baseBanMs: 2 * HOUR })).rejects.toThrow(/MAX_BAN_BELOW_BASE/);
     await expect(policy.set({ ignore: 'junk' })).rejects.toThrow(/IGNORE_INVALID/);

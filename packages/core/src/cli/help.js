@@ -21,6 +21,11 @@ c('doctor', 'Полная диагностика установки (код вы
   flags: [JSON_F, ['--fix', 'Run the fix of every failing check that has one, then check again', 'Выполнить исправление у каждой упавшей проверки, где оно есть, и проверить заново'], ['--lang ru|en', 'Language of the text output (default: the system language)', 'Язык текстового вывода (по умолчанию язык системы)']],
   examples: ['doctor', 'doctor --lang ru', 'doctor --json'],
 });
+c('support-bundle', 'Собрать один архив диагностики для сообщения о проблеме (без данных и секретов)', {
+  usage: '[--out file.zip] [--json]',
+  flags: [['--out file.zip', 'Where to write the archive (default: support-bundle-<date>.zip here; an existing file is never overwritten)', 'Куда записать архив (по умолчанию support-bundle-<дата>.zip здесь; существующий файл не перезаписывается)'], JSON_F],
+  examples: ['support-bundle', 'support-bundle --out C:\\temp\\problem.zip'],
+});
 c('config check', 'Проверить app.config.js, не запуская приложение', { usage: '[--cwd dir]', flags: [['--cwd dir', 'Directory with the configuration (default: the current one)', 'Каталог с настройками (по умолчанию текущий)']], examples: ['config check'] });
 c('config show', 'Показать действующую конфигурацию: откуда каждое значение (файл, переменная окружения, умолчание) и чем оно отличается от умолчания. Секреты скрыты', { usage: '[text] [--changed] [--json]', flags: [JSON_F, ['--changed', 'Only what is set and differs from the default', 'Только заданное и отличающееся от умолчания']], examples: ['config show server', 'config show --changed'] });
 

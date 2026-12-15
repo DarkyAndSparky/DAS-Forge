@@ -20,7 +20,7 @@ export function deriveCookieSecret(secret) {
  * `establishSession`. Mount it AFTER cookie-parser/CSRF and BEFORE `attachUser`.
  *
  * @param {object} opts
- * @param {Record<string, any>} opts.store - from `auth.createSessionStore`
+ * @param {Record<string, any>} opts.store - from `auth.createSessionStoreAsync`
  * @param {string|string[]} opts.secret - `auth.sessionSecret`; extra entries (previous secrets) only verify
  * @param {number} opts.ttlMs - absolute session lifetime (cookie Max-Age)
  * @param {string} [opts.cookieName='das_session']

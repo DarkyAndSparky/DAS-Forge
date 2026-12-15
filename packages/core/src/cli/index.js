@@ -9,6 +9,7 @@ export { registerMigrateCommands, auditBackup } from './commands/migrate.js';
 export { registerBackupCommands } from './commands/backup.js';
 export { registerHealthCommand } from './commands/health.js';
 export { registerDoctorCommand } from './commands/doctor.js';
+export { registerSupportBundleCommand } from './commands/support-bundle.js';
 export { registerDbCommands } from './commands/db.js';
 export { registerAuditCommands } from './commands/audit.js';
 export { registerStorageCommands } from './commands/storage.js';

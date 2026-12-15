@@ -17,7 +17,6 @@ export function registerSecretCommands(cli, { generate } = {}) {
       const make = generate ?? (async (n) => (await import('../../config/secrets.js')).generateSecret(n));
       return Promise.resolve().then(async () => {
         for (let i = 0; i < count; i += 1) {
-          // eslint-disable-next-line no-console
           console.log(await make(bytes));
         }
         return 0;

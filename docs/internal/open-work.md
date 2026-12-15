@@ -401,6 +401,8 @@ B6 → C1 + C2 → B4/B7 → B5 + C6 (проверка вживую) → C3 (п�
   - **183 вызова в файлах без своего двойника в том же файле**; крупнейшие: `database/helpers.js` 24 (двойник в `helpers-async.js`), `auth/schema.js` 24, `auth/users.js` 19 и `auth/user-admin.js` 18 (двойники в `auth/async*.js`), `audit/subjects.js` 14, `security/ip-ban.js` 12, `auth/authenticators.js` 12, `auth/session-store.js` 10. Остальное по 6 и меньше.
   - Порядок D3.2: `audit/subjects.js` и `security/ip-ban.js` (нет двойника, зовутся при работе), затем `auth/session-store.js` и `auth/authenticators.js`; `auth/users.js`, `user-admin.js`, `schema.js` и `database/helpers.js` последними (публичный API, самый большой риск).
 - [ ] D3.2 Перевод по подсистемам на async, порог в baseline снижается после каждой поставки.
+  - [x] Шаг 1 (0.1.579): убраны sync `createIpBanPolicy` и `createSessionStore`, baseline 432 → 410.
+  - [ ] `audit/subjects.js` (14) шире плана: зовётся из sync `audit.log`, `query`, `retention`; `auth/authenticators.js` (12) зовётся из accounts, admin, CLI, privacy. Сначала переносим sync-путь аудита и accounts целиком.
 **D4. Контракт драйверов — расширение**
 - [ ] D4.1 Добавить проверки: JSON, BLOB, NULL, даты; миграции; блокировки между процессами; закрытие пула; поведение после потери соединения.
 
@@ -446,3 +448,14 @@ B6 → C1 + C2 → B4/B7 → B5 + C6 (проверка вживую) → C3 (п�
 3. D1, D2 (доказательства по СУБД), затем A4.
 4. C1, F1–F3, E1–E3.
 5. G, H, остальное.
+
+## Из разбора Duplicati и Aquilum (0.1.580)
+Сделано: защита от базы новее кода, `support-bundle`, тесты исходников, потолок `eslint-disable`. Осталось (подробности в `reference-projects.md`):
+- [ ] R1 Умное хранение копий (`1W:1D,4W:1W,12M:1M`).
+- [ ] R2 Проверка восстановления для S3/WebDAV (выборка, бюджет, история).
+- [ ] R3 Поставщики секретов (в том числе защищённый DPAPI файл для Windows).
+- [ ] R4 Идентификатор ключа в зашифрованном поле.
+- [ ] R5 Поиск мёртвого кода и повторов с потолком.
+- [ ] R6 Кнопка «Пакет диагностики» в админке (паритет с CLI).
+- [ ] R7 Хуки до/после копирования с кодами выхода.
+
