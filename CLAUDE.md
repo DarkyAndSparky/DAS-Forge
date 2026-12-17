@@ -21,7 +21,7 @@
 
 ## Выпуск версии
 1. Запись `## [X]` сверху `packages/core/CHANGELOG.md` (Added/Changed/Fixed и «Не проверено»).
-2. `npm run version:set -- X`, `npm run docs`, `npm run lint`, `npm run lock:check`, `node scripts/sync-db-report.mjs --check`, `npm run typecheck`.
+2. `npm run version:set -- X`, `npm run docs`, `npm run lint`, `npm run lock:check`, `node scripts/sync-db-report.mjs --check`, `node scripts/code-hygiene.mjs --check`, `npm run typecheck`.
 3. Полный прогон `vitest run` в `packages/core` (в песочнице на копии сборки, около 2 минут) и, если трогали пример, в `examples/workshop`.
 4. Архив из корня проекта: `zip -qr <каталог>/das-forge-core-X.zip . -x '*/node_modules/*' 'node_modules/*'`; отдать файлом, отчёт по-русски.
 5. Порядок проверки у владельца: `docs/guide/13-new-version.md` (`lock:check`, `npm ci`, затем `npm install --no-save @axe-core/playwright`, lint, typecheck, test, `test:e2e`).

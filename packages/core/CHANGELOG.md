@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [0.1.586] — 2026-12-15
+### Added
+- `scripts/code-hygiene.mjs` (`npm run hygiene`) and the test `code-hygiene.test.js`: orphan exports (used nowhere and not re-exported by a barrel) and duplicated 12-line runs, with a ceiling in `scripts/code-hygiene-baseline.json` that may only fall. Baseline: 45 orphan exports, 12 duplicated lines.
+### Changed
+- Documentation brought in line with the code: 23 CLI commands that were missing from the command reference (`support-bundle`, `supervise`, `service print`, `integrity`, `allowlist`, `announcement`, `mail`, `integrations`, `audit purge`), the admin support-bundle button and the `backup-verify` task, retention/hooks/verification in "where copies live", the handbook, the internal index and the rules.
+- Base taken from GitHub main (all three `github/codeql-action` steps on one SHA, `eslint` 10.17).
+
 ## [0.1.585] — 2026-12-15
 ### Added
 - Sealed TOTP secrets use the format `enc:v3:<keyId>:<iv>:<tag>:<ct>` (bound to the row as v2, plus the public id of the key). After a key rotation the matching key is picked at once; a value whose key is not configured fails with `SECRET_KEY_UNKNOWN` and names the key id. `auth.keyIdOf`, `auth.sealedKeyId`, `auth.isCurrentSecret`. v1/v2 values are still read and are re-sealed to v3 at start.
