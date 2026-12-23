@@ -62,7 +62,7 @@
 3. CSRF-защита и `cookie-parser` (все изменяющие запросы админки — `POST`, проверка происхождения запроса включается в `http`).
 4. CSP с nonce (`res.locals.cspNonce`): страницы админки подставляют его в свои скрипты.
 5. Для «Оформления»: каталог загрузок `uploadsDir`, пакет `multer` (peer-зависимость ядра для загрузки файлов), `sharp` для перекодирования растров, `jsdom` и `dompurify` для очистки SVG.
-6. Для «Безопасности»: `security.createBans(db)` и `app.use(bans.middleware())` после `attachUser`.
+6. Для «Безопасности»: `security.createBansAsync(db)` и `app.use(bans.middleware())` после `attachUser`.
 7. Для «Обзора» с графиками: `admin.createMetrics(db)` и `app.use(metrics.middleware())` как можно раньше; очистку старых данных запускайте задачей планировщика (`metrics.purge()`). Клик по графику (или кнопка ⤢ в его заголовке) открывает график крупно; при наведении на столбец или точку показывается метка и значение.
 8. Каждое приложение само назначает право `admin.access` роли администратора. В workshop: `permissionsForRole` в `examples/workshop/src/routes.js`.
 
@@ -99,7 +99,7 @@ adminModule.createAdmin({
 | `permission` | строка | `'admin.access'` | право для входа в раздел |
 | `sections` | массив `{ path, label, permission? }` | `[]` | дополнительные пункты меню |
 | `basePath` | строка | `'/admin'` | префикс маршрутов |
-| `bans` | `createBans()` | нет | раздел «Безопасность» |
+| `bans` | `createBansAsync()` | нет | раздел «Безопасность» |
 | `ipBan` | `security.createIpBanPolicyAsync({ db, bans, config: appConfig.security.ipBan })` | нет | блок «Автоматический бан адресов» в «Безопасности» |
 | `stepUp` | массив middleware | `[]` | дополнительная проверка для изменяющих запросов (например, свежий MFA) Готовая реализация: `admin.createStepUp({ db, authProvider, totpKey, maxAgeMs })` — `stepUp.mount(app, { requireAuth })` добавляет страницу `/admin/confirm`, `[stepUp.middleware]` передаётся в эту опцию. Без свежего подтверждения (по умолчанию 10 минут) действие не выполняется: страница отправляет на подтверждение, а запрос с `Accept: application/json` получает 401 `STEP_UP_REQUIRED`. Подтверждение — пароль и, если подключён TOTP, текущий код; пять ошибок блокируют форму на 5 минут. Данные формы после подтверждения нужно отправить заново. Журнал: `admin.stepup`. Включается в `security.stepUp.enabled`; doctor в production предупреждает, если выключено. |
 | `sessionWarnMs` | число, мс | `120000` | за сколько до конца сессии страница спрашивает «Продолжить?» (`0` — выключено, иначе не меньше 20 с); нужны маршруты `/session/status` и `/session/extend` модуля аккаунтов |

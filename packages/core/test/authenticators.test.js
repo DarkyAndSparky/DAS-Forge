@@ -1,18 +1,16 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { startTotpEnrollmentAsync, verifyTotpEnrollmentAsync, verifyTotpLoginAsync, purgeExpiredPendingAuthenticatorsAsync, verifyAndConsumeRecoveryCodeAsync, countRemainingRecoveryCodesAsync } from '../src/auth/async-factors.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { createUser } from '../src/auth/users.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
 import {
   listAuthenticators,
-  startTotpEnrollment,
-  verifyTotpEnrollment,
-  verifyTotpLogin,
   removeAuthenticator,
-  purgeExpiredPendingAuthenticators,
-} from '../src/auth/authenticators.js';
+  } from '../src/auth/authenticators.js';
 import { generateTotp } from '../src/auth/totp.js';
-import { generateRecoveryCodes, verifyAndConsumeRecoveryCode, countRemainingRecoveryCodes } from '../src/auth/recovery-codes.js';
+import { generateRecoveryCodes } from '../src/auth/recovery-codes.js';
+import { asyncDb } from '../src/database/async.js';
 
 describe('authenticators: TOTP enrollment lifecycle', () => {
   let db;
@@ -27,36 +25,36 @@ describe('authenticators: TOTP enrollment lifecycle', () => {
     db.close();
   });
 
-  it('starts pending, rejects a wrong code, activates on a correct one', () => {
-    const enroll = startTotpEnrollment(db, alice.id, { accountName: 'alice' });
+  it('starts pending, rejects a wrong code, activates on a correct one', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice' });
     expect(listAuthenticators(db, alice.id)).toEqual([
       expect.objectContaining({ id: enroll.authenticatorId, status: 'pending' }),
     ]);
 
-    expect(verifyTotpEnrollment(db, enroll.authenticatorId, '000000')).toBe(false);
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, '000000')).toBe(false);
     expect(listAuthenticators(db, alice.id)[0].status).toBe('pending');
 
-    expect(verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret))).toBe(true);
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, generateTotp(enroll.secret))).toBe(true);
     const active = listAuthenticators(db, alice.id)[0];
     expect(active.status).toBe('active');
     expect(active.expiresAt).toBeNull();
   });
 
-  it('returns a usable otpauth:// URI', () => {
-    const enroll = startTotpEnrollment(db, alice.id, { accountName: 'alice', issuer: 'Test' });
+  it('returns a usable otpauth:// URI', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice', issuer: 'Test' });
     expect(enroll.otpauthUri).toMatch(/^otpauth:\/\/totp\//);
   });
 
-  it('an expired pending enrollment cannot be completed, and purge removes it', () => {
-    const enroll = startTotpEnrollment(db, alice.id, { accountName: 'alice', ttlMinutes: -1 });
-    expect(verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret))).toBe(false);
+  it('an expired pending enrollment cannot be completed, and purge removes it', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice', ttlMinutes: -1 });
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, generateTotp(enroll.secret))).toBe(false);
 
-    purgeExpiredPendingAuthenticators(db);
+    await purgeExpiredPendingAuthenticatorsAsync(asyncDb(db));
     expect(listAuthenticators(db, alice.id)).toEqual([]);
   });
 
-  it('verifyTotpEnrollment returns false for an unknown id', () => {
-    expect(verifyTotpEnrollment(db, 999999, '123456')).toBe(false);
+  it('verifyTotpEnrollment returns false for an unknown id', async () => {
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), 999999, '123456')).toBe(false);
   });
 });
 
@@ -73,20 +71,20 @@ describe('authenticators: login verification with multiple factors', () => {
     db.close();
   });
 
-  it('matches the correct authenticator among several, and rejects a wrong code', () => {
-    const e1 = startTotpEnrollment(db, alice.id, { accountName: 'alice', name: 'Phone' });
-    verifyTotpEnrollment(db, e1.authenticatorId, generateTotp(e1.secret));
-    const e2 = startTotpEnrollment(db, alice.id, { accountName: 'alice', name: 'Backup' });
-    verifyTotpEnrollment(db, e2.authenticatorId, generateTotp(e2.secret));
+  it('matches the correct authenticator among several, and rejects a wrong code', async () => {
+    const e1 = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice', name: 'Phone' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), e1.authenticatorId, generateTotp(e1.secret));
+    const e2 = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice', name: 'Backup' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), e2.authenticatorId, generateTotp(e2.secret));
 
-    expect(verifyTotpLogin(db, alice.id, '000000')).toBeNull();
-    expect(verifyTotpLogin(db, alice.id, generateTotp(e1.secret))).toBe(e1.authenticatorId);
-    expect(verifyTotpLogin(db, alice.id, generateTotp(e2.secret))).toBe(e2.authenticatorId);
+    expect(await verifyTotpLoginAsync(asyncDb(db), alice.id, '000000')).toBeNull();
+    expect(await verifyTotpLoginAsync(asyncDb(db), alice.id, generateTotp(e1.secret))).toBe(e1.authenticatorId);
+    expect(await verifyTotpLoginAsync(asyncDb(db), alice.id, generateTotp(e2.secret))).toBe(e2.authenticatorId);
   });
 
-  it('a PENDING authenticator does not count for login', () => {
-    const enroll = startTotpEnrollment(db, alice.id, { accountName: 'alice' });
-    expect(verifyTotpLogin(db, alice.id, generateTotp(enroll.secret))).toBeNull();
+  it('a PENDING authenticator does not count for login', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice' });
+    expect(await verifyTotpLoginAsync(asyncDb(db), alice.id, generateTotp(enroll.secret))).toBeNull();
   });
 });
 
@@ -103,17 +101,17 @@ describe('removeAuthenticator (§18: protect the last required factor)', () => {
     db.close();
   });
 
-  it('allows removal when MFA is not required, regardless of count', () => {
-    const e1 = startTotpEnrollment(db, bob.id, { accountName: 'bob' });
-    verifyTotpEnrollment(db, e1.authenticatorId, generateTotp(e1.secret));
+  it('allows removal when MFA is not required, regardless of count', async () => {
+    const e1 = await startTotpEnrollmentAsync(asyncDb(db), bob.id, { accountName: 'bob' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), e1.authenticatorId, generateTotp(e1.secret));
 
     expect(removeAuthenticator(db, bob.id, e1.authenticatorId, { mfaRequired: false })).toEqual({ ok: true });
     expect(listAuthenticators(db, bob.id)).toEqual([]);
   });
 
-  it('refuses to remove the last ACTIVE authenticator when MFA is required', () => {
-    const e1 = startTotpEnrollment(db, bob.id, { accountName: 'bob' });
-    verifyTotpEnrollment(db, e1.authenticatorId, generateTotp(e1.secret));
+  it('refuses to remove the last ACTIVE authenticator when MFA is required', async () => {
+    const e1 = await startTotpEnrollmentAsync(asyncDb(db), bob.id, { accountName: 'bob' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), e1.authenticatorId, generateTotp(e1.secret));
 
     expect(removeAuthenticator(db, bob.id, e1.authenticatorId, { mfaRequired: true })).toEqual({
       ok: false,
@@ -122,11 +120,11 @@ describe('removeAuthenticator (§18: protect the last required factor)', () => {
     expect(listAuthenticators(db, bob.id)).toHaveLength(1);
   });
 
-  it('allows removal when a second active authenticator remains', () => {
-    const e1 = startTotpEnrollment(db, bob.id, { accountName: 'bob' });
-    verifyTotpEnrollment(db, e1.authenticatorId, generateTotp(e1.secret));
-    const e2 = startTotpEnrollment(db, bob.id, { accountName: 'bob' });
-    verifyTotpEnrollment(db, e2.authenticatorId, generateTotp(e2.secret));
+  it('allows removal when a second active authenticator remains', async () => {
+    const e1 = await startTotpEnrollmentAsync(asyncDb(db), bob.id, { accountName: 'bob' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), e1.authenticatorId, generateTotp(e1.secret));
+    const e2 = await startTotpEnrollmentAsync(asyncDb(db), bob.id, { accountName: 'bob' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), e2.authenticatorId, generateTotp(e2.secret));
 
     expect(removeAuthenticator(db, bob.id, e1.authenticatorId, { mfaRequired: true })).toEqual({ ok: true });
     expect(listAuthenticators(db, bob.id)).toHaveLength(1);
@@ -148,7 +146,7 @@ describe('legacy users.totp_secret migration', () => {
     db.close();
   });
 
-  it('migrates an existing legacy secret into an authenticator row, active iff totp_enabled was set', () => {
+  it('migrates an existing legacy secret into an authenticator row, active iff totp_enabled was set', async () => {
     const carol = createUser(db, { username: 'carol', passwordHash: 'h' });
     db.run(`UPDATE users SET totp_secret = 'JBSWY3DPEHPK3PXP', totp_enabled = 1 WHERE id = ?`, [carol.id]);
 
@@ -157,7 +155,7 @@ describe('legacy users.totp_secret migration', () => {
     const list = listAuthenticators(db, carol.id);
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ status: 'active', name: 'Migrated authenticator' });
-    expect(verifyTotpLogin(db, carol.id, generateTotp('JBSWY3DPEHPK3PXP'))).toBe(list[0].id);
+    expect(await verifyTotpLoginAsync(asyncDb(db), carol.id, generateTotp('JBSWY3DPEHPK3PXP'))).toBe(list[0].id);
   });
 
   it('migrates an un-enabled legacy secret as pending, not active', () => {
@@ -196,32 +194,32 @@ describe('recovery codes', () => {
     const codes = await generateRecoveryCodes(db, alice.id, { count: 5 });
     expect(codes).toHaveLength(5);
     for (const code of codes) expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
-    expect(countRemainingRecoveryCodes(db, alice.id)).toBe(5);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), alice.id)).toBe(5);
   });
 
   it('accepts a real code once, rejects reuse, rejects a bogus code', async () => {
     const codes = await generateRecoveryCodes(db, alice.id, { count: 3 });
 
-    expect(await verifyAndConsumeRecoveryCode(db, alice.id, 'WRONG-CODE')).toBe(false);
-    expect(countRemainingRecoveryCodes(db, alice.id)).toBe(3);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), alice.id, 'WRONG-CODE')).toBe(false);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), alice.id)).toBe(3);
 
-    expect(await verifyAndConsumeRecoveryCode(db, alice.id, codes[0])).toBe(true);
-    expect(countRemainingRecoveryCodes(db, alice.id)).toBe(2);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), alice.id, codes[0])).toBe(true);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), alice.id)).toBe(2);
 
-    expect(await verifyAndConsumeRecoveryCode(db, alice.id, codes[0])).toBe(false);
-    expect(countRemainingRecoveryCodes(db, alice.id)).toBe(2);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), alice.id, codes[0])).toBe(false);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), alice.id)).toBe(2);
   });
 
   it('regenerating invalidates the entire previous set', async () => {
     const oldCodes = await generateRecoveryCodes(db, alice.id, { count: 3 });
     const newCodes = await generateRecoveryCodes(db, alice.id, { count: 2 });
 
-    expect(countRemainingRecoveryCodes(db, alice.id)).toBe(2);
-    expect(await verifyAndConsumeRecoveryCode(db, alice.id, oldCodes[0])).toBe(false);
-    expect(await verifyAndConsumeRecoveryCode(db, alice.id, newCodes[0])).toBe(true);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), alice.id)).toBe(2);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), alice.id, oldCodes[0])).toBe(false);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), alice.id, newCodes[0])).toBe(true);
   });
 
-  it('starts at zero remaining codes for a user who never generated any', () => {
-    expect(countRemainingRecoveryCodes(db, alice.id)).toBe(0);
+  it('starts at zero remaining codes for a user who never generated any', async () => {
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), alice.id)).toBe(0);
   });
 });

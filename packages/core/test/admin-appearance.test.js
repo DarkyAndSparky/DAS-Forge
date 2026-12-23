@@ -33,8 +33,9 @@ describe('admin appearance section', () => {
   });
 
   it('shows a live preview of both themes inside the accent card that follows the name, the colors and a chosen file', async () => {
-    const { setCompanyBranding } = await import('../src/branding/index.js');
-    setCompanyBranding(db, { name: 'ACME', accent: '#aa2200', accentDark: '#ffcc00' });
+    const { setCompanyBrandingAsync } = await import('../src/branding/index.js');
+    const { asyncDb } = await import('../src/database/async.js');
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'ACME', accent: '#aa2200', accentDark: '#ffcc00' });
     const res = await call(routes['GET /admin/appearance'], { query: { lang: 'en' } });
     expect(res.body).toContain('data-pv="light"');
     expect(res.body).toContain('data-pv="dark"');

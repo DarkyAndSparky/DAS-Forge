@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { purgeOlderThanAsync } from '../src/audit/async.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { log, purgeOlderThan, verifyChain, query } from '../src/audit/index.js';
+import { log, verifyChain, query } from '../src/audit/index.js';
 import { createEmailQueue } from '../src/email/index.js';
 import { hashPassword, configurePasswordConcurrency, passwordConcurrencyStats, PasswordBusyError } from '../src/auth/password.js';
 import * as auth from '../src/auth/index.js';
@@ -10,14 +12,14 @@ import { ApplicationConfigSchema } from '../src/config/schema.js';
 /** Audit 0.1.79: F02/I06 (audit retention), F05 (queue), I01 (password gate), K02 (TOTP key rotation). */
 
 describe('I06/F02: purge in batches', () => {
-  it('removes everything older than the cutoff across several batches and keeps the chain valid', () => {
+  it('removes everything older than the cutoff across several batches and keeps the chain valid', async () => {
     const db = createSqliteAdapter({ file: ':memory:' });
     for (let i = 0; i < 7; i++) log(db, { actor: 'a', action: `old${i}` });
     db.exec('DROP TRIGGER audit_log_no_update');
     db.run(`UPDATE audit_log SET created_at = '2020-01-01T00:00:00.000Z'`);
     db.exec(`CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;`);
     log(db, { actor: 'a', action: 'fresh' });
-    const removed = purgeOlderThan(db, '2021-01-01T00:00:00.000Z', { batchSize: 3, record: true, actor: 'system' });
+    const removed = await purgeOlderThanAsync(asyncDb(db), '2021-01-01T00:00:00.000Z', { batchSize: 3, record: true, actor: 'system' });
     expect(removed).toBe(7);
     expect(query(db, { action: 'fresh' })).toHaveLength(1);
     expect(query(db, { action: 'audit.purge' })[0].meta).toMatchObject({ removed: 7 });
@@ -98,9 +100,9 @@ describe('K02: TOTP key rotation', () => {
     expect(auth.sealExistingTotpSecrets(db, [NEW, OLD])).toBe(0); // idempotent
   });
 
-  it('an unreadable secret makes the factor fail, not the login throw', () => {
+  it('an unreadable secret makes the factor fail, not the login throw', async () => {
     const id = db.run(`INSERT INTO authenticators (user_id, type, status) VALUES (1, 'totp', 'active')`).lastInsertRowid;
     db.run(`INSERT INTO totp_credentials (authenticator_id, secret) VALUES (?, ?)`, [id, auth.sealSecret('JBSWY3DPEHPK3PXP', OLD)]);
-    expect(auth.verifyTotpLogin(db, 1, '123456', { encryptionKey: NEW })).toBe(null);
+    expect(await auth.verifyTotpLoginAsync(asyncDb(db), 1, '123456', { encryptionKey: NEW })).toBe(null);
   });
 });

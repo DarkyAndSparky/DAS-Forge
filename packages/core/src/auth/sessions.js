@@ -40,20 +40,3 @@ export function destroyUserSessions(db, userId, { exceptSessionId = null, device
   const result = db.run('DELETE FROM sessions WHERE user_id = ? AND (? IS NULL OR id != ?)', [userId, keep, keep]);
   return result.changes;
 }
-
-/**
- * Housekeeping: deletes sessions past their absolute expiry and, with
- * `idleTimeoutMs > 0`, those idle for longer than that. Run it from the scheduler.
- * @returns {number} rows deleted
- */
-export function purgeExpiredSessions(db, { idleTimeoutMs = 0 } = {}) {
-  ensureAuthTables(db);
-  const now = Date.now();
-  let removed = Number(db.run(`DELETE FROM sessions WHERE expires_at <= ?`, [new Date(now).toISOString()]).changes);
-  if (idleTimeoutMs > 0) {
-    removed += Number(
-      db.run(`DELETE FROM sessions WHERE COALESCE(last_seen_at, created_at) <= ?`, [new Date(now - idleTimeoutMs).toISOString()]).changes
-    );
-  }
-  return removed;
-}

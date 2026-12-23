@@ -370,7 +370,7 @@ async function restorePlainBackup({ dbFilePath, backupFilePath, migrationsDir, c
 
   if (auditLogFn) {
     try {
-      auditLogFn(db, { actor, action: 'backup.restore', meta: { backupFilePath, preRestorePath } });
+      await auditLogFn(db, { actor, action: 'backup.restore', meta: { backupFilePath, preRestorePath } });
       recordOk('Audit entry', 'logged');
     } catch (err) {
       recordOk('Audit entry', `could not log: ${err.message}`);

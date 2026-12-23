@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { purgeOlderThanAsync } from '../src/audit/async.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { log, tail, query, purgeOlderThan, verifyChain, redactMeta } from '../src/audit/index.js';
+import { log, tail, query, verifyChain, redactMeta } from '../src/audit/index.js';
 import { parseCron, getNextRun } from '../src/scheduler/cron-parse.js';
 import { createScheduler } from '../src/scheduler/scheduler.js';
 
@@ -43,14 +45,14 @@ describe('audit hash chain (B14)', () => {
     expect(r.reason).toMatch(/removed or reordered/);
   });
 
-  it('purge of old rows leaves a verifiable log, and { record: true } audits the purge itself', () => {
+  it('purge of old rows leaves a verifiable log, and { record: true } audits the purge itself', async () => {
     log(db, { action: 'old' });
     db.exec('DROP TRIGGER audit_log_no_update');
     db.run(`UPDATE audit_log SET created_at = '2020-01-01T00:00:00.000Z'`);
     db.exec(`CREATE TRIGGER audit_log_no_update BEFORE UPDATE ON audit_log BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;`);
     log(db, { action: 'new1' });
     log(db, { action: 'new2' });
-    const removed = purgeOlderThan(db, '2021-01-01T00:00:00.000Z', { record: true, actor: 'system' });
+    const removed = await purgeOlderThanAsync(asyncDb(db), '2021-01-01T00:00:00.000Z', { record: true, actor: 'system' });
     expect(removed).toBe(1);
     expect(tail(db).map((e) => e.action)).toEqual(['audit.purge', 'new2', 'new1']);
     expect(query(db, { action: 'audit.purge' })[0].meta).toMatchObject({ removed: 1 });

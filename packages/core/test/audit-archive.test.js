@@ -3,8 +3,10 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
+import { archiveAndPurgeAsync } from '../src/audit/retention.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { log, query, verifyChain, archiveBefore, verifyArchive, archiveAndPurge } from '../src/audit/index.js';
+import { log, query, verifyChain, archiveBefore, verifyArchive } from '../src/audit/index.js';
 import { securityChecks } from '../src/health/checks/security.js';
 
 function seeded(n = 5) {
@@ -38,7 +40,7 @@ describe('audit archive before retention (stage E, R-14)', () => {
   it('archives, then deletes; the chain of what is left stays valid; the purge entry names the archive', async () => {
     const db = seeded(4);
     const dir = mkdtempSync(join(tmpdir(), 'audit-arch-'));
-    const r = await archiveAndPurge(db, future(), { archiveDir: dir, actor: 'system' });
+    const r = await archiveAndPurgeAsync(asyncDb(db), future(), { archiveDir: dir, actor: 'system' });
     expect(r.removed).toBe(4);
     expect(readdirSync(dir).sort()).toHaveLength(2); // the archive and its checksum
     const purge = query(db, { action: 'audit.purge' })[0];

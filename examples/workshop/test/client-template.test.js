@@ -191,7 +191,7 @@ describe('client template (templates/client/ui/api.js) against the workshop', ()
 
   it('takes the look of the server (name, accent with readable text) and keeps it after a sign-out', async () => {
     branding.ensureSettingsTable(db);
-    branding.setCompanyBranding(db, { name: 'ACME Works', accent: '#0b5cad', accentDark: '#ffd166', supportEmail: 'it@acme.example' }, { actor: 'admin' });
+    await branding.setCompanyBrandingAsync(database.asyncDb(db), { name: 'ACME Works', accent: '#0b5cad', accentDark: '#ffd166', supportEmail: 'it@acme.example' }, { actor: 'admin' });
     const { c, storage } = newClient();
     expect(c.cachedBranding).toBeNull();
     const b = await c.branding();

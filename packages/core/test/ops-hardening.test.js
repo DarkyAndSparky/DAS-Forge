@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { startTotpEnrollmentAsync, verifyTotpEnrollmentAsync, verifyTotpLoginAsync } from '../src/auth/async-factors.js';
+import { asyncDb } from '../src/database/async.js';
 import { EventEmitter } from 'node:events';
 import http from 'node:http';
 
@@ -10,7 +12,6 @@ import { createEventBus } from '../src/realtime/event-bus.js';
 import { healthHandler } from '../src/health/route.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { createUser } from '../src/auth/users.js';
-import { startTotpEnrollment, verifyTotpEnrollment, verifyTotpLogin } from '../src/auth/authenticators.js';
 import { generateTotp, matchTotpStep } from '../src/auth/totp.js';
 
 /** Audit wave 3a: C01 (SSE shutdown), C02 (fatal handlers), C03 (logger), C04 (error handler), C06 (SSE limits), C08 (health), A07 (TOTP replay). */
@@ -324,13 +325,13 @@ describe('fatal handlers + lifecycle (C02)', () => {
 
 describe('TOTP replay protection (A07)', () => {
   let db, userId, secret, authId;
-  beforeEach(() => {
+  beforeEach(async () => {
     db = createSqliteAdapter({ file: ':memory:' });
     userId = createUser(db, { username: 'u', passwordHash: 'x', role: 'operator' }).id;
-    const e = startTotpEnrollment(db, userId, { accountName: 'u' });
+    const e = await startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u' });
     secret = e.secret;
     authId = e.authenticatorId;
-    expect(verifyTotpEnrollment(db, authId, generateTotp(secret), { userId })).toBe(true);
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), authId, generateTotp(secret), { userId })).toBe(true);
   });
   afterEach(() => db.close());
 
@@ -342,31 +343,31 @@ describe('TOTP replay protection (A07)', () => {
     expect(matchTotpStep(secret, 'abcdef', { at })).toBeNull();
   });
 
-  it('the same code works once at login, a second use is refused', () => {
+  it('the same code works once at login, a second use is refused', async () => {
     const code = generateTotp(secret);
-    expect(verifyTotpLogin(db, userId, code)).toBe(authId);
-    expect(verifyTotpLogin(db, userId, code)).toBeNull();
+    expect(await verifyTotpLoginAsync(asyncDb(db), userId, code)).toBe(authId);
+    expect(await verifyTotpLoginAsync(asyncDb(db), userId, code)).toBeNull();
   });
 
-  it('an OLDER step than the last accepted one is refused too (no going backwards)', () => {
+  it('an OLDER step than the last accepted one is refused too (no going backwards)', async () => {
     const now = Math.floor(Date.now() / 1000);
     // accept the next window's code first, then try the current one
     const future = generateTotp(secret, { at: now + 30 });
-    expect(verifyTotpLogin(db, userId, future)).toBe(authId);
-    expect(verifyTotpLogin(db, userId, generateTotp(secret, { at: now }))).toBeNull();
+    expect(await verifyTotpLoginAsync(asyncDb(db), userId, future)).toBe(authId);
+    expect(await verifyTotpLoginAsync(asyncDb(db), userId, generateTotp(secret, { at: now }))).toBeNull();
   });
 
-  it('a wrong code does not consume anything: the right one still works afterwards', () => {
-    expect(verifyTotpLogin(db, userId, '000000')).toBeNull();
-    expect(verifyTotpLogin(db, userId, generateTotp(secret))).toBe(authId);
+  it('a wrong code does not consume anything: the right one still works afterwards', async () => {
+    expect(await verifyTotpLoginAsync(asyncDb(db), userId, '000000')).toBeNull();
+    expect(await verifyTotpLoginAsync(asyncDb(db), userId, generateTotp(secret))).toBe(authId);
   });
 
-  it('adds last_used_step to a totp_credentials table created before this column existed', () => {
+  it('adds last_used_step to a totp_credentials table created before this column existed', async () => {
     const old = createSqliteAdapter({ file: ':memory:' });
     const u = createUser(old, { username: 'o', passwordHash: 'x', role: 'operator' }).id;
     old.exec('DROP TABLE totp_credentials');
     old.exec('CREATE TABLE totp_credentials (authenticator_id INTEGER PRIMARY KEY REFERENCES authenticators(id) ON DELETE CASCADE, secret TEXT NOT NULL, period INTEGER NOT NULL DEFAULT 30)');
-    const e = startTotpEnrollment(old, u, { accountName: 'o' });
+    const e = await startTotpEnrollmentAsync(asyncDb(old), u, { accountName: 'o' });
     expect(old.all('PRAGMA table_info(totp_credentials)').some((c) => c.name === 'last_used_step')).toBe(true);
     expect(e.authenticatorId).toBeTruthy();
     old.close();

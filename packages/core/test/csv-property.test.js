@@ -1,7 +1,7 @@
 // Property tests (fast-check) for the CSV module: random inputs, the property must hold for all of them.
 // fast-check is a dev dependency of the repository (static import on purpose: the OpenSSF Scorecard "Fuzzing" check looks for it).
 import { describe, it, expect } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { parseCsv, writeCsv, escapeFormula, unescapeFormula, isFormulaText, CsvError } from '../src/csv/index.js';
 
 // FC_RUNS=5000 for more runs, FC_SEED=<seed> to repeat a found case (see docs/guide/11-development.md).

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { asyncDb } from '../src/database/async.js';
 import { database, auth } from '../src/index.js';
 
 const KEY = 'unit-test-encryption-key-0123456789';
@@ -31,23 +32,23 @@ describe('TOTP secrets encrypted at rest (A10)', () => {
     expect(auth.sealSecret(s, KEY)).toBe(s);
   });
 
-  it('enrollment stores ciphertext and login still works', () => {
+  it('enrollment stores ciphertext and login still works', async () => {
     const { db, userId } = setup();
-    const r = auth.startTotpEnrollment(db, userId, { accountName: 'u', encryptionKey: KEY });
+    const r = await auth.startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u', encryptionKey: KEY });
     const stored = db.get(`SELECT secret FROM totp_credentials WHERE authenticator_id = ?`, [r.authenticatorId]).secret;
     expect(auth.isSealed(stored)).toBe(true);
     const code = auth.generateTotp(r.secret);
-    expect(auth.verifyTotpEnrollment(db, r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
-    expect(auth.verifyTotpLogin(db, userId, code, { encryptionKey: KEY })).toBe(r.authenticatorId);
+    expect(await auth.verifyTotpEnrollmentAsync(asyncDb(db), r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
+    expect(await auth.verifyTotpLoginAsync(asyncDb(db), userId, code, { encryptionKey: KEY })).toBe(r.authenticatorId);
   });
 
-  it('sealExistingTotpSecrets migrates legacy plaintext rows', () => {
+  it('sealExistingTotpSecrets migrates legacy plaintext rows', async () => {
     const { db, userId } = setup();
-    const r = auth.startTotpEnrollment(db, userId, { accountName: 'u' });
+    const r = await auth.startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u' });
     expect(auth.sealExistingTotpSecrets(db, KEY)).toBe(1);
     expect(auth.sealExistingTotpSecrets(db, KEY)).toBe(0);
     const code = auth.generateTotp(r.secret);
-    expect(auth.verifyTotpEnrollment(db, r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
+    expect(await auth.verifyTotpEnrollmentAsync(asyncDb(db), r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
   });
 });
 
@@ -76,30 +77,30 @@ describe('TOTP secret bound to its row (audit R-03)', () => {
     expect(() => auth.openSecret(sealed, KEY)).toThrow(/row it belongs to/);
   });
 
-  it('a secret copied to another user\'s authenticator no longer logs that user in', () => {
+  it('a secret copied to another user\'s authenticator no longer logs that user in', async () => {
     const { db, userId } = setup();
     const other = auth.createUser(db, { username: 'v', passwordHash: 'x', role: 'operator' }).id;
-    const a = auth.startTotpEnrollment(db, userId, { accountName: 'u', encryptionKey: KEY });
-    const b = auth.startTotpEnrollment(db, other, { accountName: 'v', encryptionKey: KEY });
+    const a = await auth.startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u', encryptionKey: KEY });
+    const b = await auth.startTotpEnrollmentAsync(asyncDb(db), other, { accountName: 'v', encryptionKey: KEY });
     const code = auth.generateTotp(a.secret);
-    expect(auth.verifyTotpEnrollment(db, a.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
+    expect(await auth.verifyTotpEnrollmentAsync(asyncDb(db), a.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
     // the database writer copies user u's ciphertext onto user v's row
     const stolen = db.get('SELECT secret FROM totp_credentials WHERE authenticator_id = ?', [a.authenticatorId]).secret;
     db.run('UPDATE totp_credentials SET secret = ? WHERE authenticator_id = ?', [stolen, b.authenticatorId]);
     db.run("UPDATE authenticators SET status = 'active' WHERE id = ?", [b.authenticatorId]);
-    expect(auth.verifyTotpLogin(db, other, code, { encryptionKey: KEY })).toBeFalsy();
+    expect(await auth.verifyTotpLoginAsync(asyncDb(db), other, code, { encryptionKey: KEY })).toBeFalsy();
   });
 
-  it('sealExistingTotpSecrets brings v1 and plaintext rows to v2 and then changes nothing', () => {
+  it('sealExistingTotpSecrets brings v1 and plaintext rows to v2 and then changes nothing', async () => {
     const { db, userId } = setup();
-    const r = auth.startTotpEnrollment(db, userId, { accountName: 'u' }); // plaintext
-    const r2 = auth.startTotpEnrollment(db, userId, { accountName: 'u2' });
+    const r = await auth.startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u' }); // plaintext
+    const r2 = await auth.startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u2' });
     db.run('UPDATE totp_credentials SET secret = ? WHERE authenticator_id = ?', [auth.sealSecret(r2.secret, KEY), r2.authenticatorId]); // v1
     expect(auth.sealExistingTotpSecrets(db, KEY)).toBe(2);
     for (const id of [r.authenticatorId, r2.authenticatorId]) expect(db.get('SELECT secret FROM totp_credentials WHERE authenticator_id = ?', [id]).secret.startsWith('enc:v3:')).toBe(true);
     expect(auth.sealExistingTotpSecrets(db, KEY)).toBe(0);
     const code = auth.generateTotp(r.secret);
-    expect(auth.verifyTotpEnrollment(db, r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
+    expect(await auth.verifyTotpEnrollmentAsync(asyncDb(db), r.authenticatorId, code, { userId, encryptionKey: KEY })).toBe(true);
   });
 });
 
@@ -129,9 +130,9 @@ describe('TOTP secret carries the id of its key', () => {
     const forged = sealed.replace(auth.sealedKeyId(sealed), auth.keyIdOf(OLD));
     expect(() => auth.openSecret(forged, [KEY, OLD], { id: 5 })).toThrow(/another key|decrypt/);
   });
-  it('re-sealing brings values of an older key to the current key', () => {
+  it('re-sealing brings values of an older key to the current key', async () => {
     const { db, userId } = setup();
-    const r = auth.startTotpEnrollment(db, userId, { accountName: 'u' });
+    const r = await auth.startTotpEnrollmentAsync(asyncDb(db), userId, { accountName: 'u' });
     db.run('UPDATE totp_credentials SET secret = ? WHERE authenticator_id = ?', [auth.sealSecret(r.secret, OLD, { id: r.authenticatorId }), r.authenticatorId]);
     expect(auth.sealExistingTotpSecrets(db, [KEY, OLD])).toBe(1);
     const row = db.get('SELECT secret FROM totp_credentials WHERE authenticator_id = ?', [r.authenticatorId]);

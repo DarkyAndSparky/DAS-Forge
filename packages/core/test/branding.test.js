@@ -4,14 +4,15 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import {
   resolveVendorLogo,
   defineVendorIdentity,
   CORE_IDENTITY,
   getCompanyBranding,
-  setCompanyBranding,
-  getEffectiveBranding,
+  setCompanyBrandingAsync,
+  getEffectiveBrandingAsync,
 } from '../src/branding/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -118,8 +119,8 @@ describe('company branding (DB-backed)', () => {
     expect(branding.logoUrl).toBeNull();
   });
 
-  it('sets and persists company branding', () => {
-    setCompanyBranding(db, { name: 'Acme Corp', logoUrl: '/uploads/acme-logo.png' }, {
+  it('sets and persists company branding', async () => {
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'Acme Corp', logoUrl: '/uploads/acme-logo.png' }, {
       actor: 'admin@acme.test',
     });
     const branding = getCompanyBranding(db);
@@ -129,53 +130,53 @@ describe('company branding (DB-backed)', () => {
     expect(branding.updatedAt).not.toBeNull();
   });
 
-  it('shallow-merges a patch without clobbering unset fields', () => {
-    setCompanyBranding(db, { name: 'Acme Corp', logoUrl: '/x.png' });
-    setCompanyBranding(db, { name: 'Acme Corp Renamed' });
+  it('shallow-merges a patch without clobbering unset fields', async () => {
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'Acme Corp', logoUrl: '/x.png' });
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'Acme Corp Renamed' });
     const branding = getCompanyBranding(db);
     expect(branding.name).toBe('Acme Corp Renamed');
     expect(branding.logoUrl).toBe('/x.png');
   });
 
-  it('rejects an invalid patch (name too long)', () => {
-    expect(() => setCompanyBranding(db, { name: 'x'.repeat(200) })).toThrow();
+  it('rejects an invalid patch (name too long)', async () => {
+    await expect(setCompanyBrandingAsync(asyncDb(db), { name: 'x'.repeat(200) })).rejects.toThrow();
   });
 
-  it('getEffectiveBranding falls back to vendor identity when not customized', () => {
+  it('getEffectiveBranding falls back to vendor identity when not customized', async () => {
     const vendor = defineVendorIdentity({
       name: 'it-assets',
       assetsDir: path.join(__dirname, 'fixtures', 'empty-dir'),
     });
-    const effective = getEffectiveBranding(db, vendor);
+    const effective = await getEffectiveBrandingAsync(asyncDb(db), vendor);
     expect(effective.name).toBe('it-assets');
     expect(effective.isCustomized).toBe(false);
   });
 
-  it('getEffectiveBranding prefers company branding once set', () => {
+  it('getEffectiveBranding prefers company branding once set', async () => {
     const vendor = defineVendorIdentity({
       name: 'it-assets',
       assetsDir: path.join(__dirname, 'fixtures', 'empty-dir'),
     });
-    setCompanyBranding(db, { name: 'Acme IT', logoUrl: '/acme.png' });
-    const effective = getEffectiveBranding(db, vendor);
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'Acme IT', logoUrl: '/acme.png' });
+    const effective = await getEffectiveBrandingAsync(asyncDb(db), vendor);
     expect(effective.name).toBe('Acme IT');
     expect(effective.logo).toEqual({ format: 'url', path: '/acme.png', theme: 'light' });
     expect(effective.isCustomized).toBe(true);
   });
 
-  it('getEffectiveBranding uses logoUrlDark for dark theme, falling back to logoUrl', () => {
+  it('getEffectiveBranding uses logoUrlDark for dark theme, falling back to logoUrl', async () => {
     const vendor = defineVendorIdentity({
       name: 'it-assets',
       assetsDir: path.join(__dirname, 'fixtures', 'empty-dir'),
     });
-    setCompanyBranding(db, { name: 'Acme IT', logoUrl: '/acme.png' });
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'Acme IT', logoUrl: '/acme.png' });
 
     // no logoUrlDark set yet -> falls back to light logoUrl
-    let effective = getEffectiveBranding(db, vendor, { theme: 'dark' });
+    let effective = await getEffectiveBrandingAsync(asyncDb(db), vendor, { theme: 'dark' });
     expect(effective.logo).toEqual({ format: 'url', path: '/acme.png', theme: 'dark' });
 
-    setCompanyBranding(db, { logoUrlDark: '/acme-dark.png' });
-    effective = getEffectiveBranding(db, vendor, { theme: 'dark' });
+    await setCompanyBrandingAsync(asyncDb(db), { logoUrlDark: '/acme-dark.png' });
+    effective = await getEffectiveBrandingAsync(asyncDb(db), vendor, { theme: 'dark' });
     expect(effective.logo).toEqual({ format: 'url', path: '/acme-dark.png', theme: 'dark' });
   });
 });

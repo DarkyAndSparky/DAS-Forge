@@ -9,7 +9,7 @@ import { themeToggleHtml } from '../ui/theme.js';
 import { resolveLocale } from '../http/error-catalog.js';
 import { readDependencies } from '../admin/sections-ops.js';
 import { readForm } from '../admin/sections.js';
-import { log } from '../audit/log.js';
+import { logAsync } from '../audit/async.js';
 import { asyncDb } from '../database/async.js';
 import { contextFromRequest } from '../audit/context.js';
 import { isUnsafeKey } from '../util/unsafe-key.js';
@@ -265,7 +265,7 @@ ${themeHead({ ...theme, nonce: res.locals?.cspNonce })}
       const form = await readForm(req, MAX_BODY + 4096);
       try {
         setText(form.locale, form.kind, form.body, req.user?.username ?? null);
-        log(adb, { ...contextFromRequest(req), action: 'admin.policy.save', entity: 'policy', entityId: `${form.locale}/${form.kind}`, meta: { length: String(form.body).length } });
+        await logAsync(asyncDb(adb), { ...contextFromRequest(req), action: 'admin.policy.save', entity: 'policy', entityId: `${form.locale}/${form.kind}`, meta: { length: String(form.body).length } });
         res.redirect(303, `${p}?textlang=${form.locale === 'en' ? 'en' : 'ru'}&msg=ok`);
       } catch { res.redirect(303, `${p}?textlang=${form.locale === 'en' ? 'en' : 'ru'}&msg=bad`); }
     });
@@ -273,7 +273,7 @@ ${themeHead({ ...theme, nonce: res.locals?.cspNonce })}
       const form = await readForm(req);
       if (!['ru', 'en'].includes(form.locale) || !KINDS.includes(form.kind)) return res.redirect(303, `${p}?msg=bad`);
       resetText(form.locale, form.kind);
-      log(adb, { ...contextFromRequest(req), action: 'admin.policy.reset', entity: 'policy', entityId: `${form.locale}/${form.kind}` });
+      await logAsync(asyncDb(adb), { ...contextFromRequest(req), action: 'admin.policy.reset', entity: 'policy', entityId: `${form.locale}/${form.kind}` });
       res.redirect(303, `${p}?textlang=${form.locale}&msg=ok`);
     });
   }

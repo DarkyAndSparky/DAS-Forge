@@ -1,7 +1,7 @@
-import { archiveAndPurge, archiveAndPurgeAsync } from '../audit/retention.js';
+import { archiveAndPurgeAsync } from '../audit/retention.js';
 import { purgeOlderThanAsync, purgePersonalDataAsync } from '../audit/async.js';
 import { purgePasswordResetTokensAsync } from '../auth/async-factors.js';
-import { asyncDb, isAsyncOnly } from '../database/async.js';
+import { asyncDb } from '../database/async.js';
 import { createRegistrationStore } from '../accounts/registration.js';
 
 const registered = new WeakMap(); // scheduler -> names registered by registerStandardJobs
@@ -59,7 +59,7 @@ export function registerStandardJobs(scheduler, { db, logger = null, sessionStor
         if (!cover.ok) { logger?.warn?.('audit-gc skipped: rows not yet copied off the host would be lost', { behind: cover.behind, upToId: cover.needed }); return; }
       }
       if (auditArchiveDir) {
-        const { removed, archive } = await (isAsyncOnly(db) ? archiveAndPurgeAsync : archiveAndPurge)(db, cutoff, { archiveDir: auditArchiveDir, record: true, actor: 'system', batchSize: auditPurgeBatchSize });
+        const { removed, archive } = await archiveAndPurgeAsync(adb, cutoff, { archiveDir: auditArchiveDir, record: true, actor: 'system', batchSize: auditPurgeBatchSize });
         if (removed > 0) info('audit-gc archived and removed old audit rows', { removed, retentionDays: auditRetentionDays, archive: archive?.file });
         return;
       }

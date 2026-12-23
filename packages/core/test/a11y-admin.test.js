@@ -12,7 +12,7 @@ import { createAlerts } from '../src/alerts/index.js';
 import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createBans } from '../src/security/bans.js';
+import { createBansAsync } from '../src/security/async.js';
 import { createEmailQueue } from '../src/email/queue.js';
 import { a11yIssues } from './support/a11y-lint.js';
 
@@ -26,7 +26,7 @@ function build() {
   const requireAuth = () => (req, res, next) => next();
   const requirePermission = () => (req, res, next) => next();
   createAdmin({ db, users: true, incidents: createIncidentRegister(db), maintenance: createMaintenance({ db }), announcement: createAnnouncement({ db }), policy: createPolicy({ db }), config: { a: 1 }, controlPath: '/control',
-    bans: createBans(db, { cacheMs: 0 }),
+    bans: createBansAsync(db, { cacheMs: 0 }),
     scheduler: { listJobs: () => [{ name: 'backup', expression: '0 3 * * *', running: false, lastRunAt: new Date('2026-10-27T03:00:00Z'), lastError: null }], runNow: async () => {} },
     mail: { queue: createEmailQueue({ db, send: async () => {} }), service: { enabled: true } },
     alerts: createAlerts({ db, email: { enabled: false } }),

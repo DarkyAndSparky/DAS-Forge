@@ -89,7 +89,7 @@ function duration(sec) {
  * @param {Record<string, any>} [o.devices] - deviceTokens.createDeviceTokens() instance; enables the "Devices" section (list, revoke, QR pairing); `o.devicesPublicUrl` is the address put into the QR
  * @param {import('./sections-integrations.js').IntegrationsRegistry} [o.integrations] - `integrations.buildIntegrations()` result; enables the "Integrations" section (list, connection check, Bitrix24 "Authorize"); `o.integrationsPublicUrl` is the address the portal returns to
  * @param {string} [o.integrationsPublicUrl]
- * @param {Record<string, any>} [o.bans] - createBans() instance; enables the "Security" section (bans + sessions)
+ * @param {Record<string, any>} [o.bans] - createBansAsync() instance; enables the "Security" section (bans + sessions)
  * @param {Record<string, any>} [o.ipBan] - `security.createIpBanPolicyAsync()`; adds the "Automatic address ban" block to the Security section
  * @param {boolean} [o.users=true] - "Users" section (list, disable/enable)
  * @param {Record<string, any>} [o.userManagement] - turns the section into full account administration: `{ authProvider, roles, adminRole?, email?, allowDelete?, onPasswordReset? }` (see mountUsersSection)
@@ -441,4 +441,4 @@ export function createAdmin({ sessionWarnMs = 120_000, ipBan = null, texts = {},
 }
 
 export { T as OVERVIEW_TEXTS };
-export { lastActivityByUser, lastActivityByUserAsync, inactiveUsers, inactiveUsersAsync, userCard, userCardAsync } from './user-activity.js';
+export { lastActivityByUserAsync, inactiveUsersAsync, userCardAsync } from './user-activity.js';

@@ -46,7 +46,7 @@ const config = await loadConfig({ schema: Schema });
 | `DAS_SMTP_PASSWORD` | `email.smtp.auth.pass` |
 | `DAS_BACKUP_KEY` | `backup.encryptionKey` |
 
-Для любой из них работает вариант `<ИМЯ>_FILE=/run/secrets/x` (Docker/Kubernetes secrets): значение читается из файла, перевод строки в конце отбрасывается. Если заданы оба, побеждает обычная переменная. Булевы значения строгие: `true/false/1/0/yes/no/on/off`, иное — ошибка.
+Для любой из них работает вариант `<ИМЯ>_DPAPI_FILE=C:\\secrets\\x.dpapi` (Windows): значение лежит в файле, защищённом средствами Windows (DPAPI), и открыть его может только тот пользователь Windows, который его создал (`<ИМЯ>_DPAPI_SCOPE=machine` — для файла, защищённого для компьютера). Создаёт файл команда `secret protect --out файл [--generate]`, проверяет `secret check файл`. Порядок: обычная переменная, затем `_FILE`, затем `_DPAPI_FILE`. Для любой из них работает вариант `<ИМЯ>_FILE=/run/secrets/x` (Docker/Kubernetes secrets): значение читается из файла, перевод строки в конце отбрасывается. Если заданы оба, побеждает обычная переменная. Булевы значения строгие: `true/false/1/0/yes/no/on/off`, иное — ошибка.
 
 ## Справочник ключей
 

@@ -1,4 +1,3 @@
-import { atomic } from '../database/atomic.js';
 import { asyncDb } from '../database/async.js';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -38,42 +37,14 @@ export async function ensureRegistrationsTableAsync(db) {
 }
 
 export function createRegistrationStore(db, { now = Date.now } = {}) {
-  db.exec(REGISTRATIONS_DDL);
-  db.exec(REGISTRATIONS_INDEX);
   const a = asyncDb(db);
+  let ready; // the table is created on first use
+  const ensure = () => (ready ??= a.exec(REGISTRATIONS_DDL).then(() => a.exec(REGISTRATIONS_INDEX)));
   const iso = (t = now()) => new Date(t).toISOString();
   return {
-    /** @returns {string} the raw token (only goes into the mail). Earlier pending ones of the same address are cancelled. */
-    add({ username, email, passwordHash, ip = null, ttlHours = 24 }) {
-      const token = randomBytes(32).toString('base64url');
-      atomic(db, () => { // cancel the older request and add the new one together: never two live tokens for one address
-        db.run(CANCEL_SQL, [iso(), email.toLowerCase()]);
-        db.run(ADD_SQL,
-          [sha(token), username, email.toLowerCase(), passwordHash, ip, iso(), iso(now() + ttlHours * 3_600_000)]);
-      });
-      return token;
-    },
-    /** Uses the token up. @returns {{username: string, email: string, passwordHash: string}|null} */
-    consume(token) {
-      if (!validToken(token)) return null;
-      const row = db.get(FIND_SQL, [sha(token), iso()]);
-      if (!row) return null;
-      const r = db.run(USE_SQL, [iso(), row.id]);
-      return r.changes === 1 ? { username: row.username, email: row.email, passwordHash: row.password_hash } : null;
-    },
-    /** How many requests this address (or e-mail) made within the window; used for the per-address and per-mail budgets. */
-    recent({ ip, email, sinceMs }) {
-      const since = iso(now() - sinceMs);
-      if (email) return Number(db.get(COUNT_EMAIL_SQL, [email.toLowerCase(), since])?.n ?? 0);
-      return Number(db.get(COUNT_IP_SQL, [ip, since])?.n ?? 0);
-    },
-    /** Deletes what expired more than a day ago or was used. @returns {number} */
-    purge() {
-      return Number(db.run(PURGE_SQL, [iso(now() - 86_400_000), iso(now() - 86_400_000)]).changes);
-    },
-
-    // The same operations over `asyncDb`. Create the table once with `ensureRegistrationsTableAsync`.
+    /** @returns {Promise<string>} the raw token (only goes into the mail). Earlier pending ones of the same address are cancelled. */
     async addAsync({ username, email, passwordHash, ip = null, ttlHours = 24 }) {
+      await ensure();
       const token = randomBytes(32).toString('base64url');
       await a.transaction(async (tx) => { // cancel the older request and add the new one together
         await tx.run(CANCEL_SQL, [iso(), email.toLowerCase()]);
@@ -82,6 +53,7 @@ export function createRegistrationStore(db, { now = Date.now } = {}) {
       return token;
     },
     async consumeAsync(token) {
+      await ensure();
       if (!validToken(token)) return null;
       const row = await a.get(FIND_SQL, [sha(token), iso()]);
       if (!row) return null;
@@ -89,10 +61,12 @@ export function createRegistrationStore(db, { now = Date.now } = {}) {
       return r.changes === 1 ? { username: row.username, email: row.email, passwordHash: row.password_hash } : null;
     },
     async recentAsync({ ip, email, sinceMs }) {
+      await ensure();
       const since = iso(now() - sinceMs);
       return Number((await (email ? a.get(COUNT_EMAIL_SQL, [email.toLowerCase(), since]) : a.get(COUNT_IP_SQL, [ip, since])))?.n ?? 0);
     },
     async purgeAsync() {
+      await ensure();
       return Number((await a.run(PURGE_SQL, [iso(now() - 86_400_000), iso(now() - 86_400_000)])).changes);
     },
   };

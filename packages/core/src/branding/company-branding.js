@@ -65,7 +65,11 @@ export async function getCompanyBrandingAsync(db) {
   return parseBranding(await a.get(`SELECT value FROM ${SETTINGS_TABLE} WHERE key = ?`, [BRANDING_KEY]));
 }
 
-/** `setCompanyBranding` over `asyncDb`; the read and the write are one transaction, so two edits cannot overwrite each other. */
+/**
+ * Sets company branding. `patch` is shallow-merged onto the current value so callers can update just `name` without resupplying
+ * `logoUrl`. Validated with the same Zod schema as reads, so bad data is never written. The caller does the authorization (admin only).
+ * The read and the write are one transaction, so two edits cannot overwrite each other.
+ */
 export async function setCompanyBrandingAsync(db, patch, { actor } = {}) {
   const a = asyncDb(db);
   await ensureSettingsTableAsync(a);
@@ -76,41 +80,12 @@ export async function setCompanyBrandingAsync(db, patch, { actor } = {}) {
   }, { mode: 'immediate' });
 }
 
-/** `getEffectiveBranding` over `asyncDb`. */
+/**
+ * The "effective" branding for rendering: company branding where set, the vendor identity's own name/logo otherwise. Header, login and
+ * sidebar call this; About calls the vendor identity directly, because it must never show a customized name instead of the product's.
+ */
 export async function getEffectiveBrandingAsync(db, vendorIdentity, { theme = 'light' } = {}) {
   return effectiveFrom(await getCompanyBrandingAsync(db), vendorIdentity, theme);
-}
-
-/**
- * Sets company branding. `patch` is shallow-merged onto the current
- * value so callers can update just `name` without resupplying `logoUrl`.
- * Validates with the same Zod schema used for reads, so bad data can
- * never get written in the first place. Caller is responsible for
- * authorization (admin-only).
- */
-export function setCompanyBranding(db, patch, { actor } = {}) {
-  ensureSettingsTable(db);
-  const current = getCompanyBranding(db);
-  const next = mergeBranding(current, patch, actor);
-
-  db.run(
-    `INSERT INTO ${SETTINGS_TABLE} (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    [BRANDING_KEY, JSON.stringify(next)]
-  );
-
-  return next;
-}
-
-/**
- * Resolves the "effective" branding for rendering: company branding
- * where set, falling back to vendor identity's own name/logo otherwise.
- * This is what header/login/sidebar should call - About should call
- * vendorIdentity directly instead, since it must never show the
- * customized name in place of the real product name.
- */
-export function getEffectiveBranding(db, vendorIdentity, { theme = 'light' } = {}) {
-  return effectiveFrom(getCompanyBranding(db), vendorIdentity, theme);
 }
 
 function effectiveFrom(company, vendorIdentity, theme) {

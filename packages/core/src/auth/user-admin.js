@@ -227,45 +227,6 @@ export function resetUserPassword(db, id, passwordHash) {
 }
 
 /**
- * Signs the user out everywhere: every session is revoked. With `requirePasswordChange` the
- * account must also choose a new password at the next login (use it when a password or a
- * device may be compromised).
- * @returns {{revokedSessions: number, mustChangePassword: boolean}}
- */
-export function forceUserLogout(db, id, { requirePasswordChange = false } = {}) {
-  ensureAuthTables(db);
-  mustExist(db, id);
-  if (requirePasswordChange) db.run(`UPDATE users SET must_change_password = 1 WHERE id = ?`, [id]);
-  return { revokedSessions: destroyUserSessions(db, id), mustChangePassword: Boolean(requirePasswordChange) };
-}
-
-/**
- * Makes every active account choose a new password at its next login and signs it out everywhere
- * (use it after a leak or when the password rules get stricter). Accounts that have no password yet are skipped.
- * @param {Record<string, any>} db
- * @param {object} [o]
- * @param {string[]} [o.roles] - only these roles (default: all)
- * @param {number|null} [o.exceptId] - this account is left alone (the administrator who runs it)
- * @returns {{affected: number, revokedSessions: number}}
- */
-export function requirePasswordChangeForAll(db, { roles = null, exceptId = null } = {}) {
-  ensureAuthTables(db);
-  return atomic(db, () => { // all accounts or none: a crash halfway must not leave some of them out
-    const rows = db.all(`SELECT id, role FROM users WHERE disabled = 0 AND password_hash IS NOT NULL AND password_hash != ''`);
-    let affected = 0;
-    let revokedSessions = 0;
-    for (const u of rows) {
-      if (exceptId != null && u.id === exceptId) continue;
-      if (roles && !roles.includes(u.role)) continue;
-      db.run(`UPDATE users SET must_change_password = 1 WHERE id = ?`, [u.id]);
-      revokedSessions += destroyUserSessions(db, u.id);
-      affected++;
-    }
-    return { affected, revokedSessions };
-  });
-}
-
-/**
  * Removes an account. `mode: 'anonymize'` (default, §4.5k) blanks the identifying fields and
  * disables login but keeps the row; `'delete'` removes it for good. Neither can hit the last
  * active administrator. Past audit entries keep the old username either way.
@@ -282,22 +243,3 @@ export function removeUser(db, id, { mode = 'anonymize', adminRole = 'admin' } =
   });
 }
 
-/**
- * Removes every second factor of a user (authenticators and recovery codes) and signs the user out everywhere
- * (audit R-06: a lost phone must not need a shell). The password stays; the next sign-in enrols a factor again where the
- * policy demands one. A user who has no factor is refused (`NO_MFA`) so a click cannot silently do nothing.
- * @returns {{removedAuthenticators: number, revokedSessions: number}}
- */
-export function resetUserMfa(db, id) {
-  ensureAuthTables(db);
-  mustExist(db, id);
-  const { c } = db.get('SELECT COUNT(*) AS c FROM authenticators WHERE user_id = ?', [id]);
-  if (c === 0) throw new UserAdminError('NO_MFA', 'the user has no second factor');
-  let removed = 0;
-  db.transaction(() => {
-    db.run('DELETE FROM totp_credentials WHERE authenticator_id IN (SELECT id FROM authenticators WHERE user_id = ?)', [id]); // secrets first, not left to the cascade
-    removed = Number(db.run('DELETE FROM authenticators WHERE user_id = ?', [id]).changes);
-    db.run('DELETE FROM recovery_codes WHERE user_id = ?', [id]);
-  });
-  return { removedAuthenticators: removed, revokedSessions: destroyUserSessions(db, id) };
-}
