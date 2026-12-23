@@ -12,7 +12,7 @@ import { markGuard } from './route-guards.js';
  * router.get('/orders/:id', http.requireObjectAccess({
  *   load: (req, id) => db.get('SELECT * FROM orders WHERE id = ?', [id]),
  *   allow: (user, order) => order.owner_id === user.id || user.permissions.has('orders.read.all'),
- *   onDenied: (req, info) => audit.log(db, { actor: req.user?.username, action: DENIED_ACTION, entity: 'order', entityId: info.id, result: 'denied', requestId: req.id }),
+ *   onDenied: (req, info) => audit.logAsync(asyncDb(db), { actor: req.user?.username, action: DENIED_ACTION, entity: 'order', entityId: info.id, result: 'denied', requestId: req.id }),
  * }), handler);
  * ```
  * - the id is read with `parseId`; anything but a plain positive number is 404;

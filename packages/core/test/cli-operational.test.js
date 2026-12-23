@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { startTotpEnrollmentAsync, verifyTotpEnrollmentAsync } from '../src/auth/async-factors.js';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,9 +10,11 @@ import { runMigrations } from '../src/cli/migrator.js';
 import { createBackupJob, listBackups, verifyBackupFile, restoreBackup } from '../src/scheduler/index.js';
 import { log as auditLog, tail as auditTail, query as auditQuery } from '../src/audit/index.js';
 import { createUser, findUserByUsername, updatePasswordHash, countUsers } from '../src/auth/index.js';
-import { listAuthenticators, startTotpEnrollment, verifyTotpEnrollment, removeAuthenticator } from '../src/auth/authenticators.js';
+import { listAuthenticators, removeAuthenticator } from '../src/auth/authenticators.js';
 import { generateTotp } from '../src/auth/totp.js';
-import { generateRecoveryCodes, verifyAndConsumeRecoveryCode } from '../src/auth/recovery-codes.js';
+import { generateRecoveryCodes } from '../src/auth/recovery-codes.js';
+import { verifyAndConsumeRecoveryCodeAsync } from '../src/auth/async-factors.js';
+import { asyncDb } from '../src/database/async.js';
 
 import { registerBackupCommands } from '../src/cli/commands/backup.js';
 import { registerDbCommands } from '../src/cli/commands/db.js';
@@ -327,8 +330,8 @@ describe('registerUserCommands: authenticators / authenticators-remove / recover
   }
 
   it('authenticators lists a real enrolled authenticator, fails cleanly otherwise', async () => {
-    const enroll = startTotpEnrollment(db, alice.id, { accountName: 'alice' });
-    verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret));
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, generateTotp(enroll.secret));
 
     const cli = buildCli();
 
@@ -344,8 +347,8 @@ describe('registerUserCommands: authenticators / authenticators-remove / recover
   });
 
   it('authenticators-remove is protected by default and overridable with --force', async () => {
-    const enroll = startTotpEnrollment(db, alice.id, { accountName: 'alice' });
-    verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret));
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), alice.id, { accountName: 'alice' });
+    await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, generateTotp(enroll.secret));
 
     const cli = buildCli();
 
@@ -366,6 +369,6 @@ describe('registerUserCommands: authenticators / authenticators-remove / recover
 
     const printed = r.logs.join('\n').split('\n').filter((l) => /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(l));
     expect(printed).toHaveLength(3);
-    expect(await verifyAndConsumeRecoveryCode(db, alice.id, printed[0])).toBe(true);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), alice.id, printed[0])).toBe(true);
   });
 });

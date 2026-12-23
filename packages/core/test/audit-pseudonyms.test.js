@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { purgeOlderThanAsync } from '../src/audit/async.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import * as audit from '../src/audit/index.js';
 import { eraseUserData } from '../src/privacy/erase.js';
@@ -70,11 +72,11 @@ describe('audit pseudonyms (F03)', () => {
     expect(audit.query(db, { action: 'a' })[0].actor).toBe('[erased]');
   });
 
-  it('retention drops stale mappings; legacy plain rows still read', () => {
+  it('retention drops stale mappings; legacy plain rows still read', async () => {
     const db = mem();
     audit.log(db, { actor: 'gina', action: 'a' });
     db.run("UPDATE audit_subjects SET last_seen_day = '2020-01-01'");
-    audit.purgeOlderThan(db, '2021-01-01T00:00:00.000Z');
+    await purgeOlderThanAsync(asyncDb(db), '2021-01-01T00:00:00.000Z');
     expect(db.get('SELECT COUNT(*) AS c FROM audit_subjects').c).toBe(0);
     db.run("INSERT INTO audit_log (actor, action, ip) VALUES ('old', 'legacy', '9.9.9.9')");
     const e = audit.query(db, { action: 'legacy' })[0];

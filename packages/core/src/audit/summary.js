@@ -33,21 +33,8 @@ const period = (since, until) => [normalizeTimestamp(since, 'since'), normalizeT
 /**
  * @param {Record<string, any>} db
  * @param {{since: string, until?: string}} period - ISO dates
- * @returns {{since: string, until: string, totals: object, perDay: Array, topFailedIps: Array, topFailedLogins: Array, topActions: Array}}
+ * @returns {Promise<{since: string, until: string, totals: Record<string, number>, perDay: Array, topFailedIps: Array, topFailedLogins: Array, topActions: Array}>}
  */
-export function summarize(db, { since, until = new Date().toISOString() } = {}) {
-  const [s, u] = period(since, until);
-  const totals = Object.fromEntries(TOTALS.map(([k, sql]) => [k, Number(db.get(sql, [s, u])?.n ?? 0)]));
-  return {
-    since: s, until: u, totals,
-    perDay: db.all(PER_DAY_SQL, [s, u]).map(asDay),
-    topFailedIps: db.all(TOP_IPS_SQL, [s, u]).map(asKey),
-    topFailedLogins: db.all(TOP_LOGINS_SQL, [s, u]).map(asKey),
-    topActions: db.all(TOP_ACTIONS_SQL, [s, u]).map(asKey),
-  };
-}
-
-/** `summarize` over `asyncDb`. */
 export async function summarizeAsync(db, { since, until = new Date().toISOString() } = {}) {
   const a = asyncDb(db);
   const [s, u] = period(since, until);

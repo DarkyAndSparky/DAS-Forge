@@ -70,10 +70,11 @@ describe('asynchronous password reset tokens', () => {
     expect(await auth.peekPasswordResetTokenAsync(db, t3.token)).toBeNull();
     expect(await auth.purgePasswordResetTokensAsync(db, { olderThanMs: 0 })).toBeGreaterThanOrEqual(1);
   });
-  it('is compatible with the synchronous functions (same hash)', async () => {
+  it('only the SHA-256 of a token is stored', async () => {
     const { db, u } = await withUser();
     const t = await auth.createPasswordResetTokenAsync(db, u.id);
-    expect(auth.peekPasswordResetToken(db, t.token)).toEqual({ userId: u.id });
+    const rows = await db.all('SELECT token_hash FROM password_resets');
+    expect(rows.map((r) => r.token_hash)).toEqual([auth.hashResetToken(t.token)]);
   });
 });
 

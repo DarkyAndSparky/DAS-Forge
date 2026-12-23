@@ -1,59 +1,63 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { createSqliteAdapter } from '../src/database/index.js';
-import { createUser, findUserByEmail } from '../src/auth/users.js';
-import { createPasswordResetToken, peekPasswordResetToken, consumePasswordResetToken, purgePasswordResetTokens } from '../src/auth/password-reset.js';
+import { createUser } from '../src/auth/users.js';
+import { findUserByEmailAsync } from '../src/auth/async.js';
+import { createPasswordResetTokenAsync, peekPasswordResetTokenAsync, consumePasswordResetTokenAsync, purgePasswordResetTokensAsync } from '../src/auth/async-factors.js';
+import { asyncDb } from '../src/database/async.js';
 import { emailChecks, senderDomain } from '../src/email/index.js';
 
 describe('password reset tokens', () => {
   let db;
+  let adb;
   let alice;
   beforeEach(() => {
     db = createSqliteAdapter({ file: ':memory:' });
+    adb = asyncDb(db);
     alice = createUser(db, { username: 'alice', passwordHash: 'h', email: 'Alice@Example.com' });
   });
   afterEach(() => db.close());
 
-  it('a token works once; only its hash is stored', () => {
-    const { token } = createPasswordResetToken(db, alice.id);
+  it('a token works once; only its hash is stored', async () => {
+    const { token } = await createPasswordResetTokenAsync(adb, alice.id);
     expect(db.all('SELECT token_hash FROM password_resets').some((r) => r.token_hash === token)).toBe(false);
-    expect(peekPasswordResetToken(db, token)).toEqual({ userId: alice.id });
-    expect(peekPasswordResetToken(db, token)).toEqual({ userId: alice.id }); // peeking does not use it up
-    expect(consumePasswordResetToken(db, token)).toEqual({ userId: alice.id });
-    expect(consumePasswordResetToken(db, token)).toBeNull();
-    expect(peekPasswordResetToken(db, token)).toBeNull();
+    expect(await peekPasswordResetTokenAsync(adb, token)).toEqual({ userId: alice.id });
+    expect(await peekPasswordResetTokenAsync(adb, token)).toEqual({ userId: alice.id }); // peeking does not use it up
+    expect(await consumePasswordResetTokenAsync(adb, token)).toEqual({ userId: alice.id });
+    expect(await consumePasswordResetTokenAsync(adb, token)).toBeNull();
+    expect(await peekPasswordResetTokenAsync(adb, token)).toBeNull();
   });
 
-  it('expired, unknown, malformed tokens are refused', () => {
-    const { token } = createPasswordResetToken(db, alice.id, { ttlMinutes: 10, now: 1_000_000 });
-    expect(consumePasswordResetToken(db, token, { now: 1_000_000 + 11 * 60_000 })).toBeNull();
-    for (const bad of ['', 'short', 'x'.repeat(300), undefined, null, 42]) expect(consumePasswordResetToken(db, bad)).toBeNull();
-    expect(consumePasswordResetToken(db, 'A'.repeat(43))).toBeNull();
+  it('expired, unknown, malformed tokens are refused', async () => {
+    const { token } = await createPasswordResetTokenAsync(adb, alice.id, { ttlMinutes: 10, now: 1_000_000 });
+    expect(await consumePasswordResetTokenAsync(adb, token, { now: 1_000_000 + 11 * 60_000 })).toBeNull();
+    for (const bad of ['', 'short', 'x'.repeat(300), undefined, null, 42]) expect(await consumePasswordResetTokenAsync(adb, bad)).toBeNull();
+    expect(await consumePasswordResetTokenAsync(adb, 'A'.repeat(43))).toBeNull();
   });
 
-  it('a new token cancels the user\'s earlier ones, not other users\'', () => {
+  it('a new token cancels the user\'s earlier ones, not other users\'', async () => {
     const bob = createUser(db, { username: 'bob', passwordHash: 'h' });
-    const first = createPasswordResetToken(db, alice.id).token;
-    const bobs = createPasswordResetToken(db, bob.id).token;
-    const second = createPasswordResetToken(db, alice.id).token;
-    expect(consumePasswordResetToken(db, first)).toBeNull();
-    expect(consumePasswordResetToken(db, second)).toEqual({ userId: alice.id });
-    expect(consumePasswordResetToken(db, bobs)).toEqual({ userId: bob.id });
+    const first = (await createPasswordResetTokenAsync(adb, alice.id)).token;
+    const bobs = (await createPasswordResetTokenAsync(adb, bob.id)).token;
+    const second = (await createPasswordResetTokenAsync(adb, alice.id)).token;
+    expect(await consumePasswordResetTokenAsync(adb, first)).toBeNull();
+    expect(await consumePasswordResetTokenAsync(adb, second)).toEqual({ userId: alice.id });
+    expect(await consumePasswordResetTokenAsync(adb, bobs)).toEqual({ userId: bob.id });
   });
 
-  it('purge removes only tokens that expired long ago', () => {
-    createPasswordResetToken(db, alice.id, { ttlMinutes: 1, now: 0 });
-    createPasswordResetToken(db, alice.id, { ttlMinutes: 30, now: 10 * 3_600_000 });
-    expect(purgePasswordResetTokens(db, { olderThanMs: 3_600_000, now: 10 * 3_600_000 })).toBe(1);
+  it('purge removes only tokens that expired long ago', async () => {
+    await createPasswordResetTokenAsync(adb, alice.id, { ttlMinutes: 1, now: 0 });
+    await createPasswordResetTokenAsync(adb, alice.id, { ttlMinutes: 30, now: 10 * 3_600_000 });
+    expect(await purgePasswordResetTokensAsync(adb, { olderThanMs: 3_600_000, now: 10 * 3_600_000 })).toBe(1);
     expect(db.all('SELECT id FROM password_resets')).toHaveLength(1);
   });
 
-  it('findUserByEmail: case-insensitive, and null when the address is shared or unknown', () => {
-    expect(findUserByEmail(db, 'alice@example.com').id).toBe(alice.id);
-    expect(findUserByEmail(db, 'nobody@example.com')).toBeNull();
+  it('findUserByEmail: case-insensitive, and null when the address is shared or unknown', async () => {
+    expect((await findUserByEmailAsync(adb, 'alice@example.com')).id).toBe(alice.id);
+    expect(await findUserByEmailAsync(adb, 'nobody@example.com')).toBeNull();
     createUser(db, { username: 'twin', passwordHash: 'h', email: 'alice@example.com' });
-    expect(findUserByEmail(db, 'alice@example.com')).toBeNull();
-    expect(findUserByEmail(db, '')).toBeNull();
+    expect(await findUserByEmailAsync(adb, 'alice@example.com')).toBeNull();
+    expect(await findUserByEmailAsync(adb, '')).toBeNull();
   });
 });
 

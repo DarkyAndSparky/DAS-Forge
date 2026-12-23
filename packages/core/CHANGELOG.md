@@ -6,6 +6,62 @@
 
 ## [Unreleased]
 
+## [0.1.597] — 2026-12-23
+### Docs
+- Manifests, lock file, Cargo.lock and the CodeQL steps of the workflows are taken from main (2cfb43a: argon2 0.45.3, jsdom 31.3, nodemailer 10.6.7, docx 9.17, i18next 27.2.15, @tauri-apps/cli 2.13.1); the dependency table of the guide follows them.
+- open-work: покрытие тестами и значок Codecov отложены до первого релиза (раздел 2.1).
+
+## [0.1.595] — 2026-12-23
+### Fixed
+- `csv-property.test.js` imports fast-check as `import * as fc`: fast-check 5 has no default export (Dependabot PR #35, 4.11.0 → 5.0.1, failed with `Cannot read properties of undefined (reading 'assert')`). The import works with 4.x and 5.x alike.
+
+## [0.1.594] — 2026-12-23
+### Removed
+- D3.2: dead synchronous twins `recognizeDevice`, `ensureDeviceTable`, `purgeExpiredSessions`, `resetUserMfa`, `removeBootstrapCredentialsIfChanged` (use the `…Async` versions). Tests moved to them.
+
+## [0.1.593] — 2026-12-22
+### Removed
+- D3.2: synchronous methods of `createRegistrationStore` (`add`, `consume`, `recent`, `purge`) and `createDirectoryLinks` (`get`, `link`); use `addAsync`, `consumeAsync`, `recentAsync`, `purgeAsync`, `getAsync`, `linkAsync`.
+### Changed
+- Both stores create their table on first use instead of in the constructor (no synchronous database call when the store is made).
+
+## [0.1.592] — 2026-12-22
+### Removed
+- D3.2: dead synchronous twins `startTotpEnrollment`, `verifyTotpEnrollment`, `verifyTotpLogin`, `purgeExpiredPendingAuthenticators` (use the `…Async` versions in `auth/async-factors.js`), `lastActivityByUser`, `inactiveUsers`, `userCard`, `forceUserLogout`, `requirePasswordChangeForAll`, `setCompanyBranding`, `getEffectiveBranding`, `summarizeAudit`. Tests moved to the async twins.
+### Not changed
+- Synchronous APIs of `alerts`, `announcement`, `maintenance`, `privacy/incidents` stay: the SQLite wiring of the apps still uses them (moving them to snapshot reads is a separate, riskier step).
+
+## [0.1.591] — 2026-12-22
+### Removed
+- D3.2: synchronous `security.createBans` / `ensureBansTable` (use `createBansAsync`), synchronous audit retention `purgeOlderThan`, `archiveAndPurge`, `purgePersonalData` (use `purgeOlderThanAsync`, `archiveAndPurgeAsync`, `purgePersonalDataAsync`). Tests moved to the async twins; a duplicate sessions-on-ban test dropped (covered in `security-async.test.js`).
+### Changed
+- `migrate`: the pre-migration audit line (`auditBackup`) is written through `logAsync` and the migrator waits for `onBackup`.
+
+## [0.1.590] — 2026-12-22
+### Changed
+- D3.2: audit writes of the CLI (`bin/app.js` of workshop and templates/app), backup restore, and the policy admin pages go through `logAsync`; the synchronous audit stays for the remaining sync twins (alerts, announcement, maintenance, incidents, bans, migrate, retention), which move in 0.1.591.
+
+## [0.1.589] — 2026-12-18
+### Removed
+- D3.2: dead synchronous twins `createPasswordResetToken/peek/consume/purge`, `findUserByEmail`, `verifyAndConsumeRecoveryCode`, `countRemainingRecoveryCodes`. Production already used the async twins; tests moved to them. Sync-db baseline lowered.
+
+## [0.1.588] — 2026-12-17
+### Added
+- `docs/guide/20-glossary.md`: glossary of terms (security, log and copies, core structure, process), one home per term.
+### Changed
+- `CLAUDE.md`: db-mariadb in the package list, version/docs/README on every delivery, take main's manifests after a merge, `check-tracked` in the release steps, `.git` excluded from the archive. The guide was checked for duplicated text: no exact duplicates, only short intended pointers.
+
+## [0.1.587] — 2026-12-17
+### Added
+- Windows DPAPI for secrets (no dependency, the system's PowerShell does the work; the secret travels on the standard input only): `<NAME>_DPAPI_FILE` (and `<NAME>_DPAPI_SCOPE=machine`) for any variable that supports `<NAME>_FILE`; commands `secret protect --out file [--generate] [--scope user|machine]` and `secret check file`; the administration page "Environment variables" shows the source. `config/dpapi.js`: `dpapiProtect`, `dpapiUnprotect`, `DpapiError`.
+
+## [0.1.586] — 2026-12-15
+### Added
+- `scripts/code-hygiene.mjs` (`npm run hygiene`) and the test `code-hygiene.test.js`: orphan exports (used nowhere and not re-exported by a barrel) and duplicated 12-line runs, with a ceiling in `scripts/code-hygiene-baseline.json` that may only fall. Baseline: 45 orphan exports, 12 duplicated lines.
+### Changed
+- Documentation brought in line with the code: 23 CLI commands that were missing from the command reference (`support-bundle`, `supervise`, `service print`, `integrity`, `allowlist`, `announcement`, `mail`, `integrations`, `audit purge`), the admin support-bundle button and the `backup-verify` task, retention/hooks/verification in "where copies live", the handbook, the internal index and the rules.
+- Base taken from GitHub main (all three `github/codeql-action` steps on one SHA, `eslint` 10.17).
+
 ## [0.1.585] — 2026-12-15
 ### Added
 - Sealed TOTP secrets use the format `enc:v3:<keyId>:<iv>:<tag>:<ct>` (bound to the row as v2, plus the public id of the key). After a key rotation the matching key is picked at once; a value whose key is not configured fails with `SECRET_KEY_UNKNOWN` and names the key id. `auth.keyIdOf`, `auth.sealedKeyId`, `auth.isCurrentSecret`. v1/v2 values are still read and are re-sealed to v3 at start.

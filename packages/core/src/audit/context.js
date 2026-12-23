@@ -9,7 +9,7 @@
  * must work for anonymous requests too (e.g. logging a failed login
  * attempt, where there is no req.user yet).
  *
- * Usage: audit.log(db, { ...audit.contextFromRequest(req), action: 'auth.login', result: 'failure' })
+ * Usage: audit.logAsync(asyncDb(db), { ...audit.contextFromRequest(req), action: 'auth.login', result: 'failure' })
  */
 export function contextFromRequest(req) {
   return {

@@ -110,7 +110,7 @@ async function activeTotpAuthenticators(db, userId) {
  * @param {Record<string, any>} o.authProvider - `auth.createAuthProvider()`
  * @param {Record<string, any>} [o.appConfig] - uses `auth` (sessionTtlMs, passwordPolicy, sessionSecret, totpEncryptionKey, previous*), `security` (loginRateLimit, lockout), `email.baseUrl`
  * @param {{authenticate: (username: string, password: string) => Promise<{ok: boolean, code?: string, username?: string, email?: string|null, role?: string}>, source?: string, allowedRoles?: string[]}} [o.directory] - LDAP/AD sign-in (`ldap.createLdapAuthenticator()`): an unknown username, or an account created from the directory, is checked there; local accounts keep their own password
- * @param {Record<string, any>} [o.bans] - `security.createBans()`; a banned username gets no session
+ * @param {Record<string, any>} [o.bans] - `security.createBansAsync()`; a banned username gets no session
  * @param {{recordFailure: Function}} [o.ipBan] - `security.createIpBanPolicyAsync()`; every failed sign-in counts towards an automatic, stored ban of the address
  * @param {(info: object) => void} [o.onLock] - called when a lock-out starts
  * @param {Record<string, any>} [o.emailService] - `email.createEmailService()`; password reset mail needs it enabled

@@ -120,7 +120,7 @@ function planMigrations(appliedRows, files, migrationsDir, { allowUnknownApplied
 async function backupBefore(db, { pending, maxApplied, backupDir, keep, skipBackup, onBackup }) {
   if (!(pending.length > 0 && backupDir)) return null;
   if (skipBackup) {
-    onBackup({ status: 'skipped', pending: pending.length });
+    await onBackup({ status: 'skipped', pending: pending.length });
     return null;
   }
   if (typeof db.snapshotToAsync !== 'function' && typeof db.snapshotTo !== 'function') return null;
@@ -130,12 +130,12 @@ async function backupBefore(db, { pending, maxApplied, backupDir, keep, skipBack
     const dest = path.join(backupDir, `pre-migrate-${stamp}-v${maxApplied}.db`);
     if (typeof db.snapshotToAsync === 'function') await db.snapshotToAsync(dest, { check: true }).then((r) => { if (r.integrityOk === false) throw new Error('integrity check of the copy failed'); });
     else db.snapshotTo(dest);
-    onBackup({ status: 'made', file: dest, pending: pending.length });
+    await onBackup({ status: 'made', file: dest, pending: pending.length });
     const old = readdirSync(backupDir).filter((f) => /^pre-migrate-.*\.db$/.test(f)).sort();
     for (const f of old.slice(0, Math.max(0, old.length - Math.max(1, keep)))) rmSync(path.join(backupDir, f), { force: true });
     return dest;
   } catch (err) {
-    onBackup({ status: 'failed', error: String(err?.message ?? err).slice(0, 200), pending: pending.length });
+    await onBackup({ status: 'failed', error: String(err?.message ?? err).slice(0, 200), pending: pending.length });
     throw new Error(`Pre-migration backup failed, nothing was migrated: ${err?.message ?? err}. Fix the cause or run with --no-backup.`, { cause: err });
   }
 }
@@ -153,7 +153,7 @@ async function backupBefore(db, { pending, maxApplied, backupDir, keep, skipBack
  * @param {number} [opts.keep=5] - how many pre-migration copies to keep
  * @param {boolean} [opts.skipBackup=false] - explicit refusal of the copy; `onBackup` is told, so it can be audited
  * @param {boolean} [opts.allowUnknownApplied=false] - by default a database with migrations this build does not have is refused (`DATABASE_NEWER_THAN_CODE`)
- * @param {(event: {status: 'made'|'skipped'|'failed', file?: string, error?: string, pending: number}) => void} [opts.onBackup]
+ * @param {(event: {status: 'made'|'skipped'|'failed', file?: string, error?: string, pending: number}) => void | Promise<void>} [opts.onBackup]
  * @returns {Promise<{applied: Array<{version:number,name:string}>, backup?: string|null}>}
  */
 export async function runMigrations(db, migrationsDir, { backupDir = null, keep = 5, skipBackup = false, onBackup = () => {}, allowUnknownApplied = false } = {}) {

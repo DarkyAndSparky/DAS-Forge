@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { purgeOlderThanAsync } from '../src/audit/async.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { log, tail, query, count, purgeOlderThan, contextFromRequest } from '../src/audit/index.js';
+import { log, tail, query, count, contextFromRequest } from '../src/audit/index.js';
 
 describe('audit.log / tail / query', () => {
   let db;
@@ -140,11 +142,11 @@ describe('audit.purgeOlderThan', () => {
     db.close();
   });
 
-  it('requires a cutoff', () => {
-    expect(() => purgeOlderThan(db, undefined)).toThrow();
+  it('requires a cutoff', async () => {
+    await expect(purgeOlderThanAsync(asyncDb(db), undefined)).rejects.toThrow();
   });
 
-  it('deletes only rows strictly older than the cutoff and returns the count removed', () => {
+  it('deletes only rows strictly older than the cutoff and returns the count removed', async () => {
     // Same ordering fix as above: log() first to create audit_log via
     // ensureAuditTable(), then the raw inserts.
     log(db, { action: 'recent' });
@@ -155,7 +157,7 @@ describe('audit.purgeOlderThan', () => {
       '2020-06-01T00:00:00.000Z',
     ]);
 
-    const removed = purgeOlderThan(db, '2021-01-01T00:00:00.000Z');
+    const removed = await purgeOlderThanAsync(asyncDb(db), '2021-01-01T00:00:00.000Z');
     expect(removed).toBe(2);
     expect(tail(db).map((e) => e.action)).toEqual(['recent']);
   });

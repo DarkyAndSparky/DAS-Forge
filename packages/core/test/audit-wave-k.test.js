@@ -11,19 +11,21 @@ import { registerPrivacyCommands } from '../src/cli/commands/privacy.js';
 import { writeOwnerOnly } from '../src/cli/safe-write.js';
 import { createBackupJob, restoreBackup } from '../src/scheduler/index.js';
 import * as auth from '../src/auth/index.js';
-import { generateRecoveryCodes, verifyAndConsumeRecoveryCode, countRemainingRecoveryCodes } from '../src/auth/recovery-codes.js';
-import { createPasswordResetToken } from '../src/auth/password-reset.js';
+import { generateRecoveryCodes } from '../src/auth/recovery-codes.js';
+import { verifyAndConsumeRecoveryCodeAsync, countRemainingRecoveryCodesAsync } from '../src/auth/async-factors.js';
+import { createPasswordResetTokenAsync } from '../src/auth/async-factors.js';
+import { asyncDb } from '../src/database/async.js';
 
 /** Audit 0.1.78: G01, G03, G04, G05, K01, K08, F01, L02, L03. */
 
 describe('G01: boolean flags with a value', () => {
-  it('--yes=false is false, --yes=true is true, junk is refused', () => {
+  it('--yes=false is false, --yes=true is true, junk is refused', async () => {
     expect(parseArgs(['x', '--yes=false']).flags.yes).toBe(false);
     expect(parseArgs(['x', '--yes=0']).flags.yes).toBe(false);
     expect(parseArgs(['x', '--yes=TRUE']).flags.yes).toBe(true);
     expect(() => parseArgs(['x', '--yes=maybe'])).toThrow(ArgError);
   });
-  it('-y is --yes and --hard does not swallow the next word', () => {
+  it('-y is --yes and --hard does not swallow the next word', async () => {
     expect(parseArgs(['user', 'delete', '-y']).flags.yes).toBe(true);
     const r = parseArgs(['user', 'delete', '--hard', 'bob']);
     expect(r.flags.hard).toBe(true);
@@ -39,7 +41,7 @@ describe('G01: boolean flags with a value', () => {
 });
 
 describe('G05: typed flag helpers', () => {
-  it('flagString refuses a bare flag, flagInt refuses non-numbers and out-of-range', () => {
+  it('flagString refuses a bare flag, flagInt refuses non-numbers and out-of-range', async () => {
     expect(flagString({ user: 'bob' }, 'user')).toBe('bob');
     expect(flagString({}, 'user')).toBeUndefined();
     expect(() => flagString({ user: true }, 'user')).toThrow(ArgError);
@@ -55,7 +57,7 @@ describe('G04: owner-only exports', () => {
   beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), 'das-wk-')); });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('writes 0600, refuses to overwrite without force, overwrites with it', () => {
+  it('writes 0600, refuses to overwrite without force, overwrites with it', async () => {
     const f = path.join(dir, 'out.json');
     writeOwnerOnly(f, 'one');
     if (process.platform !== 'win32') expect(statSync(f).mode & 0o777).toBe(0o600);
@@ -119,7 +121,7 @@ describe('G03: audit export is complete', () => {
 
 describe('K01/K08: recovery codes', () => {
   let db;
-  beforeEach(() => {
+  beforeEach(async () => {
     db = createSqliteAdapter({ file: ':memory:' });
     auth.createUser(db, { username: 'root', passwordHash: 'h', role: 'admin' });
   });
@@ -127,17 +129,17 @@ describe('K01/K08: recovery codes', () => {
 
   it('one code works once even when two requests race', async () => {
     const [code] = await generateRecoveryCodes(db, 1, { count: 2 });
-    const results = await Promise.all([verifyAndConsumeRecoveryCode(db, 1, code), verifyAndConsumeRecoveryCode(db, 1, code)]);
+    const results = await Promise.all([verifyAndConsumeRecoveryCodeAsync(asyncDb(db), 1, code), verifyAndConsumeRecoveryCodeAsync(asyncDb(db), 1, code)]);
     expect(results.filter(Boolean)).toHaveLength(1);
-    expect(countRemainingRecoveryCodes(db, 1)).toBe(1);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), 1)).toBe(1);
   });
 
   it('regenerating replaces the whole set', async () => {
     const first = await generateRecoveryCodes(db, 1, { count: 3 });
     const second = await generateRecoveryCodes(db, 1, { count: 3 });
-    expect(countRemainingRecoveryCodes(db, 1)).toBe(3);
-    expect(await verifyAndConsumeRecoveryCode(db, 1, first[0])).toBe(false);
-    expect(await verifyAndConsumeRecoveryCode(db, 1, second[0])).toBe(true);
+    expect(await countRemainingRecoveryCodesAsync(asyncDb(db), 1)).toBe(3);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), 1, first[0])).toBe(false);
+    expect(await verifyAndConsumeRecoveryCodeAsync(asyncDb(db), 1, second[0])).toBe(true);
   });
 });
 
@@ -146,12 +148,12 @@ describe('F01: anonymize removes everything that belongs to the account', () => 
     const db = createSqliteAdapter({ file: ':memory:' });
     const user = auth.createUser(db, { username: 'ivan', passwordHash: 'h', role: 'operator', email: 'i@example.com' });
     const other = auth.createUser(db, { username: 'petr', passwordHash: 'h', role: 'operator' });
-    const t = (id) => auth.startTotpEnrollment(db, id, { accountName: 'x' });
-    t(user.id);
-    t(other.id);
+    const t = (id) => auth.startTotpEnrollmentAsync(asyncDb(db), id, { accountName: 'x' });
+    await t(user.id);
+    await t(other.id);
     await generateRecoveryCodes(db, user.id, { count: 2 });
     await generateRecoveryCodes(db, other.id, { count: 2 });
-    createPasswordResetToken(db, user.id);
+    await createPasswordResetTokenAsync(asyncDb(db), user.id);
     const count = (table, id) => db.get(`SELECT COUNT(*) AS n FROM ${table} WHERE user_id = ?`, [id]).n;
 
     auth.anonymizeUser(db, user.id);
@@ -172,7 +174,7 @@ describe('L02/L03: restore', () => {
     let db = createSqliteAdapter({ file: dbPath });
     auth.createUser(db, { username: 'root', passwordHash: 'h', role: 'admin' });
     db.run(`INSERT INTO sessions (id, user_id, created_at, expires_at, data) VALUES ('h1:x', 1, ?, ?, '{}')`, [new Date().toISOString(), new Date(Date.now() + 3.6e6).toISOString()]);
-    createPasswordResetToken(db, 1);
+    await createPasswordResetTokenAsync(asyncDb(db), 1);
     await createBackupJob({ db, destinations: [{ id: 'l', type: 'local', path: path.join(root, 'b') }], retentionDays: 7 })();
     db.close();
     const backup = path.join(root, 'b', readdirBackup(path.join(root, 'b')));

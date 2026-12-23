@@ -33,6 +33,7 @@ describe('shared mechanisms have a few gateways', () => {
   it('child processes are started only where listed', () => {
     expect(where(/from 'node:child_process'|from 'child_process'|require\('(node:)?child_process'\)/)).toEqual([
       'packages/auth-esign/src/openssl-cms.js', // OpenSSL for CMS/CAdES
+      'packages/core/src/config/dpapi.js', // Windows DPAPI through the system's PowerShell: the secret on the standard input, fixed arguments
       'packages/core/src/health/checks/external.js', // doctor: version of external tools
       'packages/core/src/health/checks/supervisor.js', // doctor: service manager
       'packages/core/src/media/probe.js', // ffprobe

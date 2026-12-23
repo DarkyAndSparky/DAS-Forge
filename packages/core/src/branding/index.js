@@ -5,8 +5,6 @@ export { CompanyBrandingSchema } from './schema.js';
 export {
   ensureSettingsTable,
   getCompanyBranding,
-  setCompanyBranding,
-  getEffectiveBranding,
   getCompanyBrandingAsync,
   setCompanyBrandingAsync,
   getEffectiveBrandingAsync,

@@ -3,7 +3,7 @@ import { mkdtempSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { firstRunBootstrap, writeBootstrapCredentials, removeBootstrapCredentialsIfChanged, watchBootstrapCredentials, bootstrapPrintAllowed } from '../src/auth/bootstrap.js';
+import { firstRunBootstrap, writeBootstrapCredentials, removeBootstrapCredentialsIfChangedAsync, watchBootstrapCredentials, bootstrapPrintAllowed } from '../src/auth/bootstrap.js';
 import { updatePasswordHash, findUserByUsername } from '../src/auth/users.js';
 import { hashPassword } from '../src/auth/password.js';
 
@@ -23,15 +23,15 @@ describe('first-run credentials file', () => {
     updatePasswordHash(db, u.id, await hashPassword('A-new-Str0ng-passphrase-42', { memoryCost: 1024, timeCost: 1, parallelism: 1 }), { clearMustChange: true });
   };
 
-  it('stays while the temporary password has not been changed', () => {
-    expect(removeBootstrapCredentialsIfChanged(db, file)).toBe('kept');
+  it('stays while the temporary password has not been changed', async () => {
+    expect(await removeBootstrapCredentialsIfChangedAsync(db, file)).toBe('kept');
     expect(existsSync(file)).toBe(true);
   });
   it('is removed once the password has been changed, and only then', async () => {
     await changePassword();
-    expect(removeBootstrapCredentialsIfChanged(db, file)).toBe('removed');
+    expect(await removeBootstrapCredentialsIfChangedAsync(db, file)).toBe('removed');
     expect(existsSync(file)).toBe(false);
-    expect(removeBootstrapCredentialsIfChanged(db, file)).toBe('none');
+    expect(await removeBootstrapCredentialsIfChangedAsync(db, file)).toBe('none');
   });
   it('the watcher removes it by itself after the change (also on the next start)', async () => {
     let removed = 0;
@@ -48,9 +48,9 @@ describe('first-run credentials file', () => {
     await new Promise((r) => setTimeout(r, 40)); // the first check is asynchronous (it must work on PostgreSQL too)
     expect(existsSync(file)).toBe(false);
   });
-  it('a missing user or a missing file never throws', () => {
-    expect(removeBootstrapCredentialsIfChanged(db, path.join(dir, 'nope.txt'))).toBe('none');
-    expect(removeBootstrapCredentialsIfChanged(db, file, { username: 'ghost' })).toBe('kept');
+  it('a missing user or a missing file never throws', async () => {
+    expect(await removeBootstrapCredentialsIfChangedAsync(db, path.join(dir, 'nope.txt'))).toBe('none');
+    expect(await removeBootstrapCredentialsIfChangedAsync(db, file, { username: 'ghost' })).toBe('kept');
   });
 });
 

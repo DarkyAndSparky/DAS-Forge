@@ -39,7 +39,7 @@ async function main() {
     userAdmin: auth,
     roles: ROLES,
     adminRole: ADMIN_ROLE,
-    auditLog: (entry) => audit.log(ctx.db, entry),
+    auditLog: (entry) => audit.logAsync(database.asyncDb(ctx.db), entry),
   });
   cliModule.registerMigrateCommands(cli, { db: ctx.db, migrationsDir: ctx.migrationsDir, backupDir: ctx.preMigrateDir });
   cliModule.registerDbCommands(cli, { db: ctx.db, migrationsDir: ctx.migrationsDir, dbFilePath });
@@ -57,7 +57,7 @@ async function main() {
         backupFilePath: file,
         migrationsDir: ctx.migrationsDir,
         createAdapterFn: database.createSqliteAdapter,
-        auditLogFn: audit.log,
+        auditLogFn: (d, e) => audit.logAsync(database.asyncDb(d), e),
         actor: cliModule.cliActor(),
         uploadsDir: ctx.uploadsDir,
         serverLockFile: ctx.serverLockFile,
@@ -82,7 +82,7 @@ async function main() {
     auditPurgeBatchSize: ctx.appConfig.audit.purgeBatchSize, auditArchiveDir: ctx.appConfig.audit.archiveDir,
     mailKeepFinishedDays: ctx.appConfig.email.queue.keepFinishedDays,
   });
-  cliModule.registerTasksCommands(cli, { scheduler: taskScheduler, auditLog: (e) => audit.log(ctx.db, e) });
+  cliModule.registerTasksCommands(cli, { scheduler: taskScheduler, auditLog: (e) => audit.logAsync(database.asyncDb(ctx.db), e) });
   cliModule.registerOpsCommands(cli, { db: ctx.db });
   cliModule.registerAuditCommands(cli, { db: ctx.db, tailFn: audit.tail, queryFn: audit.query, verifyFn: audit.verifyChain, anchorFn: audit.anchor, offsite: ctx.auditOffsite });
   cliModule.registerStorageCommands(cli, { storage: ctx.storageAdmin });
@@ -90,8 +90,8 @@ async function main() {
   cliModule.registerServiceCommands(cli, { defaultName: 'my-app', defaultEntry: 'bin/app.js supervise' });
   cliModule.registerSupervisorCommands(cli, { appConfig: ctx.appConfig });
   cliModule.registerMigrateHostCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot });
-  cliModule.registerIntegrityCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.log(ctx.db, e) });
-  cliModule.registerAllowlistCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.log(ctx.db, e) });
+  cliModule.registerIntegrityCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.logAsync(database.asyncDb(ctx.db), e) });
+  cliModule.registerAllowlistCommands(cli, { appConfig: ctx.appConfig, rootDir: ctx.repoRoot, auditLog: (e) => audit.logAsync(database.asyncDb(ctx.db), e) });
   cliModule.registerPrivacyCommands(cli, {
     findUserByUsernameFn: (username) => auth.findUserByUsername(ctx.db, username),
     exportUserDataFn: ctx.exportUserData,

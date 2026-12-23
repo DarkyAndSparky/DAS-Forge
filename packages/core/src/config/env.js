@@ -1,3 +1,4 @@
+import { dpapiUnprotect } from './dpapi.js';
 import { readFileSync } from 'node:fs';
 import { isUnsafeKey } from '../util/unsafe-key.js';
 
@@ -64,8 +65,11 @@ function setPath(target, path, value) {
  * Applies known env-var overrides onto a plain config object (mutates and
  * returns it). Call this AFTER merging file config + defaults, BEFORE
  * Zod validation, so env wins but still goes through the same schema.
+ * @param {Record<string, any>} configObject
+ * @param {Record<string, string|undefined>} [env]
+ * @param {{readFile?: (path: string) => string, unprotect?: (base64: string, o: {scope: 'user'|'machine'}) => string}} [o]
  */
-export function applyEnvOverrides(configObject, env = process.env, { readFile = (p) => readFileSync(p, 'utf8') } = {}) {
+export function applyEnvOverrides(configObject, env = process.env, { readFile = (p) => readFileSync(p, 'utf8'), unprotect = dpapiUnprotect } = {}) {
   for (const [envKey, path, cast] of ENV_MAP) {
     let raw = env[envKey];
     // Docker/Kubernetes secrets: `<NAME>_FILE=/run/secrets/x` reads the value
@@ -76,6 +80,17 @@ export function applyEnvOverrides(configObject, env = process.env, { readFile = 
         raw = readFile(file).replace(/\r?\n$/, '');
       } catch (err) {
         throw new Error(`${envKey}_FILE points at "${file}" which could not be read: ${err.message}`, { cause: err });
+      }
+    }
+    // Windows: `<NAME>_DPAPI_FILE=C:\\secrets\\x.dpapi` holds the value protected by Windows for this user (`secret protect`);
+    // `<NAME>_DPAPI_SCOPE=machine` for a value protected for the machine. The plain variable and `_FILE` win if set.
+    if ((raw === undefined || raw === '') && env[`${envKey}_DPAPI_FILE`]) {
+      const file = env[`${envKey}_DPAPI_FILE`];
+      const scope = /** @type {'user'|'machine'} */ (env[`${envKey}_DPAPI_SCOPE`] || 'user');
+      try {
+        raw = unprotect(readFile(file), { scope });
+      } catch (err) {
+        throw new Error(`${envKey}_DPAPI_FILE points at "${file}" which could not be opened: ${err.message}`, { cause: err });
       }
     }
     if (raw !== undefined && raw !== '') {
@@ -103,18 +118,20 @@ function distance(a, b) {
  * setting and where it came from, plus `DAS_*` variables that nothing reads (a typo is otherwise silently ignored).
  * VALUES ARE NEVER RETURNED - only names and whether a variable is set.
  * @param {Record<string, string|undefined>} [env]
- * @returns {{known: Array<{name: string, path: string, source: 'env'|'file'|'unset', note?: string}>, unknown: Array<{name: string, didYouMean: string|null}>}}
+ * @returns {{known: Array<{name: string, path: string, source: 'env'|'file'|'dpapi'|'unset', note?: string}>, unknown: Array<{name: string, didYouMean: string|null}>}}
  */
 export function describeEnv(env = process.env) {
   const names = ENV_MAP.map(([k]) => k);
   const known = ENV_MAP.map(([name, path]) => {
     const direct = env[name] !== undefined && env[name] !== '';
     const file = Boolean(env[`${name}_FILE`]);
-    if (direct) return { name, path, source: 'env', ...(file ? { note: 'both' } : {}) };
+    const dpapi = Boolean(env[`${name}_DPAPI_FILE`]);
+    if (direct) return { name, path, source: 'env', ...(file || dpapi ? { note: 'both' } : {}) };
     if (file) return { name, path, source: 'file' };
+    if (dpapi) return { name, path, source: 'dpapi' };
     return { name, path, source: 'unset' };
   });
-  const honoured = new Set([...names, ...names.map((n) => `${n}_FILE`)]);
+  const honoured = new Set([...names, ...names.map((n) => `${n}_FILE`), ...names.map((n) => `${n}_DPAPI_FILE`), ...names.map((n) => `${n}_DPAPI_SCOPE`)]);
   const unknown = Object.keys(env).filter((k) => /^DAS_/i.test(k) && !honoured.has(k)).sort().map((name) => {
     const best = names.map((n) => [n, distance(name.toUpperCase(), n)]).sort((a, b) => a[1] - b[1])[0];
     return { name, didYouMean: best && best[1] <= 3 ? best[0] : null };

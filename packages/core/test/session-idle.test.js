@@ -2,14 +2,16 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
 import { createSqliteAdapter } from '../src/database/index.js';
 import { createUser, setUserRole } from '../src/auth/users.js';
-import { hashSessionId, purgeExpiredSessions } from '../src/auth/sessions.js';
+import { hashSessionId } from '../src/auth/sessions.js';
+import { purgeExpiredSessionsAsync } from '../src/auth/async.js';
+import { asyncDb } from '../src/database/async.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
 import { createSession, verifySession } from './helpers/session-fixtures.js';
 
 const MIN = 60_000;
 
 describe('sessions table migration (audit A12)', () => {
-  it('old databases without last_seen_at are migrated; legacy rows fall back to created_at', () => {
+  it('old databases without last_seen_at are migrated; legacy rows fall back to created_at', async () => {
     const legacy = createSqliteAdapter({ file: ':memory:' });
     legacy.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, email TEXT, password_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'operator', must_change_password INTEGER NOT NULL DEFAULT 0, totp_secret TEXT, totp_enabled INTEGER NOT NULL DEFAULT 0, disabled INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
     legacy.exec(`CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}')`);
@@ -23,7 +25,7 @@ describe('sessions table migration (audit A12)', () => {
     ensureAuthTables(legacy);
     expect(legacy.all('PRAGMA table_info(sessions)').some((c) => c.name === 'last_seen_at')).toBe(true);
     // purge with an idle window treats the legacy row as last seen at creation (2 h ago)
-    expect(purgeExpiredSessions(legacy, { idleTimeoutMs: 30 * MIN })).toBe(1);
+    expect(await purgeExpiredSessionsAsync(asyncDb(legacy), { idleTimeoutMs: 30 * MIN })).toBe(1);
     legacy.close();
   });
 });

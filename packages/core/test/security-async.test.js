@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createSqliteAdapter } from '../src/database/index.js';
-import { createBans, createBansAsync, createIpBanPolicyAsync, SYSTEM_BAN_AUTHOR } from '../src/security/index.js';
+import { createBansAsync, createIpBanPolicyAsync, SYSTEM_BAN_AUTHOR } from '../src/security/index.js';
 import * as auth from '../src/auth/index.js';
 import { queryAsync, verifyChainAsync } from '../src/audit/index.js';
 
@@ -53,7 +53,7 @@ describe('asynchronous bans', () => {
     const clock = { t: Date.now() };
     const bans = createBansAsync(db, { cacheMs: 5000, now: () => clock.t });
     expect(await bans.check({ ip: '9.9.9.9' })).toBeNull();
-    createBans(db, { now: () => clock.t }).ban({ kind: 'ip', value: '9.9.9.9' });
+    await createBansAsync(db, { now: () => clock.t }).ban({ kind: 'ip', value: '9.9.9.9' });
     expect(await bans.check({ ip: '9.9.9.9' })).toBeNull(); // still the cached "no"
     clock.t += 6000;
     expect((await bans.check({ ip: '9.9.9.9' })).value).toBe('9.9.9.9');

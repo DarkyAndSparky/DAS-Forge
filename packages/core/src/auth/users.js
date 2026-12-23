@@ -29,17 +29,6 @@ export function findUserByUsername(db, username) {
   return rowToUser(db.get(`SELECT * FROM users WHERE username = ?`, [username]));
 }
 
-/**
- * The user with this e-mail (case-insensitive), or null when there is none OR
- * several - an address shared by two accounts must not be able to reset either.
- */
-export function findUserByEmail(db, email) {
-  ensureAuthTables(db);
-  if (typeof email !== 'string' || email === '') return null;
-  const rows = db.all(`SELECT * FROM users WHERE lower(email) = lower(?) LIMIT 2`, [email]);
-  return rows.length === 1 ? rowToUser(rows[0]) : null;
-}
-
 export function findUserById(db, id) {
   ensureAuthTables(db);
   return rowToUser(db.get(`SELECT * FROM users WHERE id = ?`, [id]));
