@@ -38,7 +38,7 @@ describe('directory (LDAP/AD) sign-in', () => {
     expect(u.role).toBe('operator');
     expect(u.email).toBe('ann@corp.example');
     expect(Boolean(u.mustChangePassword)).toBe(false);
-    expect(createDirectoryLinks(db).get(u.id)).toEqual({ source: 'ldap', dn: 'uid=ann,dc=corp' });
+    expect(await createDirectoryLinks(db).getAsync(u.id)).toEqual({ source: 'ldap', dn: 'uid=ann,dc=corp' });
     expect(query(db, { action: 'auth.directory.provision' }).length).toBe(1);
   });
 
@@ -59,7 +59,7 @@ describe('directory (LDAP/AD) sign-in', () => {
     const r = await run({ username: 'ann', password: 'wrong-pass-1' });
     expect(r.code).toBe(401);
     expect(calls).toEqual([]);
-    expect(createDirectoryLinks(db).get(findUserByUsername(db, 'ann').id)).toBeNull();
+    expect(await createDirectoryLinks(db).getAsync(findUserByUsername(db, 'ann').id)).toBeNull();
   });
 
   it('a directory-managed account is checked in the directory every time; a disabled one stays out', async () => {

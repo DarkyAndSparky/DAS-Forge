@@ -20,12 +20,11 @@ const linkArgs = (userId, source, dn) => [userId, String(source), dn == null ? n
 export async function ensureDirectoryLinksTableAsync(db) { await asyncDb(db).exec(DIRECTORY_DDL); }
 
 export function createDirectoryLinks(db) {
-  db.exec(DIRECTORY_DDL);
   const a = asyncDb(db);
+  let ready; // the table is created on first use
+  const ensure = () => (ready ??= a.exec(DIRECTORY_DDL));
   return {
-    get: (userId) => db.get(GET_SQL, [userId]) ?? null,
-    link: (userId, source, dn) => { db.run(LINK_SQL, linkArgs(userId, source, dn)); },
-    getAsync: async (userId) => (await a.get(GET_SQL, [userId])) ?? null,
-    linkAsync: async (userId, source, dn) => { await a.run(LINK_SQL, linkArgs(userId, source, dn)); },
+    getAsync: async (userId) => { await ensure(); return (await a.get(GET_SQL, [userId])) ?? null; },
+    linkAsync: async (userId, source, dn) => { await ensure(); await a.run(LINK_SQL, linkArgs(userId, source, dn)); },
   };
 }

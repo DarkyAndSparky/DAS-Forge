@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
 import { createUser } from '../src/auth/users.js';
-import { recognizeDevice, describeAgent, DEVICE_COOKIE } from '../src/auth/devices.js';
+import { recognizeDeviceAsync } from '../src/auth/async-factors.js';
+import { asyncDb } from '../src/database/async.js';
+import { describeAgent, DEVICE_COOKIE } from '../src/auth/devices.js';
 import { renderEmail } from '../src/email/templates.js';
 import { securityTxt } from '../src/http/security-txt.js';
 import { sessionCookieName, createSessionMiddleware, endSession } from '../src/http/session.js';
@@ -15,36 +17,36 @@ function mem() {
 }
 
 describe('device recognition', () => {
-  it('registers the first browser silently, recognises it, and reports another one as new', () => {
+  it('registers the first browser silently, recognises it, and reports another one as new', async () => {
     const db = mem();
-    const first = recognizeDevice(db, { userId: 1, ip: '10.0.0.1', userAgent: 'x' });
+    const first = await recognizeDeviceAsync(asyncDb(db), { userId: 1, ip: '10.0.0.1', userAgent: 'x' });
     expect(first.isNew).toBe(true);
     expect(first.firstEver).toBe(true);
-    const again = recognizeDevice(db, { userId: 1, deviceId: first.deviceId });
+    const again = await recognizeDeviceAsync(asyncDb(db), { userId: 1, deviceId: first.deviceId });
     expect(again).toMatchObject({ isNew: false, deviceId: first.deviceId });
-    const other = recognizeDevice(db, { userId: 1, ip: '10.0.0.9' });
+    const other = await recognizeDeviceAsync(asyncDb(db), { userId: 1, ip: '10.0.0.9' });
     expect(other.isNew).toBe(true);
     expect(other.firstEver).toBe(false);
     expect(other.deviceId).not.toBe(first.deviceId);
   });
-  it('a cookie value is never stored as is, and one account\'s device is new for another', () => {
+  it('a cookie value is never stored as is, and one account\'s device is new for another', async () => {
     const db = mem();
     createUser(db, { username: 'bob', passwordHash: 'h', role: 'operator' });
-    const a = recognizeDevice(db, { userId: 1 });
+    const a = await recognizeDeviceAsync(asyncDb(db), { userId: 1 });
     expect(db.all('SELECT device_hash FROM login_devices').every((r) => r.device_hash !== a.deviceId)).toBe(true);
-    const b = recognizeDevice(db, { userId: 2, deviceId: a.deviceId });
+    const b = await recognizeDeviceAsync(asyncDb(db), { userId: 2, deviceId: a.deviceId });
     expect(b.isNew).toBe(true);
     expect(b.firstEver).toBe(true);
   });
-  it('a malformed cookie value is replaced, not trusted', () => {
+  it('a malformed cookie value is replaced, not trusted', async () => {
     const db = mem();
-    const r = recognizeDevice(db, { userId: 1, deviceId: "x'; DROP TABLE users;--" });
+    const r = await recognizeDeviceAsync(asyncDb(db), { userId: 1, deviceId: "x'; DROP TABLE users;--" });
     expect(r.deviceId).toMatch(/^[A-Za-z0-9_-]{20,}$/);
     expect(DEVICE_COOKIE).toBe('das_device');
   });
-  it('removing the user removes the devices', () => {
+  it('removing the user removes the devices', async () => {
     const db = mem();
-    recognizeDevice(db, { userId: 1 });
+    await recognizeDeviceAsync(asyncDb(db), { userId: 1 });
     db.run('DELETE FROM users WHERE id = 1');
     expect(Number(db.get('SELECT COUNT(*) AS n FROM login_devices').n)).toBe(0);
   });

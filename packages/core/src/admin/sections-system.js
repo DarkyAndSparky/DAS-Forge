@@ -236,7 +236,7 @@ function envCard(l, env, q = '') {
   const all = describeEnv(env);
   const known = all.known.filter((k) => !q || k.name.toLowerCase().includes(q) || configKeyMatches(k.path, q)); // the page search applies here too
   const unknown = all.unknown.filter((u) => !q || u.name.toLowerCase().includes(q));
-  const label = (k) => (k.source === 'env' ? (k.note === 'both' ? l.envBoth : l.envSet) : k.source === 'file' ? l.envFile : l.envUnset);
+  const label = (k) => (k.source === 'env' ? (k.note === 'both' ? l.envBoth : l.envSet) : k.source === 'file' || k.source === 'dpapi' ? l.envFile : l.envUnset);
   const rows = known.map((k) => `<tr><td><code translate="no">${esc(k.name)}</code></td><td>${esc(k.path)}</td><td><span class="adm-badge ${k.source === 'unset' ? '' : 'ok'}">${esc(label(k))}</span></td></tr>`).join('');
   const stray = unknown.length
     ? `<div class="adm-card" style="margin-top:1rem"><h2>${esc(l.envUnknown)}</h2><p class="adm-muted">${esc(l.envUnknownHint)}</p><ul>${unknown.map((u) => `<li><code translate="no">${esc(u.name)}</code>${u.didYouMean ? ` - ${esc(l.envDidYouMean)} <code translate="no">${esc(u.didYouMean)}</code>` : ''}</li>`).join('')}</ul></div>`

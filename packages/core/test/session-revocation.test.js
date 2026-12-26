@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { startTotpEnrollmentAsync, verifyTotpEnrollmentAsync } from '../src/auth/async-factors.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { createUser, anonymizeUser, deleteUser } from '../src/auth/users.js';
 import { destroyUserSessions } from '../src/auth/sessions.js';
 import { createSession, verifySession } from './helpers/session-fixtures.js';
-import { startTotpEnrollment, verifyTotpEnrollment } from '../src/auth/authenticators.js';
 import { generateTotp } from '../src/auth/totp.js';
 
 describe('session revocation (audit A05)', () => {
@@ -72,21 +73,21 @@ describe('TOTP enrollment ownership (audit A08)', () => {
     db.close();
   });
 
-  it('another user cannot activate someone else\'s pending factor, even with the right code', () => {
-    const enroll = startTotpEnrollment(db, dave.id, { accountName: 'dave' });
+  it('another user cannot activate someone else\'s pending factor, even with the right code', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), dave.id, { accountName: 'dave' });
     const code = generateTotp(enroll.secret);
-    expect(verifyTotpEnrollment(db, enroll.authenticatorId, code, { userId: eve.id })).toBe(false);
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, code, { userId: eve.id })).toBe(false);
     expect(db.get('SELECT status FROM authenticators WHERE id = ?', [enroll.authenticatorId]).status).toBe('pending');
   });
 
-  it('the owner can activate it', () => {
-    const enroll = startTotpEnrollment(db, dave.id, { accountName: 'dave' });
-    expect(verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret), { userId: dave.id })).toBe(true);
+  it('the owner can activate it', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), dave.id, { accountName: 'dave' });
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, generateTotp(enroll.secret), { userId: dave.id })).toBe(true);
   });
 
-  it('a call without userId keeps working (backward compatible)', () => {
-    const enroll = startTotpEnrollment(db, dave.id, { accountName: 'dave' });
-    expect(verifyTotpEnrollment(db, enroll.authenticatorId, generateTotp(enroll.secret))).toBe(true);
+  it('a call without userId keeps working (backward compatible)', async () => {
+    const enroll = await startTotpEnrollmentAsync(asyncDb(db), dave.id, { accountName: 'dave' });
+    expect(await verifyTotpEnrollmentAsync(asyncDb(db), enroll.authenticatorId, generateTotp(enroll.secret))).toBe(true);
   });
 });
 

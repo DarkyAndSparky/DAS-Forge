@@ -5,7 +5,8 @@ import { ensureAuthTables } from '../src/auth/schema.js';
 import { createDeviceTokens } from '../src/device-tokens/index.js';
 import { createPolicy } from '../src/policy/index.js';
 import { createClientApi } from '../src/client-api/index.js';
-import { ensureSettingsTable, setCompanyBranding } from '../src/branding/index.js';
+import { asyncDb } from '../src/database/async.js';
+import { ensureSettingsTable, setCompanyBrandingAsync } from '../src/branding/index.js';
 import { createApiDescription } from '../src/http/api-description.js';
 import { requireAuth } from '../src/http/session-middleware.js';
 import { csrfProtection } from '../src/http/csrf.js';
@@ -150,7 +151,7 @@ describe('client API: branding', () => {
     expect(plain.status).toBe(200);
     expect(plain.body).toMatchObject({ name: 'Test', supportEmail: null, accent: { light: null, dark: null }, logo: { light: null, dark: null } });
     ensureSettingsTable(db);
-    setCompanyBranding(db, { name: 'ACME', accent: '#0b5cad', accentDark: '#ffd166', supportEmail: 'it@acme.example', logoFile: 'light.png' }, { actor: 'admin' });
+    await setCompanyBrandingAsync(asyncDb(db), { name: 'ACME', accent: '#0b5cad', accentDark: '#ffd166', supportEmail: 'it@acme.example', logoFile: 'light.png' }, { actor: 'admin' });
     const b = await call('GET', '/api/branding');
     expect(b.body).toMatchObject({ name: 'ACME', supportEmail: 'it@acme.example', accent: { light: { color: '#0b5cad', text: '#ffffff' }, dark: { color: '#ffd166', text: '#0b1220' } } });
     expect(b.body.logo).toEqual({ light: '/branding/logo/light', dark: '/branding/logo/dark' }); // one logo serves both themes

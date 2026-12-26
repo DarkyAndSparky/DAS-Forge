@@ -3,7 +3,7 @@ import { createSqliteAdapter } from '../src/database/index.js';
 import { ensureAuthTables } from '../src/auth/schema.js';
 import { findUserByUsername } from '../src/auth/users.js';
 import { mountAccountRoutes } from '../src/accounts/index.js';
-import { createRegistrationStore } from '../src/accounts/registration.js';
+import { createRegistrationStore, ensureRegistrationsTableAsync } from '../src/accounts/registration.js';
 import { ACCOUNT_TEXTS } from '../src/accounts/texts.js';
 import { renderLoginPage, renderRegisterPage, renderRegisterConfirmPage } from '../src/accounts/pages.js';
 
@@ -56,6 +56,7 @@ describe('self-registration', () => {
     expect((await call('POST', '/register', form({ website: 'http://spam' }))).code).toBe(202);
     expect((await call('POST', '/register', form({ t: Date.now() }))).code).toBe(202);
     expect(sent).toHaveLength(0);
+    await ensureRegistrationsTableAsync(db);
     expect(db.get('SELECT COUNT(*) AS n FROM registrations').n).toBe(0);
   });
 
@@ -99,17 +100,17 @@ describe('self-registration', () => {
 });
 
 describe('registration store and pages', () => {
-  it('only the hash is stored; tokens expire and work once', () => {
+  it('only the hash is stored; tokens expire and work once', async () => {
     const db = createSqliteAdapter({ file: ':memory:' });
     let t = 1_000_000;
     const s = createRegistrationStore(db, { now: () => t });
-    const token = s.add({ username: 'a', email: 'A@x.test', passwordHash: 'h', ttlHours: 1 });
+    const token = await s.addAsync({ username: 'a', email: 'A@x.test', passwordHash: 'h', ttlHours: 1 });
     expect(db.all('SELECT token_hash FROM registrations').some((r) => r.token_hash === token)).toBe(false);
-    expect(s.consume(token)).toEqual({ username: 'a', email: 'a@x.test', passwordHash: 'h' });
-    expect(s.consume(token)).toBeNull();
-    const old = s.add({ username: 'b', email: 'b@x.test', passwordHash: 'h', ttlHours: 1 });
+    expect(await s.consumeAsync(token)).toEqual({ username: 'a', email: 'a@x.test', passwordHash: 'h' });
+    expect(await s.consumeAsync(token)).toBeNull();
+    const old = await s.addAsync({ username: 'b', email: 'b@x.test', passwordHash: 'h', ttlHours: 1 });
     t += 2 * 3_600_000;
-    expect(s.consume(old)).toBeNull();
+    expect(await s.consumeAsync(old)).toBeNull();
   });
   it('texts exist in both languages; the login page links to sign-up only when enabled', () => {
     expect(Object.keys(ACCOUNT_TEXTS.ru).sort()).toEqual(Object.keys(ACCOUNT_TEXTS.en).sort());

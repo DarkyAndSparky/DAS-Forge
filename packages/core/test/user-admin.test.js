@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 
+import { forceUserLogoutAsync } from '../src/auth/async-admin.js';
+import { asyncDb } from '../src/database/async.js';
 import { createSqliteAdapter } from '../src/database/index.js';
 import { findUserById, findUserByUsername, createUser } from '../src/auth/users.js';
 import { createSession, verifySession } from './helpers/session-fixtures.js';
@@ -15,7 +17,6 @@ import {
   changeUserRole,
   setUserDisabled,
   resetUserPassword,
-  forceUserLogout,
   removeUser,
 } from '../src/auth/user-admin.js';
 
@@ -157,15 +158,15 @@ describe('account administration (core/auth/user-admin)', () => {
     expect(codeOf(() => resetUserPassword(db, alice.id, ''))).toMatch(/^other:/);
   });
 
-  it('forceUserLogout revokes every session and can demand a new password', () => {
+  it('forceUserLogout revokes every session and can demand a new password', async () => {
     const s = createSession(db, { userId: alice.id, ttlMs: 60_000 });
-    const r = forceUserLogout(db, alice.id);
+    const r = await forceUserLogoutAsync(asyncDb(db), alice.id);
     expect(r).toEqual({ revokedSessions: 1, mustChangePassword: false });
     expect(verifySession(db, s.id)).toBeNull();
     expect(findUserById(db, alice.id).mustChangePassword).toBe(false);
-    expect(forceUserLogout(db, alice.id, { requirePasswordChange: true }).mustChangePassword).toBe(true);
+    expect((await forceUserLogoutAsync(asyncDb(db), alice.id, { requirePasswordChange: true })).mustChangePassword).toBe(true);
     expect(findUserById(db, alice.id).mustChangePassword).toBe(true);
-    expect(codeOf(() => forceUserLogout(db, 999))).toBe('NOT_FOUND');
+    await expect(forceUserLogoutAsync(asyncDb(db), 999)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('removeUser anonymizes by default (row stays, login dead) and can delete for good', () => {

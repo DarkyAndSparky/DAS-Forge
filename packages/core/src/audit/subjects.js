@@ -138,8 +138,3 @@ export function eraseSubjects(db, { usernames = [], ips = [], exclusiveIps = tru
 
 export const purgeStaleSubjectsSql = 'DELETE FROM audit_subjects WHERE last_seen_day < ?';
 
-/** Drops mappings not used since `beforeIso`'s day (called by retention together with the row purge). */
-export function purgeStaleSubjects(db, beforeIso) {
-  ensureSubjectsTable(db);
-  return Number(db.run(purgeStaleSubjectsSql, [String(beforeIso).slice(0, 10)]).changes);
-}

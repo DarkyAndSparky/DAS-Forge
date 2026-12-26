@@ -2,7 +2,6 @@ import { randomInt } from 'node:crypto';
 import { writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
-import { findUserByUsername } from './users.js';
 import { countUsersAsync, createUserAsync, findUserByUsernameAsync } from './async.js';
 import { hashPassword } from './password.js';
 
@@ -79,19 +78,10 @@ export function bootstrapPrintAllowed(env = process.env, stdout = process.stdout
 }
 
 /**
- * Removes the first-run credentials file once the administrator has changed the temporary password
- * (the user no longer has `mustChangePassword`). A file that is not there, or a password still to be
- * changed, is left alone.
- * @returns {'removed' | 'kept' | 'none'}
+ * Removes the first-run credentials file once the administrator has changed the temporary password (the user no longer has
+ * `mustChangePassword`). A file that is not there, or a password still to be changed, is left alone.
+ * @returns {Promise<'removed' | 'kept' | 'none'>}
  */
-export function removeBootstrapCredentialsIfChanged(db, file, { username = 'admin' } = {}) {
-  if (!existsSync(file)) return 'none';
-  const user = findUserByUsername(db, username);
-  if (!user || user.mustChangePassword) return 'kept';
-  try { rmSync(file, { force: true }); return 'removed'; } catch { return 'kept'; }
-}
-
-/** The same on any database (SQLite or PostgreSQL): the answer comes as a promise. */
 export async function removeBootstrapCredentialsIfChangedAsync(db, file, { username = 'admin' } = {}) {
   if (!existsSync(file)) return 'none';
   const user = await findUserByUsernameAsync(db, username);

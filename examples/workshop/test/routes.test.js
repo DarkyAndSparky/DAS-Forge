@@ -283,7 +283,7 @@ describe('workshop routes: Stage B (Users & Access)', () => {
       sendPasswordReset: async (m) => void mails.push(['reset', m]),
       sendPasswordChanged: async (m) => void mails.push(['changed', m]),
     };
-    bans = security.createBans(db);
+    bans = security.createBansAsync(db);
     registerRoutes(harness.app, {
       bans,
       db,
@@ -1027,12 +1027,12 @@ describe('workshop routes: Stage B (Users & Access)', () => {
       });
 
       it('a banned username is refused at sign-in and gets no session (audit of the bans)', async () => {
-      bans.ban({ kind: 'user', value: 'alice', by: 'root' });
+      await bans.ban({ kind: 'user', value: 'alice', by: 'root' });
       const res = await loginAs('alice', 'op-password-1');
       expect(res.statusCode).toBe(403);
       expect(res.body.error).toBe('BANNED');
       expect(sessionCookieFrom(res)).toBeUndefined();
-      bans.lift({ kind: 'user', value: 'alice', by: 'root' });
+      await bans.lift({ kind: 'user', value: 'alice', by: 'root' });
       expect((await loginAs('alice', 'op-password-1')).statusCode).toBe(200);
     });
 

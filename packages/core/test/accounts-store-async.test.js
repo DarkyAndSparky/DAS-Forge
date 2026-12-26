@@ -19,26 +19,24 @@ describe('registration store over the asynchronous database', () => {
     expect(await reg.consumeAsync('short')).toBeNull();
     expect(await reg.recentAsync({ email: 'ANN@x.io', sinceMs: 60_000 })).toBe(2);
     expect(await reg.recentAsync({ ip: '1.1.1.1', sinceMs: 60_000 })).toBe(2);
-    expect(reg.recent({ ip: '1.1.1.1', sinceMs: 60_000 })).toBe(2);
     expect(await reg.consumeAsync(second)).toEqual({ username: 'ann', email: 'ann@x.io', passwordHash: 'h2' });
     expect(await reg.consumeAsync(second)).toBeNull();
     t += 3 * 86_400_000;
     expect(await reg.purgeAsync()).toBe(2);
   });
-  it('an expired token is refused; the sync consume agrees', async () => {
+  it('an expired token is refused', async () => {
     const db = fresh();
     await ensureRegistrationsTableAsync(db);
     let t = 1_000_000_000_000;
     const reg = createRegistrationStore(db, { now: () => t });
     const token = await reg.addAsync({ username: 'bob', email: 'bob@x.io', passwordHash: 'h', ttlHours: 1 });
     t += 2 * 3_600_000;
-    expect(reg.consume(token)).toBeNull();
     expect(await reg.consumeAsync(token)).toBeNull();
   });
 });
 
 describe('directory links over the asynchronous database', () => {
-  it('links, relinks, reads; shares rows with the sync methods', async () => {
+  it('links, relinks, reads', async () => {
     const db = fresh();
     ensureAuthTables(db);
     const u = createManagedUser(db, { username: 'ann', email: 'a@x.io', role: 'operator', passwordHash: 'h' });
@@ -46,7 +44,7 @@ describe('directory links over the asynchronous database', () => {
     const links = createDirectoryLinks(db);
     expect(await links.getAsync(u.id)).toBeNull();
     await links.linkAsync(u.id, 'ldap', 'uid=ann');
-    expect(links.get(u.id)).toEqual({ source: 'ldap', dn: 'uid=ann' });
+    expect(await links.getAsync(u.id)).toEqual({ source: 'ldap', dn: 'uid=ann' });
     await links.linkAsync(u.id, 'ad', null);
     expect(await links.getAsync(u.id)).toEqual({ source: 'ad', dn: null });
   });

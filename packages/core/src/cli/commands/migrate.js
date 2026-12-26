@@ -1,5 +1,6 @@
 import { runMigrationsAsync, migrationStatusAsync } from '../migrator.js';
-import { log } from '../../audit/log.js';
+import { logAsync } from '../../audit/async.js';
+import { asyncDb } from '../../database/async.js';
 import { cliActor } from '../actor.js';
 
 /**
@@ -54,8 +55,8 @@ export function registerMigrateCommands(cli, { db, migrationsDir, backupDir = nu
 }
 
 /** The audit table may not exist yet (a fresh database): then there is nothing to write to, and that is fine. */
-export function auditBackup(db, e) {
+export async function auditBackup(db, e) {
   try {
-    log(db, { actor: cliActor(), action: `db.premigrate.${e.status}`, entity: 'database', result: e.status === 'failed' ? 'failure' : 'success', meta: { pending: e.pending, ...(e.file ? { file: e.file } : {}), ...(e.error ? { error: e.error } : {}) } });
+    await logAsync(asyncDb(db), { actor: cliActor(), action: `db.premigrate.${e.status}`, entity: 'database', result: e.status === 'failed' ? 'failure' : 'success', meta: { pending: e.pending, ...(e.file ? { file: e.file } : {}), ...(e.error ? { error: e.error } : {}) } });
   } catch { /* no audit table yet */ }
 }

@@ -12,7 +12,7 @@ Node.js ≥ 26, постоянный том для каталога данных
 - Все данные — в `examples/workshop/data`: монтируйте **один** том туда.
 - `DAS_HTTPS_MODE=reverse-proxy`, `DAS_TRUST_PROXY=true`: контейнер говорит по HTTP в закрытой сети, прокси обязан ставить `X-Forwarded-Proto` и `X-Forwarded-For`.
 - `HEALTHCHECK` опрашивает `/health`; при остановке он сразу отвечает 503, и оркестратор перестаёт слать трафик.
-- Секрет сессии — через `DAS_SESSION_SECRET_FILE` (Docker secret), не в образе.
+- Секрет сессии — через `DAS_SESSION_SECRET_FILE` (Docker secret), не в образе. На Windows без Docker: `secret protect --out C:\\secrets\\session.dpapi --generate`, затем `DAS_SESSION_SECRET_DPAPI_FILE` указывает на этот файл; открыть его может только тот пользователь Windows, под которым запускается служба (создавайте файл под ним), либо компьютер (`--scope machine`). Скопированный на другую машину файл бесполезен.
 
 Одной командой из любой оболочки (скрипты `scripts/docker-start.mjs` и `scripts/docker-test.mjs`, без `bash` и `$PWD`):
 
