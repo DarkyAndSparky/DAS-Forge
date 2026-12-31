@@ -82,7 +82,7 @@
     "express-rate-limit": "^8.7.6",
     "cors": "^2.8.6",
     "compression": "^1.8.2",
-    "nodemailer": "^10.6.7",
+    "nodemailer": "^11.2.0",
     "@prometheus-io/client": "0.16.1",
     "otplib": "^13.6.0",
     "pino": "^10.4.0",
